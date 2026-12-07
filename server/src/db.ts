@@ -160,8 +160,10 @@ function addColumn(table: string, col: string, ddl: string) {
 }
 // A project is either for a client or personal.
 addColumn('clients', 'kind', "TEXT NOT NULL DEFAULT 'client'");
-// One computer per account: the display its screens start at (99, 199, 299, ...).
+// One computer per account: the display its screens start at (99, 199, 299, ...), and how many
+// screens it has (0 = the default, MAX_BOTS).
 addColumn('computers', 'base', 'INTEGER NOT NULL DEFAULT 99');
+addColumn('computers', 'screens', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('bots', 'voice', "TEXT NOT NULL DEFAULT 'luna'");
 addColumn('bots', 'voice_speed', 'REAL NOT NULL DEFAULT 1');
 addColumn('bots', 'voice_language', "TEXT NOT NULL DEFAULT 'auto'");

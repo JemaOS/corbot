@@ -55,7 +55,54 @@ function rowFor(userId: string) {
 }
 
 // Installs that predate one computer per account have several accounts on the first block. Give each
-// of them a block of its own; screens already leased stay where they are.
+// of them a block of its own; screens already leased are moved into their account's block below.
+(() => {
+  const rows = db.prepare('SELECT user_id, base FROM computers ORDER BY rowid').all() as any[];
+  const used = new Set(rows.map((r) => Number(r.base) || FIRST_BASE));
+  const claimed = new Set<number>();
+  for (const r of rows) {
+    let base = Number(r.base) || FIRST_BASE;
+    if (claimed.has(base)) {
+      let next = FIRST_BASE;
+      while (used.has(next) || claimed.has(next)) next += 100;
+      db.prepare('UPDATE computers SET base=? WHERE user_id=?').run(next, r.user_id);
+      base = next;
+      used.add(next);
+    }
+    claimed.add(base);
+  }
+})();
+
+/**
+ * A computer that was set up with more displays than the default keeps them (the first one on an
+ * existing install usually has :99 to :104), and a bot whose screen sits in another account's block
+ * is moved into its own. Called once, as the server starts.
+ */
+export async function settleComputers(): Promise<void> {
+  const rows = db.prepare('SELECT user_id, base, screens FROM computers').all() as any[];
+  for (const r of rows) {
+    const base = Number(r.base) || FIRST_BASE;
+    const running = (await screens.listBlock(base, 99)).length;
+    const want = Math.max(Number(r.screens) || MAX_SCREENS, running);
+    if (want !== (Number(r.screens) || 0)) db.prepare('UPDATE computers SET screens=? WHERE user_id=?').run(want, r.user_id);
+  }
+  const leases = db.prepare('SELECT bot_id, user_id, screen_id FROM screens').all() as any[];
+  for (const l of leases) {
+    const base = computerBase(l.user_id);
+    const n = Number(String(l.screen_id).replace('screen-', '')) || DEFAULT_BASE;
+    if (n >= base && n < base + screensFor(l.user_id)) continue; // already in its own block
+    db.prepare('DELETE FROM screens WHERE bot_id=?').run(l.bot_id);
+    dressing.delete(l.bot_id);
+    try {
+      await readyScreen(l.user_id, l.bot_id, { redress: true });
+      console.log(`[computer] moved ${l.bot_id} from :${n} to its own computer (:${base})`);
+    } catch (e: any) {
+      console.warn(`[computer] could not move ${l.bot_id} to its own computer: ${e?.message ?? e}`);
+    }
+  }
+}
+
+const DEFAULT_BASE = FIRST_BASE;
 (() => {
   const rows = db.prepare('SELECT user_id, base FROM computers ORDER BY rowid').all() as any[];
   const used = new Set(rows.map((r) => Number(r.base) || FIRST_BASE));
@@ -75,6 +122,9 @@ function rowFor(userId: string) {
 
 /** The display this account's computer starts at. */
 export const computerBase = (userId: string) => rowFor(userId).base as number;
+
+/** How many screens this account's computer has: MAX_SCREENS, unless it was set up with more. */
+export const screensFor = (userId: string) => Math.max(1, Number(rowFor(userId).screens) || MAX_SCREENS);
 
 function setStatus(userId: string, status: ComputerState['status'], error: string | null = null) {
   rowFor(userId);
@@ -172,7 +222,8 @@ async function lease(userId: string, botId: string): Promise<BotScreen> {
   // blocks never meet, but an install that predates the blocks may still have two accounts on :99.)
   const taken = () => new Set((db.prepare('SELECT screen_id FROM screens WHERE bot_id<>?').all(botId) as any[]).map((r) => r.screen_id as string));
   const base = computerBase(userId);
-  const block = await screens.listBlock(base, MAX_SCREENS);
+  const count = screensFor(userId);
+  const block = await screens.listBlock(base, count);
   const numberOf = (s: Screen) => Number(s.display.slice(1));
   let screen: Screen | undefined;
   if (isPrimaryEngine(botId)) {
@@ -184,8 +235,8 @@ async function lease(userId: string, botId: string): Promise<BotScreen> {
     screen = block.find((s) => numberOf(s) !== base && !busy.has(s.id));
     if (!screen) {
       const running = new Set(block.map(numberOf));
-      const next = blockOf(base, MAX_SCREENS).find((n) => n !== base && !running.has(n));
-      if (next === undefined) throw new Error(`Every screen of this computer is in use (${MAX_SCREENS} at most). Remove a bot to free one.`);
+      const next = blockOf(base, count).find((n) => n !== base && !running.has(n));
+      if (next === undefined) throw new Error(`Every screen of this computer is in use (${count} at most). Remove a bot to free one.`);
       screen = await screens.start(next);
     }
   }

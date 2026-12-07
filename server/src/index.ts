@@ -19,9 +19,12 @@ import { configApi } from './routes-config.js';
 import { startIdleWatcher } from './idle.js';
 import { mcpApi } from './mcp.js';
 import { initEngines } from './engine.js';
-import { warmScreens } from './computer.js';
+import { settleComputers, warmScreens } from './computer.js';
 import { checkLatest, updateApi } from './update.js';
 import { clientsApi } from './clients.js';
+
+// One computer per account: give each its own screens, and move inherited leases into their block.
+void settleComputers().catch((e) => console.warn('[computer] settling failed', e));
 
 initSubagents();
 initRooms();

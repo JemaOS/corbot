@@ -21,6 +21,7 @@ import { voiceApi } from './voice.js';
 import { attachmentNote, checkAttachments, saveUpload, UploadError } from './attachments.js';
 import type { AvatarColor, AvatarShape, Toolkit } from './types.js';
 import { clientOf, clientSuggestion, createClientRow, deleteClientRow, signInLinks } from './clients.js';
+import { screensFor } from './computer.js';
 
 export const api = new Hono<AuthVars>();
 
@@ -40,7 +41,8 @@ const agentCount = (userId: string) => (db.prepare("SELECT COUNT(*) n FROM bots 
 
 function createBot(userId: string, b: { name: string; label?: string; description?: string; instructions?: string; avatarShape?: string; avatarColor?: string; mode?: string; isPrimary?: boolean }) {
   // Every bot needs a screen of its own on the one shared computer.
-  if (agentCount(userId) >= env.maxBots) throw new UserError(`This computer is full: it has room for ${env.maxBots} bots. Remove one to add another.`);
+  const room = screensFor(userId);
+  if (agentCount(userId) >= room) throw new UserError(`This computer is full: it has room for ${room} bots. Remove one to add another.`);
   const id = newId('bot');
   const shape = SHAPES.includes(b.avatarShape as AvatarShape) ? b.avatarShape : hashPick(id, SHAPES);
   const color = COLORS.includes(b.avatarColor as AvatarColor) ? b.avatarColor : hashPick(id, COLORS.filter((c) => c !== 'black'));
@@ -251,7 +253,7 @@ api.post('/clients/mine', async (c) => {
   if (!name || !project) return c.json({ error: kind === 'personal' ? 'the project name is needed' : 'the client name and the project name are both needed' }, 400);
 
   const existing = db.prepare("SELECT id, instructions FROM bots WHERE user_id=? AND COALESCE(hidden,0)=0 AND COALESCE(kind,'agent')<>'room' ORDER BY is_primary DESC, created_at ASC").all(userId) as any[];
-  if (!existing.length && agentCount(userId) >= env.maxBots) {
+  if (!existing.length && agentCount(userId) >= screensFor(userId)) {
     return c.json({ error: `this machine has no free screen left (${env.maxBots} in total, all in use). Free one, or add screens to the machine.` }, 409);
   }
 
