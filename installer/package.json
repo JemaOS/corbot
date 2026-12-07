@@ -1,5 +1,5 @@
 {
-  "name": "@corbot/installer",
+  "name": "corbot-setup",
   "private": true,
   "description": "Corbot Setup: the guided installer. One executable, step by step, in the app's own look.",
   "version": "1.0.0",
@@ -29,7 +29,9 @@
         "deb"
       ],
       "category": "Utility",
-      "icon": "assets/icon.png"
+      "icon": "assets/icon.png",
+      "executableName": "corbot-setup",
+      "artifactName": "CorbotSetup-${version}-${arch}.${ext}"
     },
     "win": {
       "target": [
@@ -39,7 +41,13 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "CorbotSetup-${version}.exe"
     }
-  }
+  },
+  "author": {
+    "name": "JemaOS",
+    "email": "contact@jemaos.com"
+  },
+  "homepage": "https://github.com/JemaOS/corbot"
 }
