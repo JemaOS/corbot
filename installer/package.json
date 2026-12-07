@@ -26,12 +26,15 @@
     "linux": {
       "target": [
         "AppImage",
-        "deb"
+        "deb",
+        "rpm",
+        "tar.gz"
       ],
       "category": "Utility",
       "icon": "assets/icon.png",
       "executableName": "corbot-setup",
-      "artifactName": "CorbotSetup-${version}-${arch}.${ext}"
+      "artifactName": "CorbotSetup-${version}-${arch}.${ext}",
+      "synopsis": "Corbot Setup: the guided installer for Corbot"
     },
     "win": {
       "target": [
@@ -49,5 +52,6 @@
     "name": "JemaOS",
     "email": "contact@jemaos.com"
   },
-  "homepage": "https://github.com/JemaOS/corbot"
+  "homepage": "https://github.com/JemaOS/corbot",
+  "license": "MIT"
 }

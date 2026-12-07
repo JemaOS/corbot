@@ -1,0 +1,45 @@
+name: Build release packages
+
+# Builds the packages that need a full toolchain on the runner (rpm today), and keeps them as
+# workflow artifacts. They are signed and attached to the release by hand, so every file on a
+# release carries the same GPG signature.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release the packages belong to
+        required: true
+        default: v0.2.0
+
+permissions:
+  contents: read
+
+jobs:
+  rpm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the rpm toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq rpm
+
+      - name: Install the installer dependencies
+        working-directory: installer
+        run: npm ci
+
+      - name: Build the rpm packages
+        working-directory: installer
+        run: npx electron-builder --linux rpm --x64 --arm64 --publish never
+
+      - name: Keep the packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: rpm-${{ inputs.tag }}
+          path: installer/dist/*.rpm
+          if-no-files-found: error
