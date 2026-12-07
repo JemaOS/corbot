@@ -17,7 +17,7 @@ import type { ComputerState } from './types.js';
  */
 
 /** How many screens a new computer gets, its first one included. */
-export const NEW_COMPUTER_SCREENS = 4;
+export const NEW_COMPUTER_SCREENS = 5;
 
 /** Kept for the places that read the default: the same number. */
 export const MAX_SCREENS = NEW_COMPUTER_SCREENS;
@@ -229,6 +229,10 @@ async function lease(userId: string, botId: string): Promise<BotScreen> {
   const count = screensFor(userId);
   const block = await screens.listBlock(base, count);
   const numberOf = (s: Screen) => Number(s.display.slice(1));
+  // The computer's first screen belongs to the bot whose engine runs on the computer itself. An
+  // account whose bots all have an engine of their own has no such bot: the first screen is then an
+  // ordinary one, and reserving it would waste a screen.
+  const hasPrimary = !!db.prepare("SELECT 1 FROM bots WHERE user_id=? AND engine='primary' LIMIT 1").get(userId);
   let screen: Screen | undefined;
   if (isPrimaryEngine(botId)) {
     screen = block.find((s) => numberOf(s) === base) ?? (await screens.start(base));
@@ -236,10 +240,10 @@ async function lease(userId: string, botId: string): Promise<BotScreen> {
     // A screen another bot of this computer holds is not a candidate; a refused write (a lease raced
     // us) means trying again rather than sharing.
     const busy = taken();
-    screen = block.find((s) => numberOf(s) !== base && !busy.has(s.id));
+    screen = block.find((s) => (!hasPrimary || numberOf(s) !== base) && !busy.has(s.id));
     if (!screen) {
       const running = new Set(block.map(numberOf));
-      const next = blockOf(base, count).find((n) => n !== base && !running.has(n));
+      const next = blockOf(base, count).find((n) => (!hasPrimary || n !== base) && !running.has(n));
       if (next === undefined) throw new Error(`Every screen of this computer is in use (${count} at most). Remove a bot to free one.`);
       screen = await screens.start(next);
     }
