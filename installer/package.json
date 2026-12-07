@@ -47,13 +47,13 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "artifactName": "CorbotSetup-${version}.exe"
-    },
-    "desktopName": "corbot-setup.desktop"
+    }
   },
   "author": {
     "name": "JemaOS",
     "email": "contact@jemaos.com"
   },
   "homepage": "https://github.com/JemaOS/corbot",
-  "license": "MIT"
+  "license": "MIT",
+  "desktopName": "corbot-setup.desktop"
 }
