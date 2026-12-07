@@ -26,12 +26,18 @@ export type ScreenInput =
   | { type: 'text'; text: string }
   | { type: 'key'; key: string; repeat?: number };
 
+export interface Client { id: string; name: string; project: string; website: string; notes: string; createdAt: number }
+export interface ClientSummary extends Client { email: string; bots: number; openTasks: number; lastActivity: number }
+
 export interface AppsResponse { apps: Toolkit[]; connected: string[]; categories: string[]; total: number }
 
 export interface RoomMember { id: string; name: string; label: string; avatarShape: string; avatarColor: string }
 
 export const api = {
-  me: () => req<{ user: User | null; gate?: boolean; gateRequired?: boolean; devLogin: boolean; features?: { googleLogin?: boolean } }>('GET', '/auth/me'),
+  me: () => req<{ user: User | null; gate?: boolean; gateRequired?: boolean; devLogin: boolean; client?: Client | null; suggestion?: { name: string; project: string } | null; features?: { googleLogin?: boolean } }>('GET', '/auth/me'),
+  createClient: (input: { name: string; project: string; website?: string; notes?: string }) => req<{ client: Client; botId: string }>('POST', '/clients/mine', input),
+  clients: () => req<{ clients: ClientSummary[] }>('GET', '/clients'),
+  clientLink: (id: string) => req<{ url: string }>('POST', `/clients/${id}/link`),
   openGate: (password: string) => req<{ ok: true }>('POST', '/auth/gate', { password }),
   devLogin: (email: string, name?: string) => req<{ ok: true }>('POST', '/auth/dev', { email, name }),
   logout: () => req<{ ok: true }>('POST', '/auth/logout'),

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Bot, ComputerState, LiveState, Routine, Row, ServerEvent, User } from '@shared/types';
-import { api } from './lib/api';
+import { api, type Client } from './lib/api';
 import { OVERLAY_DETAILS } from './lib/responsive';
 
 export type ModalKind = 'create' | 'search' | 'apps' | 'group' | null;
@@ -9,6 +9,10 @@ interface Transcript { generation: number; bySeq: Record<number, Row>; loaded: b
 
 interface State {
   user: User | null;
+  /** The client this account works for: one client, one project. Null until the form is filled in. */
+  client: Client | null;
+  /** What the client form starts with, when there is no client yet. */
+  clientSuggestion: { name: string; project: string } | null;
   devLogin: boolean;
   gate: boolean;
   gateRequired: boolean;
@@ -38,6 +42,7 @@ interface State {
   viewerHint: string | null;
 
   checkAuth(): Promise<void>;
+  createClient(input: { name: string; project: string; website?: string; notes?: string }): Promise<void>;
   loadBots(): Promise<void>;
   selectBot(id: string): void;
   loadRows(id: string): Promise<void>;
@@ -57,6 +62,8 @@ const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } ca
 
 export const useStore = create<State>((set, get) => ({
   user: null,
+  client: null,
+  clientSuggestion: null,
   devLogin: false,
   gate: true,
   gateRequired: false,
@@ -81,11 +88,18 @@ export const useStore = create<State>((set, get) => ({
 
   async checkAuth() {
     try {
-      const { user, gate, gateRequired, devLogin, features } = await api.me();
-      set({ user, gate: gate !== false, gateRequired: !!gateRequired, devLogin, googleLogin: features?.googleLogin !== false, authChecked: true });
+      const { user, gate, gateRequired, devLogin, features, client, suggestion } = await api.me();
+      set({ user, gate: gate !== false, gateRequired: !!gateRequired, devLogin, googleLogin: features?.googleLogin !== false, client: client ?? null, clientSuggestion: suggestion ?? null, authChecked: true });
     } catch {
       set({ user: null, authChecked: true });
     }
+  },
+
+  async createClient(input) {
+    const { client, botId } = await api.createClient(input);
+    set({ client, clientSuggestion: null });
+    await useStore.getState().loadBots();
+    useStore.getState().selectBot(botId);
   },
 
   async loadBots() {

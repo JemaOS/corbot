@@ -1,0 +1,85 @@
+import { Hono } from 'hono';
+import crypto from 'node:crypto';
+import { db, now } from './db.js';
+import { env } from './env.js';
+import { newId } from './lib/ids.js';
+import { requireUser, type AuthVars } from './lib/auth.js';
+
+/**
+ * Clients: one per account, and one project per client.
+ *
+ * The first time someone signs in, the app asks who the client is and what the project is called;
+ * routes.ts saves that and creates the project's bot. A client is a single row tied to the account
+ * (UNIQUE user_id), so an account cannot end up with two clients, and a second bot is refused once a
+ * client exists: one client, one project.
+ */
+export interface Client { id: string; name: string; project: string; website: string; notes: string; createdAt: number }
+
+const toClient = (r: any): Client => ({
+  id: r.id, name: r.name, project: r.project, website: r.website, notes: r.notes, createdAt: r.created_at,
+});
+
+export function clientOf(userId: string): Client | null {
+  const row = db.prepare('SELECT * FROM clients WHERE user_id=?').get(userId) as any;
+  return row ? toClient(row) : null;
+}
+
+export function createClientRow(userId: string, input: { name: string; project: string; website?: string; notes?: string }): Client {
+  const id = newId('cli');
+  db.prepare('INSERT INTO clients(id,user_id,name,project,website,notes,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run(id, userId, input.name, input.project, input.website ?? '', input.notes ?? '', now(), now());
+  return clientOf(userId)!;
+}
+
+export function deleteClientRow(userId: string): void {
+  db.prepare('DELETE FROM clients WHERE user_id=?').run(userId);
+}
+
+/** What the client form starts with: the account's own name, and the project its main bot already has. */
+export function clientSuggestion(userId: string): { name: string; project: string } {
+  const user = db.prepare('SELECT name, email FROM users WHERE id=?').get(userId) as any;
+  const bot = db.prepare("SELECT name FROM bots WHERE user_id=? AND COALESCE(hidden,0)=0 AND COALESCE(kind,'agent')<>'room' ORDER BY is_primary DESC, created_at ASC LIMIT 1").get(userId) as any;
+  return {
+    name: String(user?.name ?? user?.email?.split('@')[0] ?? '').trim(),
+    project: String(bot?.name ?? '').trim(),
+  };
+}
+
+/** Is this the person who owns the install? They may see every client. */
+export const isOwner = (email: string) => !!env.ownerEmail && email.toLowerCase() === env.ownerEmail.toLowerCase();
+
+/** One-time sign-in links (also made by POST /api/auth/owner). Kept in memory: a restart drops them. */
+export const signInLinks = new Map<string, { userId: string; expires: number }>();
+
+export const clientsApi = new Hono<AuthVars>();
+
+/** Every client of this install. Only the owner sees this. */
+clientsApi.get('/', requireUser, (c) => {
+  const user = c.get('user');
+  if (!isOwner(user.email)) return c.json({ error: 'only the owner of this install can see every client' }, 403);
+  const rows = db.prepare(
+    `SELECT cl.*, u.email AS email,
+            (SELECT COUNT(*) FROM bots b WHERE b.user_id=cl.user_id AND COALESCE(b.hidden,0)=0 AND COALESCE(b.kind,'agent')<>'room') AS bots,
+            (SELECT COUNT(*) FROM tasks t JOIN bots b ON b.id=t.bot_id WHERE b.user_id=cl.user_id AND t.state<>'done') AS open_tasks,
+            (SELECT MAX(b.updated_at) FROM bots b WHERE b.user_id=cl.user_id) AS last_activity
+       FROM clients cl JOIN users u ON u.id=cl.user_id
+      ORDER BY cl.created_at DESC`,
+  ).all() as any[];
+  return c.json({
+    clients: rows.map((r) => ({
+      id: r.id, name: r.name, project: r.project, website: r.website, notes: r.notes, email: r.email,
+      bots: r.bots, openTasks: r.open_tasks, lastActivity: r.last_activity ?? r.updated_at, createdAt: r.created_at,
+    })),
+  });
+});
+
+/** A link that signs one browser in as this client, once, for a quarter of an hour. */
+clientsApi.post('/:id/link', requireUser, (c) => {
+  const user = c.get('user');
+  if (!isOwner(user.email)) return c.json({ error: 'only the owner of this install can open a client' }, 403);
+  const row = db.prepare('SELECT user_id FROM clients WHERE id=?').get(c.req.param('id')) as any;
+  if (!row) return c.json({ error: 'not found' }, 404);
+  const token = crypto.randomBytes(24).toString('base64url');
+  signInLinks.set(token, { userId: row.user_id, expires: Date.now() + 15 * 60_000 });
+  return c.json({ url: `${env.appUrl}/api/auth/link/${token}` });
+});

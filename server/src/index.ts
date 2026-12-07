@@ -21,6 +21,7 @@ import { mcpApi } from './mcp.js';
 import { initEngines } from './engine.js';
 import { warmScreens } from './computer.js';
 import { checkLatest, updateApi } from './update.js';
+import { clientsApi } from './clients.js';
 
 initSubagents();
 initRooms();
@@ -36,6 +37,7 @@ app.route('/api/rooms', roomsApi);
 app.route('/api', api);
 app.route('/api', configApi);
 app.route('/api', updateApi);
+app.route('/api/clients', clientsApi);
 
 // Serve the built web app in production.
 const webDist = path.resolve(new URL('.', import.meta.url).pathname, '../../web/dist');

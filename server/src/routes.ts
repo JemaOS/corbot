@@ -20,6 +20,7 @@ import { dispatchRoomMessage } from './agent/rooms.js';
 import { voiceApi } from './voice.js';
 import { attachmentNote, checkAttachments, saveUpload, UploadError } from './attachments.js';
 import type { AvatarColor, AvatarShape, Toolkit } from './types.js';
+import { clientOf, clientSuggestion, createClientRow, deleteClientRow, signInLinks } from './clients.js';
 
 export const api = new Hono<AuthVars>();
 
@@ -67,11 +68,15 @@ function findOrCreateUser(email: string, name?: string, preferId?: string) {
 api.get('/auth/me', (c) => {
   const user = userFromCookieHeader(c.req.header('cookie'));
   // The password is the door in front of the app (`gate`); the account is chosen after it, as before.
+  const client = user ? clientOf(user.id) : null;
   return c.json({
     user,
     gate: hasGateFromHeader(c.req.header('cookie')),
     gateRequired: !!env.appPassword,
     devLogin: env.devLogin,
+    // No client yet: the app asks for one before anything else, and starts from this suggestion.
+    client,
+    suggestion: user && !client ? clientSuggestion(user.id) : null,
     features: { googleLogin: composioOn, apps: composioOn, voice: !!env.xaiKey },
   });
 });
@@ -144,7 +149,6 @@ api.post('/auth/dev', async (c) => {
 });
 
 /** One-time sign-in links made by the owner endpoint. Kept in memory: a restart drops them. */
-const signInLinks = new Map<string, { userId: string; expires: number }>();
 
 // Sign-in for whoever runs the server, without Google: the key only exists on the machine (see isOwnerKey).
 // With `link`, it answers with a link that signs one browser in, once (scripts/sign-in-link.sh).
@@ -217,9 +221,53 @@ api.get('/bots', (c) => c.json({ bots: listBots(c.get('user').id), live: allLive
 
 api.post('/bots', async (c) => {
   const body = await c.req.json();
+  if (clientOf(c.get('user').id)) return c.json({ error: 'this client already has its project: one client, one project.' }, 409);
   try {
     return c.json({ bot: createBot(c.get('user').id, body) });
   } catch (e: any) {
+    if (e instanceof UserError) return c.json({ error: e.message }, 409);
+    throw e;
+  }
+});
+
+/**
+ * The client form: who the client is, and what the project is called. Both are saved together with
+ * the project's bot, so an account never has a client without a project.
+ *
+ * An account that already had bots keeps its main one as the project (renamed, with the client's
+ * name as its label); its other bots are hidden, not deleted. A new account gets a bot created here,
+ * which needs a free screen: with none left, nothing is saved and the answer says so.
+ */
+api.post('/clients/mine', async (c) => {
+  const userId = c.get('user').id;
+  if (clientOf(userId)) return c.json({ error: 'this account already has a client' }, 409);
+  const body = (await c.req.json().catch(() => null)) as { name?: string; project?: string; website?: string; notes?: string } | null;
+  const name = String(body?.name ?? '').trim().slice(0, 80);
+  const project = String(body?.project ?? '').trim().slice(0, 60);
+  const website = String(body?.website ?? '').trim().slice(0, 200);
+  const notes = String(body?.notes ?? '').trim().slice(0, 2000);
+  if (!name || !project) return c.json({ error: 'the client name and the project name are both needed' }, 400);
+
+  const existing = db.prepare("SELECT id, instructions FROM bots WHERE user_id=? AND COALESCE(hidden,0)=0 AND COALESCE(kind,'agent')<>'room' ORDER BY is_primary DESC, created_at ASC").all(userId) as any[];
+  if (!existing.length && agentCount() >= env.maxBots) {
+    return c.json({ error: `this machine has no free screen left (${env.maxBots} in total, all in use). Free one, or add screens to the machine.` }, 409);
+  }
+
+  const client = createClientRow(userId, { name, project, website, notes });
+  try {
+    let botId: string;
+    if (existing.length) {
+      const main = existing[0];
+      const instructions = notes ? `${main.instructions ? `${main.instructions}\n\n` : ''}Client: ${name}${website ? ` (${website})` : ''}\n${notes}` : main.instructions;
+      db.prepare('UPDATE bots SET name=?, label=?, instructions=?, updated_at=? WHERE id=?').run(project, name, instructions, now(), main.id);
+      db.prepare('UPDATE bots SET hidden=1, updated_at=? WHERE user_id=? AND id<>?').run(now(), userId, main.id);
+      botId = main.id;
+    } else {
+      botId = createBot(userId, { name: project, label: name, description: `The project of ${name}.`, instructions: notes ? `Client: ${name}${website ? ` (${website})` : ''}\n${notes}` : `Client: ${name}${website ? ` (${website})` : ''}` }).id;
+    }
+    return c.json({ client, botId });
+  } catch (e: any) {
+    deleteClientRow(userId); // nothing half-done: no client without its project
     if (e instanceof UserError) return c.json({ error: e.message }, 409);
     throw e;
   }

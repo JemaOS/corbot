@@ -8,6 +8,7 @@ import { Sidebar } from './components/Sidebar';
 import { SignIn } from './components/SignIn';
 import { Gate } from './components/Gate';
 import { UpdateBanner } from './components/UpdateBanner';
+import { ClientOnboarding } from './components/ClientOnboarding';
 import { ConnectAppsModal } from './components/modals/ConnectAppsModal';
 import { CreateBotModal } from './components/modals/CreateBotModal';
 import { CreateGroupModal } from './components/modals/CreateGroupModal';
@@ -90,8 +91,12 @@ export function App() {
   const authChecked = useStore((s) => s.authChecked);
   const user = useStore((s) => s.user);
   const gate = useStore((s) => s.gate);
+  const client = useStore((s) => s.client);
   useEffect(() => { useStore.getState().checkAuth(); }, []);
   if (!authChecked) return <div className="boot" />;
   if (!gate) return <Gate />;
-  return user ? <Shell /> : <SignIn />;
+  if (!user) return <SignIn />;
+  // No client yet: the form comes first, there is nothing else to show.
+  if (!client) return <ClientOnboarding />;
+  return <Shell />;
 }
