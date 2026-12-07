@@ -2,7 +2,7 @@
   "name": "corbot-setup",
   "private": true,
   "description": "Corbot Setup: the guided installer. One executable, step by step, in the app's own look.",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "main": "main.js",
   "scripts": {
     "start": "npm run sync-theme && electron .",
