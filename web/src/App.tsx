@@ -7,6 +7,7 @@ import { DetailsPanel } from './components/DetailsPanel';
 import { Sidebar } from './components/Sidebar';
 import { SignIn } from './components/SignIn';
 import { Gate } from './components/Gate';
+import { UpdateBanner } from './components/UpdateBanner';
 import { ConnectAppsModal } from './components/modals/ConnectAppsModal';
 import { CreateBotModal } from './components/modals/CreateBotModal';
 import { CreateGroupModal } from './components/modals/CreateGroupModal';
@@ -68,6 +69,7 @@ function Shell() {
 
   return (
     <div className={`app${collapsed ? ' is-sidebar-collapsed' : ''}${detailsOpen && hasBot && view === 'chat' ? ' has-details' : ''}${navOpen ? ' is-nav-open' : ''}`}>
+      <UpdateBanner />
       <Sidebar />
       {/* Backdrops for the drawers; responsive.css shows them only at the widths where the sidebar or the details panel floats. */}
       {navOpen && <div className="app__backdrop app__backdrop--nav" onClick={() => useStore.setState({ navOpen: false })} aria-hidden />}

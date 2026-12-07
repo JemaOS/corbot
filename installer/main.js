@@ -196,6 +196,43 @@ function writeWrapper(root) {
   return script;
 }
 
+// ---------- remote access (Tailscale + the app password) ----------
+
+const REMOTE_DONE = '== corbot-remote-finished';
+
+function writeRemoteWrapper(root, env) {
+  const script = path.join(os.tmpdir(), isWin ? 'corbot-remote-run.cmd' : 'corbot-remote-run.sh');
+  const set = Object.entries(env)
+    .filter(([, value]) => value)
+    .map(([key, value]) => (isWin ? `set ${key}=${value}&& ` : `export ${key}=${JSON.stringify(value)}\n`))
+    .join('');
+  const body = isWin
+    ? `@echo off\r\n${set}powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${root}\\local\\remote.ps1" up 2>&1 | Tee-Object -FilePath '${LOG}'\r\n` +
+      `powershell.exe -NoProfile -Command "'${REMOTE_DONE} 0' | Out-File -Append -FilePath '${LOG}'"\r\n`
+    : `${set}bash '${root}/local/remote.sh' up 2>&1 | tee -a '${LOG}'\nprintf '%s %s\\n' '${REMOTE_DONE}' "\${PIPESTATUS[0]}" >> '${LOG}'\n`;
+  fs.writeFileSync(script, body, { mode: 0o755 });
+  return script;
+}
+
+function startRemote({ password, email }) {
+  const root = sourceDir();
+  if (!root) return { ok: false, error: 'Corbot is not installed yet' };
+  fs.writeFileSync(LOG, '');
+  const script = writeRemoteWrapper(root, { APP_PASSWORD: password, OWNER_EMAIL: email });
+  const command = terminalCommand(script);
+  const stop = watchLog();
+  if (command) {
+    const [cmd, args] = command;
+    const child = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: false });
+    child.on('error', () => {});
+    child.unref();
+    return { ok: true, terminal: true };
+  }
+  const child = spawn(isWin ? 'cmd.exe' : 'bash', [script], { stdio: 'ignore', windowsHide: true });
+  child.on('exit', () => stop());
+  return { ok: true, terminal: false };
+}
+
 function markSteps(line, state) {
   for (let i = 0; i < STEPS.length; i++) {
     if (!STEPS[i].match.test(line)) continue;
@@ -228,11 +265,18 @@ function watchLog() {
     for (const line of lines) {
       if (!line.trim()) continue;
       send('install:log', line);
-      if (line.startsWith(DONE_MARK)) {
+      const address = line.match(/https:\/\/[^\s]+\.ts\.net/);
+      if (address) send('remote:address', address[0]);
+      if (line.startsWith(REMOTE_DONE) || line.startsWith(DONE_MARK)) {
+        const remote = line.startsWith(REMOTE_DONE);
         const code = Number(line.split(' ').pop());
         for (const step of STEPS) state[step.id] = code === 0 ? 'done' : state[step.id] === 'active' ? 'failed' : 'pending';
         clearInterval(timer);
         running = false;
+        if (remote) {
+          send('remote:done', { code });
+          return;
+        }
         send('install:done', { code, restart: state.restart, steps: STEPS.map((s) => ({ id: s.id, label: s.label, status: state[s.id] || 'pending' })) });
         return;
       }
@@ -309,6 +353,7 @@ function createWindow() {
 ipcMain.handle('preflight', preflight);
 ipcMain.handle('install:start', startInstall);
 ipcMain.handle('keys:apply', (_event, keys) => applyKeys(keys));
+ipcMain.handle('remote:start', (_event, options) => startRemote(options));
 ipcMain.handle('open:app', () => shell.openExternal(`http://localhost:${PORT}`));
 ipcMain.handle('open:url', (_event, url) => shell.openExternal(url));
 

@@ -64,3 +64,15 @@
   color: var(--color-text-secondary); font-size: 14px; font-weight: 500; letter-spacing: -0.35px; line-height: 14px;
 }
 .account__name { font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; color: var(--color-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- a newer version is published ---------- */
+.update-banner {
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 40;
+  display: flex; align-items: center; gap: 10px; max-width: calc(100% - 32px);
+  padding: 6px 8px 6px 14px; border-radius: var(--radius-full);
+  background: var(--color-bg-elevated); box-shadow: var(--shadow-popover);
+  font-size: var(--text-sm); line-height: 18px; color: var(--color-text-primary);
+}
+.update-banner__text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.update-banner__error { color: var(--color-danger-text); font-size: var(--text-xs); }
+.update-banner__actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }

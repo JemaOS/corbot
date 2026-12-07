@@ -88,7 +88,34 @@
         </div>
       </section>
 
-      <!-- 5. done -->
+      <!-- 5. remote access -->
+      <section class="screen" data-screen="remote" hidden>
+        <h2 class="screen__title">Depuis n'importe quel ordinateur</h2>
+        <p class="screen__lead">
+          Optionnel. Corbot s'installe sur un serveur (VPS) et tu y accèdes depuis ton ordinateur ou ton téléphone,
+          à travers ton réseau privé Tailscale, en HTTPS et avec un mot de passe.
+        </p>
+        <label class="field">
+          <span class="field__label">Mot de passe d'accès à l'app <span class="field__opt">obligatoire pour l'accès distant</span></span>
+          <input class="text-input" type="password" data-remote="password" autocomplete="new-password" />
+        </label>
+        <label class="field">
+          <span class="field__label">Ton adresse e-mail <span class="field__opt">optionnel · le compte que le mot de passe ouvre</span></span>
+          <input class="text-input" type="email" data-remote="email" autocomplete="off" />
+        </label>
+        <p class="hint" data-remote-hint hidden>
+          Une fenêtre de terminal s'ouvre : Tailscale s'installe, puis un lien s'affiche pour te connecter à ton compte
+          (crée-le si tu n'en as pas). Tape ton mot de passe dans le terminal si demandé.
+        </p>
+        <p class="hint hint--error" data-remote-error hidden></p>
+        <p class="address" data-remote-address hidden></p>
+        <div class="setup__actions">
+          <button class="btn btn--secondary" data-action="skip-remote">Passer</button>
+          <button class="btn btn--primary" data-action="start-remote">Activer</button>
+        </div>
+      </section>
+
+      <!-- 6. done -->
       <section class="screen" data-screen="done" hidden>
         <div class="done__mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg>

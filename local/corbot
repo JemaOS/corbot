@@ -133,7 +133,9 @@ case "${1:-}" in
     lxc file push -q local/apply-keys.sh "$NAME/root/apply-keys.sh"
     run env COMPOSIO_API_KEY="${COMPOSIO_API_KEY:-}" XAI_API_KEY="${XAI_API_KEY:-}" \
       ALLOWED_EMAILS="${ALLOWED_EMAILS:-}" KILOCODE_API_KEY="${KILOCODE_API_KEY:-}" \
-      CORBOT_PROVIDER="${CORBOT_PROVIDER:-}" CORBOT_MODEL="${CORBOT_MODEL:-}" bash /root/apply-keys.sh
+      CORBOT_PROVIDER="${CORBOT_PROVIDER:-}" CORBOT_MODEL="${CORBOT_MODEL:-}" \
+      APP_PASSWORD="${APP_PASSWORD:-}" OWNER_EMAIL="${OWNER_EMAIL:-}" \
+      APP_URL="${APP_URL:-}" SERVER_URL="${SERVER_URL:-}" bash /root/apply-keys.sh
     ;;
   status)
     lxc list "$NAME" -c ns4

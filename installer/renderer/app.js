@@ -81,7 +81,7 @@ async function saveKeys() {
   const keys = {};
   for (const input of document.querySelectorAll('[data-key]')) keys[input.dataset.key] = input.value.trim();
   const error = document.querySelector('[data-keys-error]');
-  if (!Object.values(keys).some(Boolean)) return show('done');
+  if (!Object.values(keys).some(Boolean)) return show('remote');
   error.hidden = true;
   const button = document.querySelector('[data-action="save-keys"]');
   button.disabled = true;
@@ -89,10 +89,53 @@ async function saveKeys() {
   const result = await window.setup.applyKeys(keys);
   button.disabled = false;
   button.textContent = 'Enregistrer';
-  if (result.ok) return show('done');
+  if (result.ok) return show('remote');
   error.hidden = false;
   error.textContent = `Impossible d'enregistrer les clés : ${result.error}`;
 }
+
+// ---------- remote access ----------
+const remoteHint = document.querySelector('[data-remote-hint]');
+const remoteError = document.querySelector('[data-remote-error]');
+const remoteAddress = document.querySelector('[data-remote-address]');
+
+async function startRemote() {
+  const password = document.querySelector('[data-remote="password"]').value.trim();
+  const email = document.querySelector('[data-remote="email"]').value.trim();
+  remoteError.hidden = true;
+  remoteAddress.hidden = true;
+  if (!password) {
+    remoteError.hidden = false;
+    remoteError.textContent = 'Choisis un mot de passe : sans lui, Corbot ne doit pas être joignable depuis ailleurs.';
+    return;
+  }
+  const button = document.querySelector('[data-action="start-remote"]');
+  button.disabled = true;
+  button.textContent = 'Configuration…';
+  remoteHint.hidden = false;
+  const result = await window.setup.startRemote({ password, email });
+  if (!result.ok) {
+    remoteError.hidden = false;
+    remoteError.textContent = `Impossible de lancer la configuration : ${result.error}`;
+  }
+}
+
+window.setup.onRemoteAddress((url) => {
+  remoteAddress.hidden = false;
+  remoteAddress.textContent = `Corbot répondra sur ${url}`;
+});
+window.setup.onRemoteDone(({ code }) => {
+  const button = document.querySelector('[data-action="start-remote"]');
+  button.disabled = false;
+  button.textContent = 'Activer';
+  remoteHint.hidden = true;
+  if (code === 0) {
+    setTimeout(() => show('done'), 1500);
+    return;
+  }
+  remoteError.hidden = false;
+  remoteError.textContent = "La configuration s'est arrêtée. Ouvre le journal de l'installation pour voir pourquoi, puis réessaie.";
+});
 
 // ---------- wiring ----------
 document.addEventListener('click', (event) => {
@@ -103,7 +146,9 @@ document.addEventListener('click', (event) => {
   if (action === 'back') show('welcome');
   if (action === 'install') startInstall();
   if (action === 'save-keys') saveKeys();
-  if (action === 'skip-keys') show('done');
+  if (action === 'skip-keys') show('remote');
+  if (action === 'start-remote') startRemote();
+  if (action === 'skip-remote') show('done');
   if (action === 'open-app') window.setup.openApp();
   if (action === 'open') window.setup.openUrl(button.dataset.url);
 });

@@ -112,3 +112,11 @@ body { overflow: auto; }
   background: var(--color-success-bg); color: var(--color-success);
 }
 .done__mark svg { width: 28px; height: 28px; }
+
+/* ---------- remote access ---------- */
+.address {
+  margin: 0; padding: 10px 12px; border-radius: var(--radius-sm);
+  background: var(--color-success-bg); color: var(--color-success-text);
+  font-size: var(--text-sm); line-height: 18px; text-align: center; word-break: break-all;
+}
+.address[hidden] { display: none; }

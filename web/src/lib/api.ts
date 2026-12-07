@@ -35,6 +35,8 @@ export const api = {
   openGate: (password: string) => req<{ ok: true }>('POST', '/auth/gate', { password }),
   devLogin: (email: string, name?: string) => req<{ ok: true }>('POST', '/auth/dev', { email, name }),
   logout: () => req<{ ok: true }>('POST', '/auth/logout'),
+  version: () => req<{ current: string; latest: string | null; updateAvailable: boolean; url: string | null; updating: boolean }>('GET', '/version'),
+  update: () => req<{ ok: true }>('POST', '/update'),
 
   bots: () => req<{ bots: Bot[]; live: LiveState[] }>('GET', '/bots'),
   createBot: (b: Pick<Bot, 'name' | 'avatarShape' | 'avatarColor' | 'mode'>) => req<{ bot: Bot }>('POST', '/bots', b),

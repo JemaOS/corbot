@@ -20,6 +20,7 @@ import { startIdleWatcher } from './idle.js';
 import { mcpApi } from './mcp.js';
 import { initEngines } from './engine.js';
 import { warmScreens } from './computer.js';
+import { checkLatest, updateApi } from './update.js';
 
 initSubagents();
 initRooms();
@@ -34,6 +35,7 @@ app.route('/api/checkins', checkinsApi);
 app.route('/api/rooms', roomsApi);
 app.route('/api', api);
 app.route('/api', configApi);
+app.route('/api', updateApi);
 
 // Serve the built web app in production.
 const webDist = path.resolve(new URL('.', import.meta.url).pathname, '../../web/dist');
@@ -53,6 +55,11 @@ if (fs.existsSync(webDist)) {
     return c.html(fs.readFileSync(path.join(webDist, 'index.html'), 'utf8'));
   });
 }
+
+// Is a newer version published? Checked at start and every few hours; the answer is what the app's
+// banner shows. A machine without internet simply never gets an answer.
+checkLatest().catch(() => {});
+setInterval(() => { checkLatest().catch(() => {}); }, 6 * 3600_000).unref();
 
 const server = serve({ fetch: app.fetch, port: env.port, ...(env.host ? { hostname: env.host } : {}) }, (info) => console.log(`[corbot] server on http://localhost:${info.port}`));
 attachVncRelay(server as unknown as Server);

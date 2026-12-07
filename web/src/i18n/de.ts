@@ -1,5 +1,10 @@
 /** Translations: the English sentence is the key. Checked by tools/i18n-check.mjs. */
 const dict: Record<string, string> = {
+  "Corbot {version} is available": "Corbot {version} ist verfügbar",
+  "Updating Corbot…": "Corbot wird aktualisiert…",
+  "What’s new": "Neuerungen",
+  "Update": "Aktualisieren",
+  "Starting…": "Wird gestartet…",
   "Add photos and files": "Fotos und Dateien hinzufügen",
   "Adding…": "Wird hinzugefügt…",
   "Not added": "Nicht hinzugefügt",

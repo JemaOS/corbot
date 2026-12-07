@@ -196,6 +196,8 @@ try {
       Box env "COMPOSIO_API_KEY=$(Setting 'COMPOSIO_API_KEY' '')" "XAI_API_KEY=$(Setting 'XAI_API_KEY' '')" `
         "ALLOWED_EMAILS=$(Setting 'ALLOWED_EMAILS' '')" "KILOCODE_API_KEY=$(Setting 'KILOCODE_API_KEY' '')" `
         "CORBOT_PROVIDER=$(Setting 'CORBOT_PROVIDER' '')" "CORBOT_MODEL=$(Setting 'CORBOT_MODEL' '')" `
+        "APP_PASSWORD=$(Setting 'APP_PASSWORD' '')" "OWNER_EMAIL=$(Setting 'OWNER_EMAIL' '')" `
+        "APP_URL=$(Setting 'APP_URL' '')" "SERVER_URL=$(Setting 'SERVER_URL' '')" `
         bash /root/apply-keys.sh
       Start-KeepAlive
     }

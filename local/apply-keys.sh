@@ -9,6 +9,10 @@
 #   XAI_API_KEY         x_search (research on X) and the voice modes
 #   KILOCODE_API_KEY    the model the main bot runs on, with CORBOT_PROVIDER and CORBOT_MODEL
 #   ALLOWED_EMAILS      who may sign in; empty = anyone who can reach the app
+#   APP_PASSWORD        the one password in front of the app (needed when it is reachable from elsewhere)
+#   OWNER_EMAIL         who that password signs in
+#   APP_URL             the address people reach the app on (https://<machine>.<tailnet>.ts.net)
+#   SERVER_URL          the same address, for OAuth callbacks
 #
 # The app reads its keys from /opt/corbot/app/.env, the main bot from /root/.hermes/.env. Both are
 # only written at install time, so this script is how a key given later gets in. Safe to run again:
@@ -39,6 +43,10 @@ restart_hermes=0
 [ -z "${COMPOSIO_API_KEY:-}" ] || { setenv "$APP/.env" COMPOSIO_API_KEY "$COMPOSIO_API_KEY"; restart_app=1; }
 [ -z "${XAI_API_KEY:-}" ]      || { setenv "$APP/.env" XAI_API_KEY "$XAI_API_KEY"; restart_app=1; }
 [ -z "${ALLOWED_EMAILS:-}" ]   || { setenv "$APP/.env" ALLOWED_EMAILS "$ALLOWED_EMAILS"; restart_app=1; }
+[ -z "${APP_PASSWORD:-}" ]     || { setenv "$APP/.env" APP_PASSWORD "$APP_PASSWORD"; restart_app=1; }
+[ -z "${OWNER_EMAIL:-}" ]      || { setenv "$APP/.env" OWNER_EMAIL "$OWNER_EMAIL"; restart_app=1; }
+[ -z "${APP_URL:-}" ]          || { setenv "$APP/.env" APP_URL "$APP_URL"; restart_app=1; }
+[ -z "${SERVER_URL:-}" ]       || { setenv "$APP/.env" SERVER_URL "$SERVER_URL"; restart_app=1; }
 
 if [ -n "${KILOCODE_API_KEY:-}" ]; then
   [ -f "$APP/.env" ] || { echo "corbot: the app is not installed here yet. Install it first." >&2; exit 1; }
