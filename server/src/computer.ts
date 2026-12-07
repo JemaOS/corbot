@@ -16,8 +16,11 @@ import type { ComputerState } from './types.js';
  * screen; every other bot gets a screen of its own, dressed in its colour (see desk.ts).
  */
 
-/** How many screens one computer has, its first one included. */
-export const MAX_SCREENS = Math.max(1, env.maxBots);
+/** How many screens a new computer gets, its first one included. */
+export const NEW_COMPUTER_SCREENS = 4;
+
+/** Kept for the places that read the default: the same number. */
+export const MAX_SCREENS = NEW_COMPUTER_SCREENS;
 
 /** What a new computer needs from the machine: memory for its screens and browsers, and disk. */
 const NEED_GB = 2;
@@ -83,7 +86,8 @@ export async function settleComputers(): Promise<void> {
   for (const r of rows) {
     const base = Number(r.base) || FIRST_BASE;
     const running = (await screens.listBlock(base, 99)).length;
-    const want = Math.max(Number(r.screens) || MAX_SCREENS, running);
+    const bots = (db.prepare("SELECT COUNT(*) n FROM bots WHERE user_id=? AND COALESCE(kind,'agent')<>'room' AND COALESCE(hidden,0)=0").get(r.user_id) as any).n as number;
+    const want = Math.max(NEW_COMPUTER_SCREENS, running, bots);
     if (want !== (Number(r.screens) || 0)) db.prepare('UPDATE computers SET screens=? WHERE user_id=?').run(want, r.user_id);
   }
   const leases = db.prepare('SELECT bot_id, user_id, screen_id FROM screens').all() as any[];
@@ -123,8 +127,8 @@ const DEFAULT_BASE = FIRST_BASE;
 /** The display this account's computer starts at. */
 export const computerBase = (userId: string) => rowFor(userId).base as number;
 
-/** How many screens this account's computer has: MAX_SCREENS, unless it was set up with more. */
-export const screensFor = (userId: string) => Math.max(1, Number(rowFor(userId).screens) || MAX_SCREENS);
+/** How many screens this account's computer has: four, unless it was set up with more. */
+export const screensFor = (userId: string) => Math.max(1, Number(rowFor(userId).screens) || NEW_COMPUTER_SCREENS);
 
 function setStatus(userId: string, status: ComputerState['status'], error: string | null = null) {
   rowFor(userId);
@@ -139,7 +143,7 @@ export function computerState(userId: string): ComputerState {
     screenId: s.screen_id as string,
     ...(s.width && s.height ? { width: s.width as number, height: s.height as number } : {}),
   }));
-  return { status: r.status, error: r.error, screens: leased, maxScreens: MAX_SCREENS };
+  return { status: r.status, error: r.error, screens: leased, maxScreens: screensFor(userId) };
 }
 
 const NOT_RUNNING = 'The screens of this computer are not running. Set it up with local/provision.sh, or start them with: systemctl start corbot-screen@99';
