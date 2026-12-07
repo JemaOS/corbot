@@ -27,6 +27,13 @@ export type ScreenInput =
 export const INPUT_KEYS = new Set(['Return', 'BackSpace', 'Delete', 'Tab', 'Escape', 'Left', 'Right', 'Up', 'Down', 'Home', 'End', 'Page_Up', 'Page_Down']);
 
 export const displayNumberOf = (screenId: string) => (screenId === 'default' ? DEFAULT_DISPLAY : Number(screenId.replace('screen-', '')));
+
+/**
+ * The displays of one computer: its own block, starting at its base display. The first computer
+ * uses :99 and the ones after it; every other computer gets its own block (:199, :299, ...), so two
+ * accounts never share a screen.
+ */
+export const blockOf = (base: number, count: number) => Array.from({ length: count }, (_, i) => base + i);
 const idOf = (n: number) => (n === DEFAULT_DISPLAY ? 'default' : `screen-${n}`);
 
 function run(cmd: string, args: string[], opts: { display?: number; timeoutMs?: number; binary?: boolean } = {}): Promise<{ code: number; out: Buffer }> {
@@ -87,13 +94,34 @@ async function localCreate(): Promise<Screen> {
   throw new Error(`screen :${n} did not come up`);
 }
 
+/** Start one given display (the systemd unit that runs it), and wait until it answers. */
+async function localStart(n: number): Promise<Screen> {
+  const r = await run('systemctl', ['start', `corbot-screen@${n}`], { timeoutMs: 20_000 });
+  if (r.code !== 0) throw new Error(`could not start screen :${n} (systemctl start corbot-screen@${n} failed). Was this machine set up with local/provision.sh?`);
+  for (let i = 0; i < 60; i++) {
+    const s = await localScreen(n);
+    if (s) return s;
+    await new Promise((res) => setTimeout(res, 250));
+  }
+  throw new Error(`screen :${n} did not come up`);
+}
+
 export const screens = {
-  /** Is the computer up? It is when its first display answers. */
-  async up(): Promise<boolean> {
-    return !!(await localScreen(DEFAULT_DISPLAY));
+  /** Is the computer up? It is when its own first display answers. */
+  async up(base = DEFAULT_DISPLAY): Promise<boolean> {
+    return !!(await localScreen(base));
   },
 
   list: localList,
+
+  /** The screens of one computer: the displays of its block that are running. */
+  async listBlock(base: number, count: number): Promise<Screen[]> {
+    const all = await Promise.all(blockOf(base, count).map(localScreen));
+    return all.filter((s): s is Screen => !!s);
+  },
+
+  /** Start one display of a computer. */
+  start: localStart,
 
   /** One screen, or a rejection when it is gone. */
   async get(screenId: string): Promise<Screen> {

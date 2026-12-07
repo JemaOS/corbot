@@ -3,18 +3,42 @@ import { env } from './env.js';
 import { hub } from './lib/hub.js';
 import { cdpPortFor, dressScreen, resetScreen, undressScreen, type DeskBot } from './desk.js';
 import { box } from './box.js';
-import { screens, type Screen } from './screens.js';
+import { blockOf, screens, type Screen } from './screens.js';
 import type { ComputerState } from './types.js';
 
 /**
- * One computer for the whole team, one screen per bot. The computer is the machine this server
- * runs on (its X displays; see screens.ts). The primary bot's engine lives on the computer's own
- * desktop, so it keeps the default screen; every other bot gets a screen of its own, dressed in its
- * colour (see desk.ts).
+ * One computer per account, one screen per bot. A computer is a block of X displays on the machine
+ * this server runs on (see screens.ts): the first account gets :99 and the ones after it, every other
+ * account gets a block of its own (:199, :299, ...), so two accounts never share a screen. A new
+ * computer is only started when the machine still has the memory and disk for it.
+ *
+ * The primary bot's engine lives on the computer's own desktop, so it keeps the computer's first
+ * screen; every other bot gets a screen of its own, dressed in its colour (see desk.ts).
  */
 
-/** How many screens the computer has, the default one included. */
+/** How many screens one computer has, its first one included. */
 export const MAX_SCREENS = Math.max(1, env.maxBots);
+
+/** What a new computer needs from the machine: memory for its screens and browsers, and disk. */
+const NEED_GB = 2;
+const NEED_DISK_GB = 5;
+
+/** The first computer's displays are :99 and the ones after it; each further computer starts a block later. */
+const FIRST_BASE = 99;
+
+function freeBase(): number {
+  const used = new Set((db.prepare('SELECT base FROM computers').all() as any[]).map((r) => r.base as number));
+  let base = FIRST_BASE;
+  while (used.has(base)) base += 100;
+  return base;
+}
+
+/** What the machine still has to give: free memory, free disk, processors and current load. */
+async function machineResources(): Promise<{ freeGb: number; diskGb: number; cpus: number; load: number }> {
+  const r = await box.bash("awk '/MemAvailable/ {print $2}' /proc/meminfo; df -Pk / | tail -1 | awk '{print $4}'; nproc; cut -d' ' -f1 /proc/loadavg", 15);
+  const [memKb, diskKb, cpus, load] = r.output.trim().split('\n').map((n) => Number(n) || 0);
+  return { freeGb: Math.round((memKb / 1024 / 1024) * 10) / 10, diskGb: Math.round(diskKb / 1024 / 1024), cpus, load };
+}
 
 export interface BotScreen { computerId: string; screenId: string; width?: number; height?: number }
 
@@ -24,11 +48,14 @@ const COMPUTER_ID = 'local';
 function rowFor(userId: string) {
   let r = db.prepare('SELECT * FROM computers WHERE user_id=?').get(userId) as any;
   if (!r) {
-    db.prepare("INSERT INTO computers(user_id,status,updated_at) VALUES (?, 'starting', ?)").run(userId, now());
+    db.prepare("INSERT INTO computers(user_id,status,base,updated_at) VALUES (?, 'starting', ?, ?)").run(userId, freeBase(), now());
     r = db.prepare('SELECT * FROM computers WHERE user_id=?').get(userId);
   }
   return r;
 }
+
+/** The display this account's computer starts at. */
+export const computerBase = (userId: string) => rowFor(userId).base as number;
 
 function setStatus(userId: string, status: ComputerState['status'], error: string | null = null) {
   rowFor(userId);
@@ -48,17 +75,28 @@ export function computerState(userId: string): ComputerState {
 
 const NOT_RUNNING = 'The screens of this computer are not running. Set it up with local/provision.sh, or start them with: systemctl start corbot-screen@99';
 
-let checkedAt = 0;
+const checkedAt = new Map<string, number>();
 
-/** Make sure the computer's screens are up. Returns its id. */
+/** Make sure this account's computer is up: its first display answers, or it is started. */
 export async function ensureComputer(userId: string): Promise<string> {
-  if (Date.now() - checkedAt < 30_000) return COMPUTER_ID;
-  if (!(await screens.up())) {
-    setStatus(userId, 'error', NOT_RUNNING);
-    throw new Error(NOT_RUNNING);
+  const base = computerBase(userId);
+  if (Date.now() - (checkedAt.get(userId) ?? 0) < 30_000) return COMPUTER_ID;
+  if (!(await screens.up(base))) {
+    const res = await machineResources();
+    if (res.freeGb < NEED_GB || res.diskGb < NEED_DISK_GB) {
+      const message = `This machine cannot start another computer yet: ${res.freeGb} GB of memory free (about ${NEED_GB} GB needed) and ${res.diskGb} GB of disk free (about ${NEED_DISK_GB} GB needed). Free some, or stop a computer you no longer use.`;
+      setStatus(userId, 'error', message);
+      throw new Error(message);
+    }
+    try {
+      await screens.start(base);
+    } catch (e: any) {
+      setStatus(userId, 'error', e?.message ?? NOT_RUNNING);
+      throw e;
+    }
   }
   if (rowFor(userId).status !== 'running') setStatus(userId, 'running');
-  checkedAt = Date.now();
+  checkedAt.set(userId, Date.now());
   return COMPUTER_ID;
 }
 
@@ -111,20 +149,24 @@ async function lease(userId: string, botId: string): Promise<BotScreen> {
     }
   }
 
-  const taken = () => new Set((db.prepare('SELECT screen_id FROM screens WHERE bot_id<>?').all(botId) as any[]).map((r) => r.screen_id as string));
-  const existing = await screens.list();
+  // Only this account's own bots hold screens on its computer.
+  const taken = () => new Set((db.prepare('SELECT screen_id FROM screens WHERE user_id=? AND bot_id<>?').all(userId, botId) as any[]).map((r) => r.screen_id as string));
+  const base = computerBase(userId);
+  const block = await screens.listBlock(base, MAX_SCREENS);
+  const numberOf = (s: Screen) => Number(s.display.slice(1));
   let screen: Screen | undefined;
   if (isPrimaryEngine(botId)) {
-    screen = existing.find((s) => s.id === 'default' || s.default) ?? ({ id: 'default', display: ':99', width: 0, height: 0, default: true } as Screen);
-    screen = { ...screen, id: 'default' };
+    screen = block.find((s) => numberOf(s) === base) ?? (await screens.start(base));
   } else {
-    // A screen another bot holds is not a candidate; a refused write (a lease raced us) means trying
-    // again rather than sharing.
+    // A screen another bot of this computer holds is not a candidate; a refused write (a lease raced
+    // us) means trying again rather than sharing.
     const busy = taken();
-    screen = existing.find((s) => s.id !== 'default' && !s.default && !busy.has(s.id));
+    screen = block.find((s) => numberOf(s) !== base && !busy.has(s.id));
     if (!screen) {
-      if (existing.length >= MAX_SCREENS) throw new Error(`Every screen on the computer is in use (${MAX_SCREENS} at most). Remove a bot to free one.`);
-      screen = await screens.create();
+      const running = new Set(block.map(numberOf));
+      const next = blockOf(base, MAX_SCREENS).find((n) => n !== base && !running.has(n));
+      if (next === undefined) throw new Error(`Every screen of this computer is in use (${MAX_SCREENS} at most). Remove a bot to free one.`);
+      screen = await screens.start(next);
     }
   }
   // `INSERT OR REPLACE` replaces on the primary key only: it happily wrote a second bot onto a screen
@@ -225,13 +267,15 @@ export async function suspendComputer(_userId: string, _reason = 'manual'): Prom
 /** Refresh status and screen sizes from the computer (cheap; used when the UI opens). */
 export async function refreshComputer(userId: string): Promise<ComputerState> {
   try {
-    const up = await screens.up();
+    const base = computerBase(userId);
+    const up = await screens.up(base);
     const r = rowFor(userId);
     const status: ComputerState['status'] = up ? 'running' : 'error';
     if (status !== r.status || (up && r.error)) setStatus(userId, status, up ? null : NOT_RUNNING);
     if (up) {
-      const all = await screens.list();
-      const byId = new Map(all.map((x) => [x.default ? 'default' : x.id, x]));
+      // Sizes of this computer's own screens only.
+      const all = await screens.listBlock(base, MAX_SCREENS);
+      const byId = new Map(all.map((x) => [x.id, x]));
       for (const row of db.prepare('SELECT bot_id, screen_id FROM screens WHERE user_id=?').all(userId) as any[]) saveSize(row.bot_id, byId.get(row.screen_id));
     }
   } catch (e: any) {
