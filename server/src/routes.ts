@@ -20,8 +20,8 @@ import { dispatchRoomMessage } from './agent/rooms.js';
 import { voiceApi } from './voice.js';
 import { attachmentNote, checkAttachments, saveUpload, UploadError } from './attachments.js';
 import type { AvatarColor, AvatarShape, Toolkit } from './types.js';
-import { clientOf, clientSuggestion, createClientRow, deleteClientRow, signInLinks } from './clients.js';
-import { screensFor } from './computer.js';
+import { clientOf, clientSuggestion, createClientRow, deleteClientRow, signInLinks, updateClientRow } from './clients.js';
+import { screensFor, stopComputer } from './computer.js';
 
 export const api = new Hono<AuthVars>();
 
@@ -276,6 +276,29 @@ api.post('/clients/mine', async (c) => {
   }
 });
 
+/**
+ * Change the client's card. The project's bot follows: its name is the project, its label the
+ * client, and the brief we wrote into its instructions is replaced (not piled up).
+ */
+api.patch('/clients/mine', async (c) => {
+  const userId = c.get('user').id;
+  const body = (await c.req.json().catch(() => null)) as { kind?: string; name?: string; project?: string; website?: string; notes?: string } | null;
+  if (!body) return c.json({ error: 'nothing to change' }, 400);
+  const client = updateClientRow(userId, { ...body, kind: body.kind === 'personal' ? 'personal' : body.kind === 'client' ? 'client' : undefined });
+  if (!client) return c.json({ error: 'this account has no client yet' }, 404);
+  const bot = db.prepare("SELECT id, instructions FROM bots WHERE user_id=? AND COALESCE(kind,'agent')<>'room' ORDER BY is_primary DESC, created_at ASC LIMIT 1").get(userId) as any;
+  if (bot) {
+    const brief = `Client: ${client.name}${client.website ? ` (${client.website})` : ''}${client.notes ? `\n${client.notes}` : ''}`;
+    // Our brief always sits at the end of the instructions: replace it there, add it once otherwise.
+    const at = bot.instructions ? bot.instructions.indexOf('\nClient: ') : -1;
+    const kept = at >= 0 ? bot.instructions.slice(0, at) : (bot.instructions ?? '');
+    db.prepare('UPDATE bots SET name=?, label=?, instructions=?, updated_at=? WHERE id=?')
+      .run(client.project, client.name, `${kept}${kept ? '\n\n' : ''}${brief}`, now(), bot.id);
+  }
+  hub.emit(userId, { type: 'roster' });
+  return c.json({ client });
+});
+
 api.patch('/bots/:id', async (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
@@ -312,6 +335,37 @@ api.delete('/bots/:id', async (c) => {
   db.prepare('DELETE FROM screens WHERE bot_id=?').run(b.id);
   db.prepare('DELETE FROM bots WHERE id=?').run(b.id);
   hub.emit(c.get('user').id, { type: 'roster' });
+  return c.json({ ok: true });
+});
+
+/**
+ * Delete this account and everything that belongs to it: conversations, tasks, memories, routines,
+ * the bots with their engines, browsers and files, their screens, and its computer (its displays
+ * are switched off). The account is signed out; the next visit starts from the sign-in screen.
+ */
+api.delete('/account', async (c) => {
+  const user = c.get('user');
+  const bots = db.prepare('SELECT id, kind FROM bots WHERE user_id=?').all(user.id) as any[];
+  for (const b of bots) {
+    interrupt(b.id);
+    for (const r of listRoutines(b.id)) {
+      unscheduleRoutine(r.id);
+      await deleteEventTrigger(r.id).catch(() => {});
+    }
+    if (b.kind !== 'room') {
+      await removeEngine(b.id).catch((e) => console.warn('[engine] remove failed', e?.message ?? e));
+      await releaseScreen(b.id).catch((e) => console.warn('[computer] release failed', e?.message ?? e));
+      await forgetBotFiles(b.id).catch((e) => console.warn('[computer] cleanup failed', e?.message ?? e));
+    }
+  }
+  await stopComputer(user.id).catch((e) => console.warn('[computer] stop failed', e?.message ?? e));
+  // Everything else goes with the rows: rows, tasks, memories, skills, routines and screens cascade.
+  db.prepare('DELETE FROM bots WHERE user_id=?').run(user.id);
+  db.prepare('DELETE FROM clients WHERE user_id=?').run(user.id);
+  db.prepare('DELETE FROM auth_sessions WHERE user_id=?').run(user.id);
+  db.prepare('DELETE FROM users WHERE id=?').run(user.id);
+  destroySession(c);
+  closeGate(c);
   return c.json({ ok: true });
 });
 

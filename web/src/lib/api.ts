@@ -36,6 +36,8 @@ export interface RoomMember { id: string; name: string; label: string; avatarSha
 export const api = {
   me: () => req<{ user: User | null; gate?: boolean; gateRequired?: boolean; devLogin: boolean; client?: Client | null; suggestion?: { name: string; project: string } | null; features?: { googleLogin?: boolean } }>('GET', '/auth/me'),
   createClient: (input: { kind: 'client' | 'personal'; name: string; project: string; website?: string; notes?: string }) => req<{ client: Client; botId: string }>('POST', '/clients/mine', input),
+  updateClient: (input: { kind: 'client' | 'personal'; name: string; project: string; website?: string; notes?: string }) => req<{ client: Client }>('PATCH', '/clients/mine', input),
+  deleteAccount: () => req<{ ok: true }>('DELETE', '/account'),
   clients: () => req<{ clients: ClientSummary[] }>('GET', '/clients'),
   clientLink: (id: string) => req<{ url: string }>('POST', `/clients/${id}/link`),
   openGate: (password: string) => req<{ ok: true }>('POST', '/auth/gate', { password }),

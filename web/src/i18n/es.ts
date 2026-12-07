@@ -1,5 +1,10 @@
 /** Translations: the English sentence is the key. Checked by tools/i18n-check.mjs. */
 const dict: Record<string, string> = {
+  "Change the client or the project": "Cambiar el cliente o el proyecto",
+  "Delete this account": "Eliminar esta cuenta",
+  "Delete my account": "Eliminar mi cuenta",
+  "Deletes your conversations, your Bots, their screens and your computer. This cannot be undone.": "Elimina tus conversaciones, tus Bots, sus pantallas y tu ordenador. No se puede deshacer.",
+  "Delete everything": "Eliminar todo",
   "Your project": "Tu proyecto",
   "A personal project: just yours, no client.": "Un proyecto personal: solo tuyo, sin cliente.",
   "Kind of project": "Tipo de proyecto",

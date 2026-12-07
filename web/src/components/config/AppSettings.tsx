@@ -298,6 +298,23 @@ function AccountSection() {
           </div>
         </div>
       </section>
+      <section className="cfg-section">
+        <div className="cfg-section__label">{t('Delete this account')}</div>
+        <div className="cfg-card">
+          <div className="cfg-row">
+            <div className="cfg-row__text">
+              <div className="cfg-row__title">{t('Delete my account')}</div>
+              <div className="cfg-row__sub">{t('Deletes your conversations, your Bots, their screens and your computer. This cannot be undone.')}</div>
+            </div>
+            <ConfirmButton
+              confirmLabel={t('Delete everything')}
+              onConfirm={async () => { await api.deleteAccount(); location.reload(); }}
+            >
+              {t('Delete my account')}
+            </ConfirmButton>
+          </div>
+        </div>
+      </section>
     </>
   );
 }

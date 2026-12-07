@@ -336,6 +336,25 @@ export async function forgetBotFiles(botId: string): Promise<void> {
   await box.bash(`rm -rf -- /root/corbot/profiles/${botId} /root/corbot/files/${botId}`, 60);
 }
 
+/**
+ * Switch this account's computer off and forget it: its displays are stopped (unless another
+ * account's bot still holds one) and its row is removed. Used when an account is deleted.
+ */
+export async function stopComputer(userId: string): Promise<void> {
+  const row = db.prepare('SELECT base FROM computers WHERE user_id=?').get(userId) as any;
+  if (!row) return;
+  const base = Number(row.base) || FIRST_BASE;
+  const held = new Set((db.prepare('SELECT screen_id FROM screens WHERE user_id<>?').all(userId) as any[]).map((r) => String(r.screen_id)));
+  const running = await screens.listBlock(base, 99);
+  for (const s of running) {
+    if (held.has(s.id) || held.has('default') && s.id === 'default') continue; // someone else is on it
+    await box.bash(`systemctl stop corbot-screen@${s.display.slice(1)}`, 30).catch(() => {});
+  }
+  db.prepare('DELETE FROM screens WHERE user_id=?').run(userId);
+  db.prepare('DELETE FROM computers WHERE user_id=?').run(userId);
+  checkedAt.delete(userId);
+}
+
 /** The computer is this machine: the app never puts it to sleep. */
 export async function suspendComputer(_userId: string, _reason = 'manual'): Promise<void> {}
 

@@ -222,3 +222,23 @@
   font-size: var(--text-xs); line-height: 16px; vertical-align: middle;
 }
 .client-kind--personal { background: var(--color-success-bg); color: var(--color-success-text); }
+
+/* ---------- the client's card, at the top of the sidebar ---------- */
+.client-card {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  margin: 0 0 8px; padding: 8px 10px; border: 0; border-radius: var(--radius-md);
+  background: var(--color-bg-tertiary); color: var(--color-text-primary);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.client-card:hover { background: var(--color-bg-hover); }
+.client-card__kind {
+  flex-shrink: 0; padding: 2px 8px; border-radius: var(--radius-full);
+  background: var(--color-bg-elevated); color: var(--color-text-secondary);
+  font-size: var(--text-xs); line-height: 16px;
+}
+.client-card__kind.is-personal { background: var(--color-success-bg); color: var(--color-success-text); }
+.client-card__names { display: flex; flex-direction: column; min-width: 0; }
+.client-card__project { font-size: var(--text-sm); font-weight: var(--font-weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.client-card__client { font-size: var(--text-xs); color: var(--color-text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.onboarding__actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }

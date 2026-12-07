@@ -4,6 +4,7 @@ import { TasksIsland } from './config/TasksView';
 import type { Bot } from '@shared/types';
 import { BotAvatarFor } from '../avatar/BotAvatar';
 import { displayName, useStore } from '../store';
+import { ClientCard } from './ClientCard';
 import { api } from '../lib/api';
 import { t, useT } from '../i18n';
 import { Icon } from './Icon';
@@ -89,6 +90,7 @@ export function Sidebar() {
       </div>
 
       <div className="sidebar__scroll">
+        {!collapsed && <ClientCard />}
         <TasksIsland />
         {primary && (
           <div className="pinned">

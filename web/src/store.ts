@@ -43,6 +43,7 @@ interface State {
 
   checkAuth(): Promise<void>;
   createClient(input: { kind: 'client' | 'personal'; name: string; project: string; website?: string; notes?: string }): Promise<void>;
+  setClient(client: Client | null): void;
   loadBots(): Promise<void>;
   selectBot(id: string): void;
   loadRows(id: string): Promise<void>;
@@ -94,6 +95,8 @@ export const useStore = create<State>((set, get) => ({
       set({ user: null, authChecked: true });
     }
   },
+
+  setClient(client) { set({ client }); },
 
   async createClient(input) {
     const { client, botId } = await api.createClient(input);

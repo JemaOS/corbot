@@ -32,6 +32,22 @@ export function createClientRow(userId: string, input: { kind?: 'client' | 'pers
   return clientOf(userId)!;
 }
 
+/** Change a client's card. Only the fields given are touched. */
+export function updateClientRow(userId: string, patch: { kind?: 'client' | 'personal'; name?: string; project?: string; website?: string; notes?: string }): Client | null {
+  const current = clientOf(userId);
+  if (!current) return null;
+  const next = {
+    kind: patch.kind ?? current.kind,
+    name: (patch.name ?? current.name).trim().slice(0, 80) || current.name,
+    project: (patch.project ?? current.project).trim().slice(0, 60) || current.project,
+    website: (patch.website ?? current.website).trim().slice(0, 200),
+    notes: (patch.notes ?? current.notes).trim().slice(0, 2000),
+  };
+  db.prepare('UPDATE clients SET kind=?, name=?, project=?, website=?, notes=?, updated_at=? WHERE user_id=?')
+    .run(next.kind, next.name, next.project, next.website, next.notes, now(), userId);
+  return clientOf(userId);
+}
+
 export function deleteClientRow(userId: string): void {
   db.prepare('DELETE FROM clients WHERE user_id=?').run(userId);
 }
