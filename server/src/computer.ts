@@ -54,6 +54,25 @@ function rowFor(userId: string) {
   return r;
 }
 
+// Installs that predate one computer per account have several accounts on the first block. Give each
+// of them a block of its own; screens already leased stay where they are.
+(() => {
+  const rows = db.prepare('SELECT user_id, base FROM computers ORDER BY rowid').all() as any[];
+  const used = new Set(rows.map((r) => Number(r.base) || FIRST_BASE));
+  const claimed = new Set<number>();
+  for (const r of rows) {
+    let base = Number(r.base) || FIRST_BASE;
+    if (claimed.has(base)) {
+      let next = FIRST_BASE;
+      while (used.has(next) || claimed.has(next)) next += 100;
+      db.prepare('UPDATE computers SET base=? WHERE user_id=?').run(next, r.user_id);
+      base = next;
+      used.add(next);
+    }
+    claimed.add(base);
+  }
+})();
+
 /** The display this account's computer starts at. */
 export const computerBase = (userId: string) => rowFor(userId).base as number;
 
@@ -149,8 +168,9 @@ async function lease(userId: string, botId: string): Promise<BotScreen> {
     }
   }
 
-  // Only this account's own bots hold screens on its computer.
-  const taken = () => new Set((db.prepare('SELECT screen_id FROM screens WHERE user_id=? AND bot_id<>?').all(userId, botId) as any[]).map((r) => r.screen_id as string));
+  // A screen is a display of the machine: whoever holds it, it is not free. (Accounts on different
+  // blocks never meet, but an install that predates the blocks may still have two accounts on :99.)
+  const taken = () => new Set((db.prepare('SELECT screen_id FROM screens WHERE bot_id<>?').all(botId) as any[]).map((r) => r.screen_id as string));
   const base = computerBase(userId);
   const block = await screens.listBlock(base, MAX_SCREENS);
   const numberOf = (s: Screen) => Number(s.display.slice(1));
