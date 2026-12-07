@@ -48,8 +48,6 @@ export function Sidebar() {
   const inTasks = useConfigUI((s) => s.view === 'tasks');
   const selectedBotId = inTasks ? null : storeSelectedBotId; // nothing highlighted while the Tasks view is open
   const user = useStore((s) => s.user);
-  // One client, one project: once the account has its client there is no second bot to create.
-  const client = useStore((s) => s.client);
   // On narrow screens the sidebar is a drawer: always full size, and the toggle closes it.
   const narrow = useMediaQuery(NARROW);
   const collapsed = useStore((s) => s.sidebarCollapsed) && !narrow;
@@ -82,11 +80,9 @@ export function Sidebar() {
               <button type="button" className="icon-btn" onClick={() => setModal('search')} aria-label={t('Search')} title={t('Search ({keys})', { keys: shortcut('K') })}>
                 <Icon name="search" opacity={0.66} />
               </button>
-              {!client && (
-                <button type="button" className="icon-btn" onClick={() => setModal('create')} aria-label={t('New Bot')} title={t('New Bot')}>
-                  <Icon name="plus" opacity={0.66} />
-                </button>
-              )}
+              <button type="button" className="icon-btn" onClick={() => setModal('create')} aria-label={t('New Bot')} title={t('New Bot')}>
+                <Icon name="plus" opacity={0.66} />
+              </button>
             </>
           )}
         </div>
@@ -115,7 +111,7 @@ export function Sidebar() {
               <BotRow key={b.id} bot={b} selected={selectedBotId === b.id} running={!!live[b.id]?.isRunning} awaiting={live[b.id]?.awaiting?.reason ?? null} onSelect={selectBot} />
             ),
           )}
-          {!collapsed && others.length === 0 && !client && (
+          {!collapsed && others.length === 0 && (
             <button type="button" className="bot-list__empty" onClick={() => setModal('create')}>
               <span className="bot-list__empty-plus"><Icon name="plus" size={14} opacity={0.66} /></span>
               <span>

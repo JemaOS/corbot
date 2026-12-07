@@ -221,7 +221,6 @@ api.get('/bots', (c) => c.json({ bots: listBots(c.get('user').id), live: allLive
 
 api.post('/bots', async (c) => {
   const body = await c.req.json();
-  if (clientOf(c.get('user').id)) return c.json({ error: 'this client already has its project: one client, one project.' }, 409);
   try {
     return c.json({ bot: createBot(c.get('user').id, body) });
   } catch (e: any) {
@@ -235,8 +234,8 @@ api.post('/bots', async (c) => {
  * the project's bot, so an account never has a client without a project.
  *
  * An account that already had bots keeps its main one as the project (renamed, with the client's
- * name as its label); its other bots are hidden, not deleted. A new account gets a bot created here,
- * which needs a free screen: with none left, nothing is saved and the answer says so.
+ * name as its label); its other bots are left alone. A new account gets a bot created here, which
+ * needs a free screen on its computer: with none left, nothing is saved and the answer says so.
  */
 api.post('/clients/mine', async (c) => {
   const userId = c.get('user').id;
@@ -263,7 +262,6 @@ api.post('/clients/mine', async (c) => {
       const main = existing[0];
       const instructions = notes ? `${main.instructions ? `${main.instructions}\n\n` : ''}Client: ${name}${website ? ` (${website})` : ''}\n${notes}` : main.instructions;
       db.prepare('UPDATE bots SET name=?, label=?, instructions=?, updated_at=? WHERE id=?').run(project, name, instructions, now(), main.id);
-      db.prepare('UPDATE bots SET hidden=1, updated_at=? WHERE user_id=? AND id<>?').run(now(), userId, main.id);
       botId = main.id;
     } else {
       botId = createBot(userId, { name: project, label: name, description: `The project of ${name}.`, instructions: notes ? `Client: ${name}${website ? ` (${website})` : ''}\n${notes}` : `Client: ${name}${website ? ` (${website})` : ''}` }).id;
