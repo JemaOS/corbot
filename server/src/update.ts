@@ -112,8 +112,16 @@ export function startUpdate(): { ok: true } | { ok: false; error: string } {
 
 export const updateApi = new Hono<AuthVars>();
 
+// A release can appear at any time. When the cached answer says there is nothing new, the page that
+// asks gets a fresh look, at most every few minutes, so a release shows up without waiting for the
+// six-hour refresh.
+const RECHECK_MS = 5 * 60_000;
+let lastLook = 0;
+
 updateApi.get('/version', requireUser, async (c) => {
-  await checkLatest();
+  const nothingNew = !updateState().updateAvailable;
+  await checkLatest(nothingNew && Date.now() - lastLook > RECHECK_MS);
+  lastLook = Date.now();
   return c.json(updateState());
 });
 

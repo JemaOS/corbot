@@ -25,7 +25,7 @@ export function UpdateBanner() {
     };
     poll();
     // While an update runs the app restarts: keep asking, and stop asking once it is on the new version.
-    const timer = setInterval(poll, state?.updating ? 5000 : 30 * 60_000);
+    const timer = setInterval(poll, state?.updating ? 5000 : 10 * 60_000);
     return () => { alive = false; clearInterval(timer); };
   }, [state?.updating]);
 
