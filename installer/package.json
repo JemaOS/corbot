@@ -2,7 +2,7 @@
   "name": "corbot-setup",
   "private": true,
   "description": "Corbot Setup: the guided installer. One executable, step by step, in the app's own look.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "main": "main.js",
   "scripts": {
     "start": "npm run sync-theme && electron .",
@@ -34,7 +34,8 @@
       "icon": "assets/icon.png",
       "executableName": "corbot-setup",
       "artifactName": "CorbotSetup-${version}-${arch}.${ext}",
-      "synopsis": "Corbot Setup: the guided installer for Corbot"
+      "synopsis": "Corbot Setup: the guided installer for Corbot",
+      "syncDesktopName": true
     },
     "win": {
       "target": [
@@ -46,7 +47,8 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "artifactName": "CorbotSetup-${version}.exe"
-    }
+    },
+    "desktopName": "corbot-setup.desktop"
   },
   "author": {
     "name": "JemaOS",
