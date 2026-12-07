@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Corbot Setup</title>
+    <link rel="stylesheet" href="theme/tokens.css" />
+    <link rel="stylesheet" href="theme/base.css" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="setup">
+      <!-- 1. welcome -->
+      <section class="screen" data-screen="welcome">
+        <img class="setup__logo" src="assets/icon.svg" alt="" />
+        <h1 class="setup__title">Corbot</h1>
+        <p class="setup__lead">Ton équipe d'agents, chacun avec son propre écran, sur ton ordinateur.</p>
+        <div class="setup__actions">
+          <button class="btn btn--primary btn--wide" data-action="start">Installer</button>
+          <button class="btn btn--secondary btn--wide" data-action="open-app" hidden>Ouvrir Corbot</button>
+        </div>
+        <p class="setup__note">Environ 12 Go d'espace libre. 10 à 20 minutes la première fois.</p>
+      </section>
+
+      <!-- 2. checks -->
+      <section class="screen" data-screen="checks" hidden>
+        <h2 class="screen__title">On vérifie ta machine</h2>
+        <ul class="checks" data-list="checks"></ul>
+        <div class="setup__actions">
+          <button class="btn btn--secondary" data-action="back">Retour</button>
+          <button class="btn btn--primary" data-action="install">Continuer</button>
+        </div>
+      </section>
+
+      <!-- 3. install -->
+      <section class="screen" data-screen="install" hidden>
+        <h2 class="screen__title">Installation en cours</h2>
+        <div class="progress"><div class="progress__bar" data-progress></div></div>
+        <ul class="steps" data-list="steps"></ul>
+        <p class="hint" data-hint hidden>
+          Une fenêtre de terminal s'ouvre pour installer LXD : tape ton mot de passe dedans (il ne s'affiche pas, c'est normal).
+        </p>
+        <p class="hint hint--warn" data-restart hidden>
+          Windows doit redémarrer pour activer WSL 2. L'installation reprendra toute seule après le redémarrage.
+        </p>
+        <details class="log">
+          <summary>Journal</summary>
+          <pre data-log></pre>
+        </details>
+      </section>
+
+      <!-- 4. keys -->
+      <section class="screen" data-screen="keys" hidden>
+        <h2 class="screen__title">Connecte ton modèle</h2>
+        <p class="screen__lead">Les bots ont besoin d'un modèle pour répondre. Tu peux aussi le faire plus tard dans l'app.</p>
+        <label class="field">
+          <span class="field__label">Clé API du modèle</span>
+          <input class="text-input" type="password" data-key="KILOCODE_API_KEY" placeholder="sk-…" autocomplete="off" />
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span class="field__label">Fournisseur</span>
+            <input class="text-input" type="text" data-key="CORBOT_PROVIDER" placeholder="kilocode" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field__label">Modèle</span>
+            <input class="text-input" type="text" data-key="CORBOT_MODEL" placeholder="claude-sonnet-4" autocomplete="off" />
+          </label>
+        </div>
+        <label class="field">
+          <span class="field__label">
+            Clé Composio <span class="field__opt">optionnel · apps connectées</span>
+            <button class="link-btn link-btn--small" data-action="open" data-url="https://app.composio.dev">Obtenir une clé</button>
+          </span>
+          <input class="text-input" type="password" data-key="COMPOSIO_API_KEY" autocomplete="off" />
+        </label>
+        <label class="field">
+          <span class="field__label">
+            Clé xAI <span class="field__opt">optionnel · recherche sur X et voix</span>
+            <button class="link-btn link-btn--small" data-action="open" data-url="https://console.x.ai">Obtenir une clé</button>
+          </span>
+          <input class="text-input" type="password" data-key="XAI_API_KEY" autocomplete="off" />
+        </label>
+        <p class="hint hint--error" data-keys-error hidden></p>
+        <div class="setup__actions">
+          <button class="btn btn--secondary" data-action="skip-keys">Passer</button>
+          <button class="btn btn--primary" data-action="save-keys">Enregistrer</button>
+        </div>
+      </section>
+
+      <!-- 5. done -->
+      <section class="screen" data-screen="done" hidden>
+        <div class="done__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+        </div>
+        <h2 class="screen__title">Corbot est installé</h2>
+        <p class="screen__lead">Connecte-toi avec ton adresse e-mail. Les bots t'attendent.</p>
+        <div class="setup__actions">
+          <button class="btn btn--primary btn--wide" data-action="open-app">Ouvrir Corbot</button>
+        </div>
+      </section>
+    </main>
+    <script src="app.js"></script>
+  </body>
+</html>

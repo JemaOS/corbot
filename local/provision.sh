@@ -27,15 +27,26 @@ apt-get install -y -qq --no-install-recommends \
   papirus-icon-theme arc-theme adwaita-icon-theme >/dev/null
 
 echo "== chrome"
+# Google Chrome ships one .deb per processor family; pick the one this machine needs.
+case "$(uname -m)" in
+  x86_64|amd64) CHROME_DEB=google-chrome-stable_current_amd64.deb ;;
+  aarch64|arm64) CHROME_DEB=google-chrome-stable_current_arm64.deb ;;
+  *) echo "no Google Chrome for $(uname -m)"; exit 1 ;;
+esac
 if [ ! -x /opt/google/chrome/google-chrome ]; then
-  curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+  curl -fsSL -o /tmp/chrome.deb "https://dl.google.com/linux/direct/$CHROME_DEB"
   apt-get install -y -qq /tmp/chrome.deb >/dev/null
   rm -f /tmp/chrome.deb
 fi
 
 echo "== node"
+case "$(uname -m)" in
+  x86_64|amd64) NODE_ARCH=x64 ;;
+  aarch64|arm64) NODE_ARCH=arm64 ;;
+  *) echo "no Node.js build for $(uname -m)"; exit 1 ;;
+esac
 if ! /opt/corbot/node/bin/node -v 2>/dev/null | grep -q '^v22\.'; then
-  curl -fsSL "https://nodejs.org/dist/$NODE_V/node-$NODE_V-linux-x64.tar.xz" | tar -xJ -C /opt/corbot/node --strip-components=1
+  curl -fsSL "https://nodejs.org/dist/$NODE_V/node-$NODE_V-linux-$NODE_ARCH.tar.xz" | tar -xJ -C /opt/corbot/node --strip-components=1
 fi
 
 echo "== screens"

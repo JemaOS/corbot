@@ -12,9 +12,10 @@
 # opens the app. It asks for your password only when something has to be installed. Safe to run again:
 # it then upgrades the app and keeps your bots and their data.
 #
-# Needs a 64-bit Intel/AMD PC, about 12 GB of free disk and an internet connection. Installing LXD
-# was written for Ubuntu and Debian (and what is built on them); Fedora and Arch are covered on a
-# best-effort basis.
+# Needs a 64-bit PC (Intel/AMD x86_64 or ARM aarch64), about 12 GB of free disk and an internet
+# connection. Installing LXD was written for Ubuntu and Debian (and what is built on them); Fedora,
+# Arch, openSUSE, Alpine and Gentoo are covered on a best-effort basis. On a distribution it does not
+# know, it prints the packages to install instead of stopping.
 #
 # Settings (environment): the ones of local/corbot (CORBOT_NAME, CORBOT_PORT, CORBOT_SCREENS,
 # XAI_API_KEY, COMPOSIO_API_KEY, ...), plus CORBOT_DIR (where to put the source when this script is
@@ -33,8 +34,8 @@ as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
 # ---- can this machine run it?
 [ "$(uname -s)" = Linux ] || die "this installer is for Linux. On Windows, double-click install.cmd."
 case "$(uname -m)" in
-  x86_64|amd64) ;;
-  *) die "Corbot needs a 64-bit Intel/AMD PC (this one is $(uname -m)): Chrome for Linux is not available for other processors." ;;
+  x86_64|amd64|aarch64|arm64) ;;
+  *) die "Corbot needs a 64-bit PC: an Intel/AMD one (x86_64) or an ARM one (aarch64). This one is $(uname -m)." ;;
 esac
 if grep -qi microsoft /proc/version 2>/dev/null; then
   die "this is WSL. Install from Windows instead: double-click install.cmd in this folder."
@@ -46,7 +47,26 @@ install_packages() {
   elif have dnf; then as_root dnf install -y -q "$@"
   elif have pacman; then as_root pacman -Sy --noconfirm --needed "$@"
   elif have zypper; then as_root zypper --non-interactive install "$@"
-  else die "could not install $* on this system. Install it yourself, then run this again."
+  elif have apk; then as_root apk add --no-cache "$@"
+  elif have emerge; then as_root emerge --quiet "$@"
+  elif have xbps-install; then as_root xbps-install -Sy "$@"
+  else
+    # An unknown distribution: say what to install instead of stopping dead.
+    cat >&2 <<EOF
+
+corbot: this system is not one this installer knows (no apt, dnf, pacman, zypper, apk, emerge or xbps).
+Install these yourself with your package manager, then run this again:
+
+  $*   (plus sudo, if you are not root)
+
+On the usual distributions that is:
+  Debian/Ubuntu   sudo apt install $*
+  Fedora          sudo dnf install $*
+  Arch            sudo pacman -S $*
+  openSUSE        sudo zypper install $*
+  Alpine          sudo apk add $*
+EOF
+    exit 1
   fi
 }
 
@@ -100,6 +120,15 @@ if ! lxd_ready && ! lxd_ready_in_group; then
     elif have pacman; then
       install_packages lxd
       as_root systemctl enable --now lxd.socket
+    elif have apk; then
+      install_packages lxd
+      as_root rc-update add lxd default 2>/dev/null || true
+      as_root rc-service lxd start 2>/dev/null || true
+    elif have emerge; then
+      install_packages app-containers/lxd
+    elif have zypper; then
+      install_packages lxd
+      as_root systemctl enable --now lxd.socket 2>/dev/null || true
     else
       die "LXD could not be installed automatically here. Install it (https://canonical.com/lxd/install), then run this again."
     fi

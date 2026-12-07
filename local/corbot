@@ -4,6 +4,8 @@
 #   local/corbot up        create the container and set it up (screens, Chrome, Node, Hermes), then deploy
 #   local/corbot deploy    build the app and install or upgrade it in the container
 #   local/corbot model     choose the model the main bot runs on (Hermes' own setup, in the container)
+#   local/corbot keys      write the API keys (COMPOSIO_API_KEY, XAI_API_KEY, KILOCODE_API_KEY with
+#                         CORBOT_PROVIDER and CORBOT_MODEL, ALLOWED_EMAILS) into the installed app
 #   local/corbot status    what is running
 #   local/corbot logs      follow the app's and the main agent's logs
 #   local/corbot shell     a root shell in the container
@@ -116,7 +118,7 @@ deploy() {
 }
 
 case "${1:-}" in
-  up|deploy|model|status|logs|shell|stop|start|open|destroy) need_lxc "$@" ;;
+  up|deploy|model|keys|status|logs|shell|stop|start|open|destroy) need_lxc "$@" ;;
 esac
 
 case "${1:-}" in
@@ -125,6 +127,14 @@ case "${1:-}" in
   model)
     run env HOME=/root PATH=/root/.local/bin:/usr/bin:/bin hermes model
     run systemctl restart corbot-hermes ;;
+  keys)
+    exists || { echo "corbot: there is no '$NAME' container yet. Create it with: local/corbot up" >&2; exit 1; }
+    running || lxc start "$NAME"
+    lxc file push -q local/apply-keys.sh "$NAME/root/apply-keys.sh"
+    run env COMPOSIO_API_KEY="${COMPOSIO_API_KEY:-}" XAI_API_KEY="${XAI_API_KEY:-}" \
+      ALLOWED_EMAILS="${ALLOWED_EMAILS:-}" KILOCODE_API_KEY="${KILOCODE_API_KEY:-}" \
+      CORBOT_PROVIDER="${CORBOT_PROVIDER:-}" CORBOT_MODEL="${CORBOT_MODEL:-}" bash /root/apply-keys.sh
+    ;;
   status)
     lxc list "$NAME" -c ns4
     run systemctl is-active corbot-app corbot-hermes $(for i in $(seq 0 $((SCREENS - 2))); do printf 'corbot-screen@%d ' $((100 + i)); done) corbot-screen@99 || true

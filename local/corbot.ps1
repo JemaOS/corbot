@@ -6,6 +6,8 @@ way they work in an LXD container on Linux. Needs Windows 10 21H2 or newer, or W
   local\corbot up        create the distribution and set it up (screens, Chrome, Node, Hermes), then deploy
   local\corbot deploy    build the app and install or upgrade it in the distribution
   local\corbot model     choose the model the main bot runs on (Hermes' own setup)
+  local\corbot keys      write the API keys (COMPOSIO_API_KEY, XAI_API_KEY, KILOCODE_API_KEY with
+                         CORBOT_PROVIDER and CORBOT_MODEL, ALLOWED_EMAILS) into the installed app
   local\corbot status    what is running
   local\corbot logs      follow the app's and the main agent's logs
   local\corbot shell     a root shell in the distribution
@@ -37,7 +39,10 @@ $Name    = Setting 'CORBOT_NAME' 'corbot'
 $Port    = Setting 'CORBOT_PORT' '8787'
 $Screens = Setting 'CORBOT_SCREENS' '4'
 $Size    = Setting 'CORBOT_SCREEN_SIZE' '1440x900'
-$Image   = Setting 'CORBOT_IMAGE' 'https://cloud-images.ubuntu.com/wsl/releases/24.04/current/ubuntu-noble-wsl-amd64-wsl.rootfs.tar.gz'
+# The Ubuntu rootfs comes in one flavour per processor family: pick the one this PC needs.
+$WslArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+$WslFlavour = if ($WslArch -eq 'ARM64') { 'arm64' } else { 'amd64' }
+$Image   = Setting 'CORBOT_IMAGE' "https://cloud-images.ubuntu.com/wsl/releases/24.04/current/ubuntu-noble-wsl-$WslFlavour-wsl.rootfs.tar.gz"
 $Home_   = Join-Path $env:LOCALAPPDATA "Corbot\$Name"
 $Helper  = '/root/corbot-wsl.sh'
 $BoxPath = 'PATH=/root/.local/bin:/opt/corbot/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
@@ -56,7 +61,9 @@ function Test-Wsl {
   if ($LASTEXITCODE -ne 0) {
     throw 'WSL 2 is not set up. In an administrator PowerShell run:  wsl --install --no-distribution   then restart Windows.'
   }
-  if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { throw 'Corbot needs a 64-bit Intel/AMD PC: Chrome for Linux is not available for ARM.' }
+  if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -and $env:PROCESSOR_ARCHITECTURE -ne 'ARM64') {
+    throw "Corbot needs a 64-bit PC (Intel/AMD or ARM). This one reports $env:PROCESSOR_ARCHITECTURE."
+  }
   if ($Name -notmatch '^[A-Za-z0-9._-]+$') { throw "CORBOT_NAME '$Name' may only contain letters, digits, dot, dash and underscore." }
 }
 
@@ -178,6 +185,18 @@ try {
       Test-Wsl; Assert-Exists; Start-Systemd
       Box env HOME=/root $BoxPath hermes model
       Box systemctl restart corbot-hermes
+      Start-KeepAlive
+    }
+    'keys' {
+      # Write the API keys into the installed app (see local/apply-keys.sh).
+      Test-Wsl; Assert-Exists; Start-Systemd
+      $src = Get-Source
+      Box install -m 755 "$src/local/apply-keys.sh" /root/apply-keys.sh
+      Box sed -i 's/\r$//' /root/apply-keys.sh
+      Box env "COMPOSIO_API_KEY=$(Setting 'COMPOSIO_API_KEY' '')" "XAI_API_KEY=$(Setting 'XAI_API_KEY' '')" `
+        "ALLOWED_EMAILS=$(Setting 'ALLOWED_EMAILS' '')" "KILOCODE_API_KEY=$(Setting 'KILOCODE_API_KEY' '')" `
+        "CORBOT_PROVIDER=$(Setting 'CORBOT_PROVIDER' '')" "CORBOT_MODEL=$(Setting 'CORBOT_MODEL' '')" `
+        bash /root/apply-keys.sh
       Start-KeepAlive
     }
     'status' {

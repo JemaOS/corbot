@@ -103,8 +103,8 @@ try {
   # ---------- 1. can this PC run it? ----------
   $arch = $env:PROCESSOR_ARCHITEW6432
   if (-not $arch) { $arch = $env:PROCESSOR_ARCHITECTURE }
-  if ($arch -ne 'AMD64') {
-    throw 'Corbot needs a 64-bit Intel/AMD PC: Chrome for Linux is not available for other processors.'
+  if ($arch -ne 'AMD64' -and $arch -ne 'ARM64') {
+    throw "Corbot needs a 64-bit PC (Intel/AMD or ARM). This one reports $arch."
   }
   $build = [Environment]::OSVersion.Version.Build
   if ($build -lt 19044) { throw "Corbot needs Windows 10 21H2 or newer, or Windows 11 (this is build $build). Update Windows, then run this again." }

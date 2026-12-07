@@ -1,0 +1,7 @@
+node_modules/
+dist/
+renderer/theme/
+renderer/assets/
+assets/icon.png
+assets/icon.ico
+assets/icon.svg

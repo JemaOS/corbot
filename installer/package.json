@@ -1,0 +1,45 @@
+{
+  "name": "@corbot/installer",
+  "private": true,
+  "description": "Corbot Setup: the guided installer. One executable, step by step, in the app's own look.",
+  "version": "1.0.0",
+  "main": "main.js",
+  "scripts": {
+    "start": "npm run sync-theme && electron .",
+    "sync-theme": "node sync-theme.js",
+    "dist:linux": "npm run sync-theme && electron-builder --linux AppImage deb --x64 --arm64",
+    "dist:win": "npm run sync-theme && electron-builder --win nsis --x64 --arm64"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.jemaos.corbot.setup",
+    "productName": "Corbot Setup",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**",
+      "assets/**"
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Utility",
+      "icon": "assets/icon.png"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

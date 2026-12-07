@@ -1,0 +1,114 @@
+/* Corbot Setup: the installer's own layout, on top of the app's tokens and base styles. */
+body { overflow: auto; }
+
+.setup {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px;
+  background: var(--color-bg-chrome);
+}
+
+.screen {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: rise 260ms var(--ease-out);
+}
+.screen[hidden] { display: none; }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.setup__logo { width: 64px; height: 64px; align-self: center; }
+.setup__title {
+  margin: 0; text-align: center;
+  font-size: 32px; line-height: 38px; font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.4px; color: var(--color-text-primary);
+}
+.setup__lead, .screen__lead {
+  margin: 0; text-align: center;
+  font-size: var(--text-lg); line-height: 24px; color: var(--color-text-secondary);
+}
+.screen__title {
+  margin: 0; text-align: center;
+  font-size: 22px; line-height: 28px; font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.2px; color: var(--color-text-primary);
+}
+.setup__note { margin: 0; text-align: center; font-size: var(--text-xs); color: var(--color-text-tertiary); }
+.setup__actions { display: flex; gap: 10px; justify-content: center; margin-top: 8px; }
+.btn--wide { min-width: 200px; height: 40px; }
+
+/* ---------- checks and steps ---------- */
+.checks, .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+
+.checks li, .steps li {
+  display: flex; align-items: center; gap: 12px;
+  padding: 9px 14px; border-radius: var(--radius-md);
+  background: var(--color-bg-pane);
+  box-shadow: var(--shadow-card);
+}
+.row__label { flex: 1; font-size: var(--text-base); color: var(--color-text-primary); }
+.row__detail { font-size: var(--text-xs); color: var(--color-text-tertiary); }
+.steps li[data-status='pending'] .row__label { color: var(--color-text-tertiary); }
+
+.mark { width: 18px; height: 18px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
+.mark svg { width: 18px; height: 18px; }
+.mark--ok { color: var(--color-success); }
+.mark--warn { color: var(--color-warn); }
+.mark--fail { color: var(--color-danger); }
+.mark--active { color: var(--color-text-secondary); animation: spin 900ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- progress ---------- */
+.progress {
+  height: 4px; border-radius: var(--radius-full);
+  background: var(--color-bg-tertiary); overflow: hidden;
+}
+.progress__bar {
+  height: 100%; width: 0%; border-radius: var(--radius-full);
+  background: var(--color-primary);
+  transition: width 400ms var(--ease-out);
+}
+
+/* ---------- text ---------- */
+.hint {
+  margin: 0; padding: 10px 12px; border-radius: var(--radius-sm);
+  background: var(--color-bg-tertiary);
+  font-size: var(--text-sm); line-height: 18px; color: var(--color-text-secondary);
+}
+.hint--warn { background: var(--color-warn-bg); color: var(--color-warn-text); }
+.hint--error { background: var(--color-danger-bg); color: var(--color-danger-text); }
+.hint[hidden] { display: none; }
+
+.log { font-size: var(--text-xs); color: var(--color-text-tertiary); }
+.log summary { cursor: pointer; padding: 4px 0; }
+.log pre {
+  max-height: 140px; overflow: auto; margin: 6px 0 0; padding: 10px 12px;
+  border-radius: var(--radius-sm); background: var(--color-bg-tertiary);
+  font-family: var(--font-mono-stack); font-size: 11px; line-height: 15px;
+  color: var(--color-text-secondary); white-space: pre-wrap; word-break: break-all;
+}
+
+/* ---------- keys ---------- */
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field-row { display: flex; gap: 10px; }
+.field-row .field { flex: 1; }
+.field__label {
+  display: flex; align-items: baseline; gap: 8px;
+  font-size: var(--text-sm); color: var(--color-text-secondary);
+}
+.field__opt { font-size: var(--text-xs); color: var(--color-text-quaternary); }
+.field__label .link-btn { margin-left: auto; }
+
+/* ---------- done ---------- */
+.done__mark {
+  width: 56px; height: 56px; align-self: center; border-radius: var(--radius-full);
+  display: flex; align-items: center; justify-content: center;
+  background: var(--color-success-bg); color: var(--color-success);
+}
+.done__mark svg { width: 28px; height: 28px; }
