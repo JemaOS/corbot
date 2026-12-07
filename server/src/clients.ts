@@ -13,10 +13,10 @@ import { requireUser, type AuthVars } from './lib/auth.js';
  * (UNIQUE user_id), so an account cannot end up with two clients, and a second bot is refused once a
  * client exists: one client, one project.
  */
-export interface Client { id: string; name: string; project: string; website: string; notes: string; createdAt: number }
+export interface Client { id: string; kind: 'client' | 'personal'; name: string; project: string; website: string; notes: string; createdAt: number }
 
 const toClient = (r: any): Client => ({
-  id: r.id, name: r.name, project: r.project, website: r.website, notes: r.notes, createdAt: r.created_at,
+  id: r.id, kind: r.kind === 'personal' ? 'personal' : 'client', name: r.name, project: r.project, website: r.website, notes: r.notes, createdAt: r.created_at,
 });
 
 export function clientOf(userId: string): Client | null {
@@ -24,10 +24,11 @@ export function clientOf(userId: string): Client | null {
   return row ? toClient(row) : null;
 }
 
-export function createClientRow(userId: string, input: { name: string; project: string; website?: string; notes?: string }): Client {
+export function createClientRow(userId: string, input: { kind?: 'client' | 'personal'; name: string; project: string; website?: string; notes?: string }): Client {
   const id = newId('cli');
-  db.prepare('INSERT INTO clients(id,user_id,name,project,website,notes,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)')
-    .run(id, userId, input.name, input.project, input.website ?? '', input.notes ?? '', now(), now());
+  const kind = input.kind === 'personal' ? 'personal' : 'client';
+  db.prepare('INSERT INTO clients(id,user_id,kind,name,project,website,notes,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run(id, userId, kind, input.name, input.project, input.website ?? '', input.notes ?? '', now(), now());
   return clientOf(userId)!;
 }
 
@@ -67,7 +68,7 @@ clientsApi.get('/', requireUser, (c) => {
   ).all() as any[];
   return c.json({
     clients: rows.map((r) => ({
-      id: r.id, name: r.name, project: r.project, website: r.website, notes: r.notes, email: r.email,
+      id: r.id, kind: r.kind === 'personal' ? 'personal' : 'client', name: r.name, project: r.project, website: r.website, notes: r.notes, email: r.email,
       bots: r.bots, openTasks: r.open_tasks, lastActivity: r.last_activity ?? r.updated_at, createdAt: r.created_at,
     })),
   });

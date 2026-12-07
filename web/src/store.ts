@@ -42,7 +42,7 @@ interface State {
   viewerHint: string | null;
 
   checkAuth(): Promise<void>;
-  createClient(input: { name: string; project: string; website?: string; notes?: string }): Promise<void>;
+  createClient(input: { kind: 'client' | 'personal'; name: string; project: string; website?: string; notes?: string }): Promise<void>;
   loadBots(): Promise<void>;
   selectBot(id: string): void;
   loadRows(id: string): Promise<void>;

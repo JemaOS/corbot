@@ -241,19 +241,22 @@ api.post('/bots', async (c) => {
 api.post('/clients/mine', async (c) => {
   const userId = c.get('user').id;
   if (clientOf(userId)) return c.json({ error: 'this account already has a client' }, 409);
-  const body = (await c.req.json().catch(() => null)) as { name?: string; project?: string; website?: string; notes?: string } | null;
-  const name = String(body?.name ?? '').trim().slice(0, 80);
+  const body = (await c.req.json().catch(() => null)) as { kind?: string; name?: string; project?: string; website?: string; notes?: string } | null;
+  // A project is either for a client or personal. A personal one has no client name: the account's own name stands in.
+  const kind = body?.kind === 'personal' ? 'personal' : 'client';
+  const account = db.prepare('SELECT name, email FROM users WHERE id=?').get(userId) as any;
+  const name = (kind === 'personal' ? String(account?.name ?? account?.email?.split('@')[0] ?? '').trim() : String(body?.name ?? '').trim()).slice(0, 80);
   const project = String(body?.project ?? '').trim().slice(0, 60);
   const website = String(body?.website ?? '').trim().slice(0, 200);
   const notes = String(body?.notes ?? '').trim().slice(0, 2000);
-  if (!name || !project) return c.json({ error: 'the client name and the project name are both needed' }, 400);
+  if (!name || !project) return c.json({ error: kind === 'personal' ? 'the project name is needed' : 'the client name and the project name are both needed' }, 400);
 
   const existing = db.prepare("SELECT id, instructions FROM bots WHERE user_id=? AND COALESCE(hidden,0)=0 AND COALESCE(kind,'agent')<>'room' ORDER BY is_primary DESC, created_at ASC").all(userId) as any[];
   if (!existing.length && agentCount() >= env.maxBots) {
     return c.json({ error: `this machine has no free screen left (${env.maxBots} in total, all in use). Free one, or add screens to the machine.` }, 409);
   }
 
-  const client = createClientRow(userId, { name, project, website, notes });
+  const client = createClientRow(userId, { kind, name, project, website, notes });
   try {
     let botId: string;
     if (existing.length) {

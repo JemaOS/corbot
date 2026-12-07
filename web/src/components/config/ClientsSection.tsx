@@ -44,7 +44,10 @@ export function ClientsSection() {
         <div className="cfg-card" key={c.id}>
           <div className="cfg-row">
             <div className="cfg-row__text">
-              <div className="cfg-row__title">{c.name}</div>
+              <div className="cfg-row__title">
+                {c.name}
+                <span className={`client-kind${c.kind === 'personal' ? ' client-kind--personal' : ''}`}>{c.kind === 'personal' ? t('Personal') : t('Client')}</span>
+              </div>
               <div className="cfg-row__sub">{c.project} · {c.email}</div>
               <div className="cfg-row__sub">
                 {t('{n} open task', { n: c.openTasks })} · {t('last activity {when}', { when: agoLabel(c.lastActivity) })}

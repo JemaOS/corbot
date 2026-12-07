@@ -12,23 +12,25 @@ export function ClientOnboarding() {
   const t = useT();
   const suggestion = useStore((s) => s.clientSuggestion);
   const createClient = useStore((s) => s.createClient);
+  const [kind, setKind] = useState<'client' | 'personal'>('client');
   const [name, setName] = useState(suggestion?.name ?? '');
   const [project, setProject] = useState(suggestion?.project ?? '');
   const [website, setWebsite] = useState('');
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const personal = kind === 'personal';
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !project.trim()) {
-      setError(t('The client name and the project name are both needed'));
+    if (!project.trim() || (!personal && !name.trim())) {
+      setError(personal ? t('The project name is needed') : t('The client name and the project name are both needed'));
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await createClient({ name: name.trim(), project: project.trim(), website: website.trim(), notes: notes.trim() });
+      await createClient({ kind, name: name.trim(), project: project.trim(), website: website.trim(), notes: notes.trim() });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -39,23 +41,32 @@ export function ClientOnboarding() {
   return (
     <div className="onboarding" role="dialog" aria-modal="true" aria-label={t('Your client')}>
       <form className="onboarding__card" onSubmit={submit}>
-        <h1 className="onboarding__title">{t('Your client')}</h1>
-        <p className="onboarding__lead">{t('One client, one project. This sets up the project and its bot.')}</p>
+        <h1 className="onboarding__title">{personal ? t('Your project') : t('Your client')}</h1>
+        <p className="onboarding__lead">{personal ? t('A personal project: just yours, no client.') : t('One client, one project. This sets up the project and its bot.')}</p>
 
-        <label className="onboarding__field">
-          <span>{t('Client name')}</span>
-          <input className="text-input" value={name} onChange={(e) => setName(e.target.value)} autoFocus autoComplete="off" />
-        </label>
+        <div className="onboarding__kind" role="radiogroup" aria-label={t('Kind of project')}>
+          <button type="button" role="radio" aria-checked={!personal} className={`seg${!personal ? ' is-on' : ''}`} onClick={() => setKind('client')}>{t('Client')}</button>
+          <button type="button" role="radio" aria-checked={personal} className={`seg${personal ? ' is-on' : ''}`} onClick={() => setKind('personal')}>{t('Personal')}</button>
+        </div>
+
+        {!personal && (
+          <label className="onboarding__field">
+            <span>{t('Client name')}</span>
+            <input className="text-input" value={name} onChange={(e) => setName(e.target.value)} autoFocus autoComplete="off" />
+          </label>
+        )}
         <label className="onboarding__field">
           <span>{t('Project name')}</span>
           <input className="text-input" value={project} onChange={(e) => setProject(e.target.value)} autoComplete="off" />
         </label>
+        {!personal && (
+          <label className="onboarding__field">
+            <span>{t('Website')} <em>{t('optional')}</em></span>
+            <input className="text-input" value={website} onChange={(e) => setWebsite(e.target.value)} autoComplete="off" />
+          </label>
+        )}
         <label className="onboarding__field">
-          <span>{t('Website')} <em>{t('optional')}</em></span>
-          <input className="text-input" value={website} onChange={(e) => setWebsite(e.target.value)} autoComplete="off" />
-        </label>
-        <label className="onboarding__field">
-          <span>{t('What the bot should know')} <em>{t('optional')}</em></span>
+          <span>{personal ? t('What the bot should know about this project') : t('What the bot should know')} <em>{t('optional')}</em></span>
           <textarea className="text-input" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
 

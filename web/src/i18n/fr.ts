@@ -1,5 +1,12 @@
 /** Translations: the English sentence is the key. Checked by tools/i18n-check.mjs. */
 const dict: Record<string, string> = {
+  "Your project": "Votre projet",
+  "A personal project: just yours, no client.": "Un projet personnel : juste le vôtre, sans client.",
+  "Kind of project": "Type de projet",
+  "Client": "Client",
+  "Personal": "Personnel",
+  "The project name is needed": "Le nom du projet est nécessaire",
+  "What the bot should know about this project": "Ce que le bot doit savoir sur ce projet",
   "{n} open task": "{n} tâche ouverte",
   "Client name": "Nom du client",
   "Clients": "Clients",
