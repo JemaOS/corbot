@@ -512,6 +512,8 @@ async function runTurn(botId: string, trigger: Trigger) {
         db.prepare('UPDATE routine_runs SET status=?, error=?, updated_at=? WHERE id=?').run(failed ? 'failed' : 'succeeded', failure, now(), trigger.runId);
       } catch (e: any) {
         console.warn('[routines] could not close this run', e?.message ?? e);
+      }
+    }
     // Counting a turn must never be the reason a turn fails.
     if (usage) {
       try {

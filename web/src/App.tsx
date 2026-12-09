@@ -82,8 +82,7 @@ function Shell() {
       <Sidebar />
       {/* Backdrops for the drawers; responsive.css shows them only at the widths where the sidebar or the details panel floats. */}
       {navOpen && <div className="app__backdrop app__backdrop--nav" onClick={() => useStore.setState({ navOpen: false })} aria-hidden />}
-      {view === 'tasks' ? <TasksView /> : view === 'marketplace' ? <MarketplaceView /> : view === 'library' ? <LibraryView /> : view === 'schedule' ? <ScheduleView /> : view === 'skills' ? <SkillsView /> : view === 'threads' ? <ThreadsView /> : <ChatView />}
-      {view === 'tasks' ? <TasksView /> : view === 'usage' ? <UsageView /> : <ChatView />}
+      {view === 'tasks' ? <TasksView /> : view === 'marketplace' ? <MarketplaceView /> : view === 'library' ? <LibraryView /> : view === 'schedule' ? <ScheduleView /> : view === 'skills' ? <SkillsView /> : view === 'threads' ? <ThreadsView /> : view === 'usage' ? <UsageView /> : <ChatView />}
       {detailsOpen && hasBot && view === 'chat' && <div className="app__backdrop app__backdrop--details" onClick={() => useStore.getState().set({ detailsOpen: false })} aria-hidden />}
       {detailsOpen && hasBot && view === 'chat' && <DetailsPanel />}
       {modal === 'create' && <CreateBotModal />}

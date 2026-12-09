@@ -42,6 +42,8 @@ export interface ScheduleEntry {
   error?: string | null;
   name?: string;
   description?: string;
+}
+
 /** What the Bots cost over a period, as the engine reported it. */
 export interface UsageReport {
   days: number;

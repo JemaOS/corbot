@@ -466,6 +466,8 @@ api.get('/schedule', (c) => {
   runs.sort((a, b) => a.at - b.at);
   upcoming.sort((a, b) => a.at - b.at);
   return c.json({ runs, upcoming });
+});
+
 // ---------- usage ----------
 
 /** What the Bots cost over a period: totals, by provider and model, by Bot, and per day. */

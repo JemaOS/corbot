@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS skill_library (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS skill_library_user ON skill_library(user_id);
+`);
+
 /** What each finished turn cost, as the engine reported it. Kept after a Bot is gone: it is history. */
 db.exec(`
 CREATE TABLE IF NOT EXISTS turn_usage (
