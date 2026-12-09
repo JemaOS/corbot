@@ -4,7 +4,7 @@ import { api, type Thread } from '../lib/api';
 import { useStore } from '../store';
 import { locale, useT } from '../i18n';
 import { Icon } from './Icon';
-import { Menu } from './Menu';
+import { AnchoredMenu, anchorOf, type Anchor } from './AnchoredMenu';
 
 /** How many conversations stay visible as tabs; the rest wait in the list behind "More". */
 const VISIBLE = 30;
@@ -18,7 +18,7 @@ export function ThreadTabs({ bot }: { bot: Bot }) {
   const openThread = useStore((s) => s.openThread);
   const startThread = useStore((s) => s.startThread);
   const loadThreads = useStore((s) => s.loadThreads);
-  const [menuFor, setMenuFor] = useState<number | null>(null);
+  const [menu, setMenu] = useState<{ gen: number; at: Anchor } | null>(null);
   const [renaming, setRenaming] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
   const [list, setList] = useState(false);
@@ -27,7 +27,7 @@ export function ThreadTabs({ bot }: { bot: Bot }) {
   const strip = useRef<HTMLDivElement>(null);
   const currentRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { setError(null); setMenuFor(null); setList(false); setQuery(''); }, [bot.id]);
+  useEffect(() => { setError(null); setMenu(null); setList(false); setQuery(''); }, [bot.id]);
   // The conversation in use is the one to see first when the strip overflows.
   useEffect(() => { currentRef.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [bot.id, threads.length]);
 
@@ -75,19 +75,26 @@ export function ThreadTabs({ bot }: { bot: Bot }) {
       ) : (
         <button type="button" className="thread-tab__label" onClick={() => go(th)} title={th.title}>{th.title}</button>
       )}
-      <button type="button" className="thread-tab__more" aria-label={t('Conversation actions')} aria-haspopup="menu" aria-expanded={menuFor === th.generation} onClick={() => setMenuFor((v) => (v === th.generation ? null : th.generation))}>
+      <button
+        type="button"
+        className="thread-tab__more"
+        aria-label={t('Conversation actions')}
+        aria-haspopup="menu"
+        aria-expanded={menu?.gen === th.generation}
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => setMenu((v) => (v?.gen === th.generation ? null : { gen: th.generation, at: anchorOf(e.currentTarget) }))}
+      >
         <Icon name="more" size={11} opacity={0.6} />
       </button>
-      {menuFor === th.generation && (
-        <Menu
-          onClose={() => setMenuFor(null)}
-          items={[
-            { label: t('Rename'), onSelect: () => { setDraft(th.title); setRenaming(th.generation); } },
-            { label: th.archived ? t('Restore') : t('Archive'), onSelect: () => patch(th.generation, { archived: !th.archived }) },
-            { label: t('Delete'), danger: true, onSelect: () => patch(th.generation, { deleted: true }) },
-          ]}
-        />
-      )}
+      <AnchoredMenu
+        at={menu?.gen === th.generation ? menu.at : null}
+        onClose={() => setMenu(null)}
+        items={[
+          { label: t('Rename'), onSelect: () => { setDraft(th.title); setRenaming(th.generation); } },
+          { label: th.archived ? t('Restore') : t('Archive'), onSelect: () => patch(th.generation, { archived: !th.archived }) },
+          { label: t('Delete'), danger: true, onSelect: () => patch(th.generation, { deleted: true }) },
+        ]}
+      />
     </div>
   );
 

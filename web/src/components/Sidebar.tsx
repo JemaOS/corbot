@@ -18,6 +18,7 @@ import { configApi } from '../lib/configApi';
 import { t, useT } from '../i18n';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
+import { AnchoredMenu, anchorOf, type Anchor } from './AnchoredMenu';
 import { NARROW, useMediaQuery } from '../lib/responsive';
 import { shortcut } from '../lib/keys';
 
@@ -34,7 +35,7 @@ function previewFor(bot: Bot, running: boolean, awaiting: string | null) {
 
 const BotRow = memo(function BotRow({ bot, selected, running, awaiting, onSelect }: { bot: Bot; selected: boolean; running: boolean; awaiting: string | null; onSelect: (id: string) => void }) {
   const t = useT();
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<Anchor | null>(null);
   const patch = async (p: Record<string, unknown>) => { await api.updateBot(bot.id, p).catch(() => {}); await useStore.getState().loadBots(); };
   const remove = async () => {
     try {
@@ -59,23 +60,22 @@ const BotRow = memo(function BotRow({ bot, selected, running, awaiting, onSelect
           <span className="bot-row__preview">{previewFor(bot, running, awaiting)}</span>
         </span>
       </button>
-      <button type="button" className="bot-row__more" onClick={() => setMenu(true)} aria-label={t('Bot actions')} aria-haspopup="menu" aria-expanded={menu}>
+      <button type="button" className="bot-row__more" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => setMenu((v) => (v ? null : anchorOf(e.currentTarget)))} aria-label={t('Bot actions')} aria-haspopup="menu" aria-expanded={!!menu}>
         <Icon name="more" size={13} opacity={0.6} />
       </button>
-      {menu && (
-        <Menu
-          onClose={() => setMenu(false)}
-          items={[
+      <AnchoredMenu
+        at={menu}
+        onClose={() => setMenu(null)}
+        items={[
             { label: t('New conversation'), onSelect: () => { void useStore.getState().startThread(bot.id); onSelect(bot.id); } },
             { label: bot.pinned ? t('Unpin') : t('Pin'), onSelect: () => patch({ pinned: !bot.pinned }) },
             { label: bot.unread > 0 ? t('Mark as read') : t('Mark as unread'), onSelect: () => (bot.unread > 0 ? api.markRead(bot.id) : api.markUnread(bot.id)).catch(() => {}) },
             { label: t('Duplicate'), onSelect: async () => { const { bot: copy } = await configApi.duplicateBot(bot.id).catch(() => ({ bot: null })); if (copy) { await useStore.getState().loadBots(); useStore.getState().selectBot(copy.id); } } },
             { label: t('Bot settings'), onSelect: () => useConfigUI.getState().openBotSettings(bot.id) },
             { label: t('Hide'), onSelect: () => patch({ hidden: true }) },
-            ...(bot.isPrimary ? [] : [{ label: t('Delete'), danger: true, onSelect: remove }]),
-          ]}
-        />
-      )}
+          ...(bot.isPrimary ? [] : [{ label: t('Delete'), danger: true, onSelect: remove }]),
+        ]}
+      />
     </div>
   );
 });

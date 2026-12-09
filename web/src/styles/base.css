@@ -160,3 +160,6 @@ a { color: inherit; }
   .bot-avatar.is-working .eye__iris { transform: translate(var(--eye-reach), calc(var(--eye-ry) * 0.1)); }
   .bot-avatar.is-waiting .eye { transform: scale(1.14); }
 }
+
+/* A menu drawn on the page itself: nothing around it can cut it off. */
+.menu-anchor { position: fixed; width: 0; height: 0; z-index: 80; }

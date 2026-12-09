@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { tn, useT } from '../../../i18n';
 import { Glyph } from '../glyphs';
+import { AnchoredMenu, anchorOf, type Anchor } from '../../AnchoredMenu';
 import { fileSize } from '../../../lib/files';
 import type { FolderAction, LibFolder, LibState, Loc } from './model';
 import { branchOf, childFolders, countIn, depthOf, FOLDER_DEPTH, filesIn, folderById, liveFolders } from './model';
@@ -27,34 +28,17 @@ interface Props {
 const same = (a: Loc, b: Loc) => JSON.stringify(a) === JSON.stringify(b);
 const rowKey = (botId: string, id: string | null) => `${botId}:${id ?? 'root'}`;
 
-/** A small menu opened from a row. */
+/** A small menu opened from a row, drawn on the page so the tree cannot cut it off. */
 function RowMenu({ items }: { items: { label: string; run: () => void; danger?: boolean }[] }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
-  }, [open]);
+  const [at, setAt] = useState<Anchor | null>(null);
   return (
-    <div className="lb-menu" ref={ref}>
-      <button type="button" className="lb-menu__button" aria-label={t('More')} aria-expanded={open} onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}>
+    <>
+      <button type="button" className="lb-menu__button" aria-label={t('More')} aria-haspopup="menu" aria-expanded={!!at} onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); setAt((v) => (v ? null : anchorOf(e.currentTarget))); }}>
         <Glyph name="more" size={14} />
       </button>
-      {open && (
-        <div className="lb-menu__list" role="menu">
-          {items.map((it) => (
-            <button key={it.label} type="button" role="menuitem" className={`lb-menu__item${it.danger ? ' is-danger' : ''}`} onClick={(e) => { e.stopPropagation(); setOpen(false); it.run(); }}>
-              {t(it.label)}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+      <AnchoredMenu at={at} onClose={() => setAt(null)} items={items.map((it) => ({ label: t(it.label), danger: it.danger, onSelect: it.run }))} />
+    </>
   );
 }
 
