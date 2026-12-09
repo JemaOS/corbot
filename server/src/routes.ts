@@ -7,7 +7,7 @@ import { env } from './env.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
 import { closeGate, createSession, destroySession, hasGate, hasGateFromHeader, isAppPassword, isOwnerKey, openGate, requireUser, userFromCookieHeader, type AuthVars } from './lib/auth.js';
-import { allLive, appendRow, clearConversation, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, toRoutine, updateRow } from './store.js';
+import { allLive, appendRow, clearConversation, describeCron, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, toRoutine, updateRow } from './store.js';
 import { enqueue, interrupt, resolveApproval } from './agent/loop.js';
 import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, suspendComputer } from './computer.js';
 import { assignEngine, provisionEngine, removeEngine, syncPersona } from './engine.js';
@@ -22,6 +22,7 @@ import { attachmentNote, checkAttachments, saveUpload, UploadError } from './att
 import type { AvatarColor, AvatarShape, Toolkit } from './types.js';
 import { clientOf, clientSuggestion, createClientRow, deleteClientRow, signInLinks, updateClientRow } from './clients.js';
 import { screensFor, stopComputer } from './computer.js';
+import { getTemplate, listTemplates, templateCategories } from './marketplace.js';
 
 export const api = new Hono<AuthVars>();
 
@@ -231,6 +232,48 @@ api.post('/bots', async (c) => {
   }
 });
 
+// ---------- marketplace: ready-made agents ----------
+
+api.get('/marketplace/agents', (c) => c.json({ agents: listTemplates(), categories: templateCategories() }));
+
+api.get('/marketplace/agents/:id', (c) => {
+  const t = getTemplate(c.req.param('id'));
+  if (!t) return c.json({ error: 'not found' }, 404);
+  // The schedule is written for a machine; the dialog shows it in words.
+  return c.json({ agent: { ...t, routines: t.routines.map((r) => ({ ...r, description: describeCron(r.schedule) })) } });
+});
+
+/**
+ * Add a ready-made agent: the bot with its look and instructions, then its skills and routines. If any
+ * step fails the bot is taken away again, so the list never holds half an agent and the screen goes back.
+ */
+api.post('/marketplace/agents/:id/install', async (c) => {
+  const user = c.get('user');
+  const t = getTemplate(c.req.param('id'));
+  if (!t) return c.json({ error: 'not found' }, 404);
+  const body = await c.req.json<{ name?: string }>().catch(() => ({} as { name?: string }));
+  const name = String(body.name ?? t.name).trim().slice(0, 60) || t.name;
+  let created: string | null = null;
+  try {
+    const bot = createBot(user.id, { name, label: t.label, description: t.description, instructions: t.instructions, avatarShape: t.avatarShape, avatarColor: t.avatarColor, mode: t.mode });
+    created = bot.id;
+    const at = now();
+    db.transaction(() => {
+      for (const s of t.skills) db.prepare('INSERT INTO skills(id,bot_id,name,body,description,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(newId('skl'), bot.id, s.name, s.body, s.description, at, at);
+      for (const r of t.routines) db.prepare('INSERT INTO routines(id,bot_id,name,prompt,schedule,timezone,enabled,created_at) VALUES (?,?,?,?,?,?,1,?)').run(newId('rt'), bot.id, r.name, r.prompt, r.schedule, r.timezone, at);
+    })();
+    for (const r of listRoutines(bot.id)) scheduleRoutine(r);
+    hub.emit(user.id, { type: 'routines', botId: bot.id });
+    return c.json({ bot: getBot(bot.id), skills: t.skills.length, routines: t.routines.length });
+  } catch (e: any) {
+    if (created) await destroyBot(getBotRow(created) ?? { id: created, kind: 'agent', user_id: user.id }).catch(() => {});
+    hub.emit(user.id, { type: 'roster' });
+    if (e instanceof UserError) return c.json({ error: e.message }, 409);
+    console.warn('[marketplace] install failed', e?.message ?? e);
+    return c.json({ error: 'This agent could not be added.' }, 500);
+  }
+});
+
 /**
  * The client form: who the client is, and what the project is called. Both are saved together with
  * the project's bot, so an account never has a client without a project.
@@ -319,9 +362,11 @@ api.patch('/bots/:id', async (c) => {
   return c.json({ bot: getBot(b.id) });
 });
 
-api.delete('/bots/:id', async (c) => {
-  const b = ownBot(c.get('user').id, c.req.param('id'));
-  if (!b) return c.json({ error: 'not found' }, 404);
+/**
+ * Take a bot away for good: stop it, free its screen and engine, and drop its rows. Everything that
+ * hangs off a bot (rows, skills, routines, tasks, screens) goes with it.
+ */
+async function destroyBot(b: { id: string; kind?: string; user_id: string }) {
   interrupt(b.id);
   for (const r of listRoutines(b.id)) {
     unscheduleRoutine(r.id);
@@ -334,6 +379,12 @@ api.delete('/bots/:id', async (c) => {
   }
   db.prepare('DELETE FROM screens WHERE bot_id=?').run(b.id);
   db.prepare('DELETE FROM bots WHERE id=?').run(b.id);
+}
+
+api.delete('/bots/:id', async (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  await destroyBot(b);
   hub.emit(c.get('user').id, { type: 'roster' });
   return c.json({ ok: true });
 });

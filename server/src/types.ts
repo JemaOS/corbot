@@ -233,3 +233,47 @@ export type ServerEvent =
   | { type: 'memories'; botId: string }
   | { type: 'connections' }
   | { type: 'ping' };
+
+// ---------- marketplace: ready-made agents ----------
+
+/** A skill that comes with a template. Same shape as the skills the app stores for a bot. */
+export interface AgentTemplateSkill { name: string; description: string; body: string }
+
+/** A cron routine that comes with a template. Event routines have no schedule to copy, so they are not templated. */
+export interface AgentTemplateRoutine { name: string; prompt: string; schedule: string; timezone: string; description?: string }
+
+/** A bot someone can add in one click: what it looks like, what it is told, the skills and routines it starts with. */
+export interface AgentTemplate {
+  id: string;
+  name: string;
+  label: string;
+  description: string;
+  instructions: string;
+  avatarShape: AvatarShape;
+  avatarColor: AvatarColor;
+  mode: 'personal' | 'teammate';
+  category: string;
+  author: string;
+  /** Curated by the project, as opposed to a template someone published themselves. */
+  verified: boolean;
+  featured: boolean;
+  skills: AgentTemplateSkill[];
+  routines: AgentTemplateRoutine[];
+}
+
+/** What the list shows: no instructions, no skill or routine bodies. */
+export interface AgentTemplateSummary {
+  id: string;
+  name: string;
+  label: string;
+  description: string;
+  avatarShape: AvatarShape;
+  avatarColor: AvatarColor;
+  mode: 'personal' | 'teammate';
+  category: string;
+  author: string;
+  verified: boolean;
+  featured: boolean;
+  skillCount: number;
+  routineCount: number;
+}

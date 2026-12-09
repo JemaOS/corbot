@@ -214,3 +214,24 @@
 
 /* knob contrasts with the "on" track (matters for black bots in dark mode) */
 .toggle.is-on .toggle__knob { background: var(--bot-on-action, #FFFFFF); }
+
+/* ---------- Marketplace: ready-made agents ---------- */
+.mp__inner { max-width: 980px; margin: 0 auto; padding: 20px 20px 40px; }
+.mp__sub { margin: 0 0 14px; font-size: 13px; line-height: 19px; color: var(--color-text-secondary); }
+.mp__search { width: 100%; margin-bottom: 18px; }
+.mp__section { margin-bottom: 26px; }
+.mp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.mp-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: var(--radius-md); border: 0.5px solid var(--color-border-secondary); background: var(--color-bg-pane); }
+.mp-card__head { display: flex; align-items: center; gap: 10px; }
+.mp-card__titles { flex: 1 1 auto; min-width: 0; }
+.mp-card__name { font-size: 14px; font-weight: 600; line-height: 20px; color: var(--color-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-card__author { font-size: 12px; line-height: 16px; color: var(--color-text-tertiary); }
+.mp-card__desc { margin: 0; font-size: 13px; line-height: 19px; color: var(--color-text-secondary); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mp-card__meta { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--color-text-tertiary); }
+.mp-modal__body { display: flex; flex-direction: column; gap: 16px; padding: 4px 0 8px; max-height: 60vh; overflow-y: auto; }
+.mp-modal__desc { margin: 0; font-size: 13px; line-height: 19px; color: var(--color-text-secondary); }
+.mp-modal__text { margin: 0; padding: 12px; border-radius: var(--radius-sm); background: var(--color-bg-tertiary); font-family: var(--font-mono-stack); font-size: 12px; line-height: 18px; color: var(--color-text-primary); white-space: pre-wrap; word-break: break-word; }
+.mp-list { display: flex; flex-direction: column; gap: 8px; }
+.mp-list__item { padding: 10px 12px; border-radius: var(--radius-sm); border: 0.5px solid var(--color-border-tertiary); }
+.mp-list__name { font-size: 13px; font-weight: 500; line-height: 18px; color: var(--color-text-primary); }
+.mp-list__sub { font-size: 12px; line-height: 17px; color: var(--color-text-tertiary); }

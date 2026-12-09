@@ -171,6 +171,14 @@ The model's own history is Hermes' business; the app keeps only what it shows. M
 - **Group chats** are a Bot row with `kind='room'` and a member list; a room has no agent of its own. A user message goes to the @mentioned members, or to all of them (3 at most). Each gets the recent group messages and answers with `post_to_group`, or calls `stay_silent`.
 - For work inside one task, Hermes' own delegation is used.
 
+## Marketplace
+
+Ready-made agents (`marketplace.ts`): a catalog of templates that ships with the app, each with a look, instructions, skills and cron routines. `GET /api/marketplace/agents` lists them without the bodies, `GET /api/marketplace/agents/:id` returns one in full, and `POST /api/marketplace/agents/:id/install` creates the Bot with everything it comes with.
+
+A template that breaks a limit or carries a bad schedule is dropped from the list with a warning, so a bad entry can never be installed and never stops the app from starting. Event routines cannot be templated: there is no schedule to copy. If any step of an install fails, the Bot is destroyed again, so the screen goes back and nothing half-built is left.
+
+The web app shows the catalog under Marketplace, with sections, a search and the Verified/Public filters (verified = shipped with the app, public = everything else).
+
 ## Scheduling
 
 - **Cron routines** (`routines.ts`): croner jobs, one per enabled routine, in the routine's timezone.
@@ -230,6 +238,7 @@ All under `/api`, JSON, and behind the session cookie except `/api/health`, `/ap
 | Health, events | `GET /health` · `GET /events` (SSE) |
 | Auth | `GET /auth/me` · `GET /auth/google/start` · `GET /auth/google/callback` · `POST /auth/dev` · `POST /auth/owner` · `GET /auth/link/:token` · `POST /auth/logout` |
 | Bots | `GET /bots` · `POST /bots` · `PATCH /bots/:id` · `DELETE /bots/:id` · `POST /bots/:id/primary` · `POST /bots/:id/read` |
+| Marketplace | `GET /marketplace/agents` · `GET /marketplace/agents/:id` · `POST /marketplace/agents/:id/install` |
 | Conversation | `GET /bots/:id/rows` · `POST /bots/:id/messages` · `POST /bots/:id/interrupt` · `POST /bots/:id/fresh` |
 | Cards | `POST /approvals/:id` · `POST /bots/:id/cards/:seq/answer` · `POST /bots/:id/cards/:seq/dismiss` |
 | Routines, tasks | `GET /bots/:id/routines` · `PATCH /routines/:id` · `POST /routines/:id/run` · `DELETE /routines/:id` · `GET /bots/:id/tasks` · `GET /tasks` |
