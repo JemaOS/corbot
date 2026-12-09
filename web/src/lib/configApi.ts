@@ -26,6 +26,9 @@ export interface BotSettingsBundle {
 
 export interface LibraryListing { status: 'ok' | 'asleep' | 'error'; path: string; files: LibraryFile[]; error?: string }
 
+/** A reusable skill of the account, and the Bots it has been added to. */
+export interface LibrarySkill { id: string; name: string; description: string; body: string; createdAt: number; updatedAt: number; bots: string[] }
+
 export interface ComputerDetails {
   computer: ComputerState;
   screens: { botId: string; screenId: string; lastUsedAt: number }[];
@@ -36,6 +39,11 @@ export type BotPatch = Partial<Pick<Bot, 'name' | 'label' | 'description' | 'ins
 
 export const configApi = {
   settings: (botId: string) => req<BotSettingsBundle>('GET', `/bots/${botId}/settings`),
+  skillLibrary: () => req<{ skills: LibrarySkill[]; bots: { id: string; name: string }[] }>('GET', '/skills/library'),
+  createLibrarySkill: (s: { name: string; description: string; body: string }) => req<{ skill: LibrarySkill }>('POST', '/skills/library', s),
+  importLibrarySkill: (url: string) => req<{ skill: LibrarySkill }>('POST', '/skills/library/import', { url }),
+  deleteLibrarySkill: (id: string) => req<{ ok: true }>('DELETE', `/skills/library/${id}`),
+  addLibrarySkill: (id: string, botId: string) => req<{ ok: true }>('POST', `/skills/library/${id}/add`, { botId }),
   updateBot: (botId: string, p: BotPatch) => req<{ bot: Bot }>('PATCH', `/bots/${botId}`, p),
   deleteBot: (botId: string) => req<{ ok: true }>('DELETE', `/bots/${botId}`),
   makePrimary: (botId: string) => req<{ ok: true }>('POST', `/bots/${botId}/primary`),

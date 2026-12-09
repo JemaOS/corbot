@@ -7,7 +7,7 @@ import { requireUser, type AuthVars } from './lib/auth.js';
 import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { env } from './env.js';
-import { emitBot, getBotRow, listRoutines, listTasks } from './store.js';
+import { emitBot, getBotRow, listBots, listRoutines, listTasks } from './store.js';
 import { computerState, readyScreen, resetBotScreen } from './computer.js';
 import { box } from './box.js';
 import { openTerminal } from './desk.js';
@@ -65,6 +65,109 @@ function cleanSkill(p: any, partial = false): { name?: string; description?: str
   if (p.description !== undefined) out.description = String(p.description).trim().slice(0, 300);
   return out;
 }
+
+// ---------- skills library: reusable skills, shared by the Bots of one account ----------
+
+const toLibSkill = (s: any) => ({ id: s.id, name: s.name, description: s.description ?? '', body: s.body, createdAt: s.created_at, updatedAt: s.updated_at });
+const libSkill = (userId: string, id: string) => db.prepare('SELECT * FROM skill_library WHERE id=? AND user_id=?').get(id, userId) as any;
+
+/** A github.com link to a file becomes its raw address; a raw link is taken as it is. */
+function githubRaw(url: string): string | null {
+  try {
+    const u = new URL(url.trim());
+    if (u.hostname === 'raw.githubusercontent.com') return u.toString();
+    if (u.hostname !== 'github.com') return null;
+    const parts = u.pathname.split('/').filter(Boolean);
+    if (parts.length >= 5 && (parts[2] === 'blob' || parts[2] === 'raw')) {
+      const [owner, repo, , branch, ...rest] = parts;
+      return `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${rest.join('/')}`;
+    }
+    return null;
+  } catch { return null; }
+}
+
+/** A SKILL.md: front matter between --- lines (name, description), then the steps. */
+function parseSkillDoc(text: string): { name: string; description: string; body: string } {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text.trim());
+  const meta = m?.[1] ?? '';
+  const body = (m?.[2] ?? text).trim();
+  const field = (k: string) => (new RegExp(`^${k}:\\s*(.+)$`, 'im').exec(meta)?.[1] ?? '').trim().replace(/^["']|["']$/g, '');
+  return { name: field('name'), description: field('description'), body };
+}
+
+/** The library, with the Bots each skill has been added to (a Bot's skill is matched by name). */
+configApi.get('/skills/library', (c) => {
+  const userId = c.get('user').id;
+  const bots = listBots(userId);
+  const used = new Map<string, string[]>();
+  for (const b of bots) for (const s of listSkills(b.id)) {
+    const key = s.name.trim().toLowerCase();
+    used.set(key, [...(used.get(key) ?? []), b.id]);
+  }
+  const skills = (db.prepare('SELECT * FROM skill_library WHERE user_id=? ORDER BY name COLLATE NOCASE').all(userId) as any[]).map((s) => ({
+    ...toLibSkill(s),
+    bots: used.get(String(s.name).trim().toLowerCase()) ?? [],
+  }));
+  return c.json({ skills, bots: bots.map((b) => ({ id: b.id, name: b.name })) });
+});
+
+configApi.post('/skills/library', async (c) => {
+  const userId = c.get('user').id;
+  const s = cleanSkill(await c.req.json().catch(() => ({})));
+  if (typeof s === 'string') return c.json({ error: s }, 400);
+  const id = newId('lib');
+  db.prepare('INSERT INTO skill_library(id,user_id,name,description,body,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(id, userId, s.name, s.description ?? '', s.body, now(), now());
+  return c.json({ skill: toLibSkill(db.prepare('SELECT * FROM skill_library WHERE id=?').get(id)) });
+});
+
+/** A skill from a link: a SKILL.md on GitHub, read as it is written. */
+configApi.post('/skills/library/import', async (c) => {
+  const userId = c.get('user').id;
+  const { url } = await c.req.json<{ url?: string }>().catch(() => ({} as { url?: string }));
+  const raw = githubRaw(String(url ?? ''));
+  if (!raw) return c.json({ error: 'That link is not a GitHub file.' }, 400);
+  let text = '';
+  try {
+    const res = await fetch(raw, { headers: { accept: 'text/plain' } });
+    if (!res.ok) return c.json({ error: `GitHub answered ${res.status}.` }, 400);
+    text = (await res.text()).slice(0, 60_000);
+  } catch (e: any) {
+    return c.json({ error: `That link could not be read: ${e?.message ?? e}` }, 400);
+  }
+  const { name, description, body } = parseSkillDoc(text);
+  if (!name || !body) return c.json({ error: 'That file has no name or no steps.' }, 400);
+  const id = newId('lib');
+  db.prepare('INSERT INTO skill_library(id,user_id,name,description,body,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(id, userId, name.slice(0, 80), description.slice(0, 300), body.slice(0, 20_000), now(), now());
+  return c.json({ skill: toLibSkill(db.prepare('SELECT * FROM skill_library WHERE id=?').get(id)) });
+});
+
+configApi.patch('/skills/library/:id', async (c) => {
+  const cur = libSkill(c.get('user').id, c.req.param('id'));
+  if (!cur) return c.json({ error: 'not found' }, 404);
+  const s = cleanSkill(await c.req.json().catch(() => ({})), true);
+  if (typeof s === 'string') return c.json({ error: s }, 400);
+  db.prepare('UPDATE skill_library SET name=?, description=?, body=?, updated_at=? WHERE id=?').run(s.name ?? cur.name, s.description ?? cur.description ?? '', s.body ?? cur.body, now(), cur.id);
+  return c.json({ skill: toLibSkill(db.prepare('SELECT * FROM skill_library WHERE id=?').get(cur.id)) });
+});
+
+configApi.delete('/skills/library/:id', (c) => {
+  const cur = libSkill(c.get('user').id, c.req.param('id'));
+  if (!cur) return c.json({ error: 'not found' }, 404);
+  db.prepare('DELETE FROM skill_library WHERE id=?').run(cur.id);
+  return c.json({ ok: true });
+});
+
+/** Add a library skill to a Bot: it becomes that Bot's own skill, which is what its prompt reads. */
+configApi.post('/skills/library/:id/add', async (c) => {
+  const userId = c.get('user').id;
+  const cur = libSkill(userId, c.req.param('id'));
+  const { botId } = await c.req.json<{ botId?: string }>().catch(() => ({} as { botId?: string }));
+  const b = botId ? ownBot(userId, botId) : null;
+  if (!cur || !b) return c.json({ error: 'not found' }, 404);
+  if (db.prepare('SELECT id FROM skills WHERE bot_id=? AND lower(name)=lower(?)').get(b.id, cur.name)) return c.json({ ok: true });
+  db.prepare('INSERT INTO skills(id,bot_id,name,body,description,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(newId('skl'), b.id, cur.name, cur.body, cur.description ?? '', now(), now());
+  return c.json({ ok: true });
+});
 
 configApi.get('/bots/:id/skills', (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));

@@ -38,4 +38,18 @@ CREATE TABLE IF NOT EXISTS compactions (
 );
 `);
 
+/** Reusable skills of one account. Adding one to a Bot copies it into that Bot's own skills. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS skill_library (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS skill_library_user ON skill_library(user_id);
+`);
+
 export const configSchemaReady = true;

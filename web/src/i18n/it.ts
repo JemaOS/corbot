@@ -642,6 +642,18 @@ const dict: Record<string, string> = {
   "Wrong password.": "Password errata.",
   "Too many attempts. Try again in a few minutes.": "Troppi tentativi. Riprova tra qualche minuto.",
   "This app is private. Enter its access password to continue.": "Questa applicazione è privata. Inserisci la password di accesso per continuare.",
+  "Your skills": "Le tue competenze",
+  "On no agent": "Su nessun agente",
+  "Create a skill": "Crea una competenza",
+  "Import from GitHub": "Importa da GitHub",
+  "Import": "Importa",
+  "Add to": "Aggiungi a",
+  "No skill yet.": "Ancora nessuna competenza.",
+  "Paste a GitHub link to a SKILL.md": "Incolla un link GitHub a un SKILL.md",
+  "Select all": "Seleziona tutto",
+  "Delete selected": "Elimina selezionati",
+  "Steps": "Passaggi",
+  "Description": "Descrizione",
 };
 
 export default dict;
