@@ -5,6 +5,7 @@ import { composioTools } from './composio.js';
 import { mcpToken, primaryBotId } from './engine.js';
 import { claimToolRow, enqueueBotMessage, markSilent, noteToolOutcome, requestApproval, turnDepth } from './agent/loop.js';
 import { policyFor, runComposioTool, toolMap, TOOLS, type ToolCtx } from './agent/tools.js';
+import { accessOf } from './bot-settings.js';
 
 /**
  * The app's tools, served to the Hermes engines over MCP (streamable HTTP, JSON answers only).
@@ -22,6 +23,9 @@ const DECLINED = 'The user declined this action. Do not retry it. Find another w
 const SKIPPED = 'Skipped: the user did not approve this (they sent a new message or did not answer in time). Do not retry unless they ask.';
 
 const SUPPORTED = ['2025-06-18', '2025-03-26', '2024-11-05'];
+
+/** The app's own tools that only look at things. Everything else changes something. */
+const READ_ONLY = new Set(['read_bot', 'list_routines', 'list_event_triggers', 'stay_silent', 'ask_user']);
 
 interface CallResult { content: { type: 'text'; text: string }[]; isError?: boolean }
 const text = (t: string, isError = false): CallResult => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) });
@@ -59,6 +63,18 @@ async function callTool(botId: string | null, rawName: string, args: any): Promi
   const ctx: ToolCtx = { userId, botId, enqueueBotMessage, depth: turnDepth(botId) };
   try {
     const own = toolMap.get(name);
+    // What the Bot may do on its own. Reading is always fine; anything that changes something
+    // (a file, a task, another Bot, an app) follows the Bot's access level.
+    const access = accessOf(botId);
+    if (!READ_ONLY.has(name) && access !== 'full') {
+      if (access === 'workspace') {
+        noteToolOutcome(botId, rowSeq, { status: 'denied', summary: 'Not allowed' });
+        return text(`${DECLINED} This Bot is limited to its own workspace: it may read and answer, not change anything.`);
+      }
+      const title = own ? `Use ${name.replace(/_/g, ' ')}` : name;
+      const answer = await requestApproval({ userId, botId }, { key: name, title }, args, rowSeq);
+      if (answer !== 'allow') return text(answer === 'deny' ? DECLINED : SKIPPED);
+    }
     if (own) {
       const r = await own.impl(args, ctx);
       if (r.endTurn) markSilent(botId);

@@ -69,6 +69,7 @@ const BotRow = memo(function BotRow({ bot, selected, running, awaiting, onSelect
             { label: t('New conversation'), onSelect: () => { void useStore.getState().startThread(bot.id); onSelect(bot.id); } },
             { label: bot.pinned ? t('Unpin') : t('Pin'), onSelect: () => patch({ pinned: !bot.pinned }) },
             { label: bot.unread > 0 ? t('Mark as read') : t('Mark as unread'), onSelect: () => (bot.unread > 0 ? api.markRead(bot.id) : api.markUnread(bot.id)).catch(() => {}) },
+            { label: t('Duplicate'), onSelect: async () => { const { bot: copy } = await configApi.duplicateBot(bot.id).catch(() => ({ bot: null })); if (copy) { await useStore.getState().loadBots(); useStore.getState().selectBot(copy.id); } } },
             { label: t('Bot settings'), onSelect: () => useConfigUI.getState().openBotSettings(bot.id) },
             { label: t('Hide'), onSelect: () => patch({ hidden: true }) },
             ...(bot.isPrimary ? [] : [{ label: t('Delete'), danger: true, onSelect: remove }]),

@@ -21,6 +21,8 @@ export interface Bot {
   /** 'room' = group chat (members answer instead of the bot itself). */
   kind?: 'agent' | 'room';
   pinned: boolean;
+  /** What the Bot may do on its own: nothing that changes anything, only after an approval, or anything. */
+  access: 'workspace' | 'ask' | 'full';
   effort: 'low' | 'medium' | 'high' | 'xhigh';
   /** Voice chat settings: xAI voice id, speed multiplier (0.7–1.5), BCP-47 language or 'auto'. */
   voice: string;
