@@ -1,0 +1,183 @@
+# Roadmap
+
+What Corbot should grow next, by area. Priorities: **P1** closes a visible gap, **P2** adds depth,
+**P3** is platform work. Effort: **S** ≤ 2 days, **M** 3–5 days, **L** 1–2 weeks, **XL** more.
+
+Status: [ ] todo · [~] in progress · [x] done
+
+## 1. Library and files
+
+Today: one flat page of every Bot's files, type tabs, search by name or Bot, open and download.
+
+- [ ] **P1·M** Side tree: All files, Recent, Out of folder, Favourites, Trash; an Agents section and a
+      Workflows section, each with counts; collapsed state remembered.
+- [ ] **P1·L** Folders as placement only (nothing moves on disk): create, rename, delete, move,
+      place, restore; five levels, 500 folders, 20 000 placements; optimistic writes with rollback.
+- [ ] **P1·M** Views: mosaic (large pictures and file cards with a type badge and a provenance line),
+      grid, list grouped by day (size · conversation · Bot · folder · date).
+- [ ] **P1·M** Folder tiles showing the three newest files, owner and a menu.
+- [ ] **P1·S** Type filters with counts, sort (newest, largest, name), search on file name or
+      conversation title.
+- [ ] **P1·M** Built-in viewer (markdown, text, image, PDF, audio, video, spreadsheet, document) and
+      a gallery for pictures; open externally, reveal, download.
+- [ ] **P1·M** Multi-selection (click, Ctrl, Shift, rubber band) with an action bar: download, move,
+      delete; toasts with undo.
+- [ ] **P1·L** Drag and drop for files and folders, including "out of folder" and a new-folder target;
+      the drag chip explains a refusal; undo after every move.
+- [ ] **P2·M** Where files come from: attachments, files an agent produced, workflow outputs; an agent
+      tool to file its own outputs.
+- [ ] **P2·M** A Files panel per conversation and per Bot, and a storage page (bytes by type, by Bot,
+      by conversation, free space).
+- [ ] **P3·S** File states (missing, remote, failed with retry); missing files leave the Library.
+
+## 2. Chat
+
+- [ ] **P1·S** Emoji reactions, from the user and from an agent tool.
+- [ ] **P1·M** Pinned messages, day markers, unread marker, scroll rail, virtualised list.
+- [ ] **P1·M** Search inside a conversation, and a global search.
+- [ ] **P1·M** Message actions: reply with quote, copy, branch from here, read aloud, pin, mark
+      unread, delete, send to a channel.
+- [ ] **P1·M** Collapsible thinking/steps row with a trace beside it.
+- [ ] **P1·L** Composer: file chips with thumbnail, progress and retry; drafts per conversation;
+      send-shortcut choice; dictation; an "add to prompt" menu.
+- [ ] **P2·M** Skill picker by `$slug`, and "try this skill" without sending.
+- [ ] **P2·M** Context ring: fill, tokens, auto-compaction threshold, "compact now".
+- [ ] **P2·L** Rich approval cards: accept, decline, always allow (keys 1 and 2); choice questions;
+      plan cards; secret cards; payment cards.
+- [ ] **P3·S** Bubble colour and conversation background per Bot.
+
+## 3. Threads and the queue
+
+- [ ] **P1·M** Thread tabs in the header (main, side threads, draft), reorderable, with an
+      "archived" group in the menu.
+- [ ] **P1·S** Titles written by the model, with a loading shimmer until the title is ready.
+- [ ] **P1·M** Rename, archive and restore, delete with undo, branch from here, run in a new thread,
+      load older messages, unread badges.
+- [ ] **P1·L** Visible queue above the composer: reorder by drag or keyboard, edit, remove, steer or
+      send now, reasons for waiting, survives a restart.
+- [ ] **P2·M** "While the agent is working" mode: steer the running turn or queue, per Bot with a
+      server default.
+
+## 4. Sidebar and navigation
+
+- [ ] **P1·L** Groups: pinned, "waiting for you", unread, folders (three levels), hidden Bots.
+- [ ] **P1·M** Menu per Bot: new thread, pin, mark read or unread, mute, edit, duplicate, move, hide
+      and restore, delete with undo.
+- [ ] **P2·M** Tabs (All, Unread, one per folder) with counts.
+- [ ] **P2·M** Drag to reorder; order by manual, recent or unread.
+- [ ] **P2·M** Page rail (dashboard, workflows, tasks, calendar, usage, library, settings), pinnable.
+- [ ] **P3·L** Floating Bot dock above other applications.
+
+## 5. Bots
+
+- [ ] **P1·L** Settings panel in groups (brain, what it knows, what it does, rules) with autosave.
+- [ ] **P1·M** Editable instructions file with conflict detection, "see" and "undo" after the agent
+      changed it.
+- [ ] **P1·M** Access levels per Bot (workspace only, ask first, full access) with a confirmation when
+      widening, and allowed folders.
+- [ ] **P1·S** Duplicate, hide and restore, delete with undo.
+- [ ] **P2·L** Ordered fallback models (switch on usage limit or provider error) with a badge in the
+      header.
+- [ ] **P2·M** Notifications per Bot (all activity, only when it needs me, nothing), mute, rules.
+- [ ] **P2·M** Avatar editor (shapes, expressions, exact colours, imported image).
+- [ ] **P2·M** Publish and install Bot templates with a review of their sections.
+- [ ] **P2·L** Memories per Bot with a choice of source; shared tables.
+- [ ] **P3·M** Import existing Bots from a folder or another tool, with a review list.
+- [ ] **P3·XL** More providers: OpenAI-compatible endpoints, detection of local model servers,
+      ACP agents.
+
+## 6. Workflows
+
+Today: chains of steps with templates, run on demand.
+
+- [ ] **P1·XL** Canvas editor: trigger, prompt, agent, LLM, condition, approval, output, image and
+      file nodes; typed edges; yes/no branches.
+- [ ] **P1·L** Template fields `{{name}}` with an insert-field picker; typed, validated answers; a
+      small condition language.
+- [ ] **P1·L** Triggers: manual, schedule, webhook (rotating secret, filters), GitHub, Discord,
+      Telegram, Slack.
+- [ ] **P1·L** Inspectable runs: status per node, retry, stop, approve, paged history, run from here.
+- [ ] **P2·M** Versions (automatic, restore and run snapshots, 50 kept) with preview and restore.
+- [ ] **P2·M** Output steps: notify, channel, GitHub, Discord, Telegram, Slack.
+- [ ] **P2·L** Folders, tabs, search, undo and redo, autosave with a three-way merge on conflict,
+      read-only mode.
+- [ ] **P2·M** Portable export and import (references remapped, refused when a field holds a secret).
+- [ ] **P2·M** Agent tools to read, edit and run workflows.
+- [ ] **P3·L** Media steps (image, video) with a model catalogue.
+
+## 7. Routines and calendar
+
+- [ ] **P1·M** Rich schedules: hourly, daily, weekdays, weekly, monthly, interval, advanced, free cron,
+      once (then paused); a time zone per routine.
+- [ ] **P1·M** Policies: what to do when the Bot is busy (wait or skip), missed occurrences (skip or
+      run once), usage limit.
+- [ ] **P1·S** Run history: status, "ran late", failure reason, link to the message.
+- [ ] **P1·M** Inbound webhooks per routine: URL and secret, event type, filters, receipts (started or
+      ignored, with the reason); event data is marked as data, never as instructions.
+- [ ] **P2·M** Quiet runs (no notification), a check script before a run, run in its own thread.
+- [ ] **P2·S** Calendar: create a routine from a slot; open the routine or the Bot.
+- [ ] **P3·M** Result destinations with delivery states and a resend button.
+
+## 8. Apps, connectors and messaging
+
+Today: connected apps through one aggregator; no chat integrations.
+
+- [ ] **P2·L** App catalogue with three connect flows (browser sign-in, key, local setup) and app
+      pages.
+- [ ] **P2·M** Access control per app (which Bots and roles may use it).
+- [ ] **P2·M** Agent tools to suggest, test, enable and disable an app.
+- [ ] **P2·M** Approval cards for sensitive actions (sending mail, and the like).
+- [ ] **P2·M** Signed inbound webhooks.
+- [ ] **P2·XL** Messaging connectors: Telegram, Discord, Slack, WhatsApp (mentions, direct messages,
+      threads, approvals, history).
+- [ ] **P3·M** GitHub connector (tools and command line).
+- [ ] **P3·L** Browser extension (side panel, tab sharing).
+
+## 9. The Bot's browser and computer
+
+- [ ] **P2·L** Structured browser tools (open, snapshot, click, type, fill, wait, screenshot, script)
+      with persistent tabs and a profile per Bot.
+- [ ] **P2·M** User takeover (the agent leaves the tab alone), element picker.
+- [ ] **P2·M** Filling secrets without ever seeing them (the vault, extended to the browser).
+- [ ] **P3·L** Built-in terminal per Bot; sub-agents.
+
+## 10. Accounts, teams and roles
+
+- [ ] **P2·M** Roles (owner, admin, member) and access levels per Bot.
+- [ ] **P2·M** Invitations (link, email, QR) and ownership transfer.
+- [ ] **P2·S** Audit log (sign-ins, role changes, access changes).
+- [ ] **P3·M** Account deletion with a delay and a cancel window.
+- [ ] **P3·L** Company sign-in (OIDC).
+
+## 11. Platform
+
+- [ ] **P2·M** Staged update rollout, and "update when idle".
+- [ ] **P2·M** Docker image and a documented self-hosted deployment.
+- [ ] **P2·S** Diagnostics export and logging that masks secrets.
+- [ ] **P2·L** Sixteen languages, right-to-left, plural rules, a check for labels that no longer fit.
+- [ ] **P2·L** Shared design system with a component catalogue and accessibility gates.
+- [ ] **P3·M** Code signing for Windows and macOS.
+- [ ] **P3·M** Themes (importable palettes, light, dark, system).
+- [ ] **P3·S** Status page.
+- [ ] **P3·M** Optional telemetry with an allow-list of events.
+
+## 12. Mobile
+
+Today: the web app installed as a PWA; phones watch a Bot's screen through pictures.
+
+- [ ] **P3·XL** Native iOS and Android app with push notifications and QR pairing.
+- [ ] **P3·L** Over-the-air updates.
+- [ ] **P3·XL** Offline mode, widgets, watch.
+
+## Suggested order
+
+1. Library: tree, folders, views, viewer, selection (§1)
+2. Chat: reactions, pins, search, message actions (§2)
+3. Threads: tabs, automatic titles, archiving (§3)
+4. Sidebar: groups and the per-Bot menu (§4)
+5. Bots: settings panel, editable instructions, access levels (§5)
+6. The visible queue (§3)
+7. Routines: schedules, policies, history, webhooks (§7)
+8. Workflows: template fields, triggers, inspectable runs (§6)
+9. Apps: catalogue, access control, approval cards (§8)
+10. Platform: diagnostics, secret masking, staged rollout (§11)

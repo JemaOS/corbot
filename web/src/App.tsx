@@ -19,6 +19,7 @@ import { ConfigLayer } from './components/config/ConfigLayer';
 import { TasksView } from './components/config/TasksView';
 import { MarketplaceView } from './components/config/MarketplaceView';
 import { LibraryView } from './components/config/LibraryView';
+import { Toasts } from './components/Toasts';
 import { ScheduleView } from './components/config/ScheduleView';
 import { SkillsView } from './components/config/SkillsView';
 import { ThreadsView } from './components/config/ThreadsView';
@@ -87,6 +88,7 @@ function Shell() {
       {view === 'tasks' ? <TasksView /> : view === 'marketplace' ? <MarketplaceView /> : view === 'library' ? <LibraryView /> : view === 'schedule' ? <ScheduleView /> : view === 'skills' ? <SkillsView /> : view === 'threads' ? <ThreadsView /> : view === 'usage' ? <UsageView /> : view === 'vault' ? <VaultView /> : view === 'workflows' ? <WorkflowsView /> : <ChatView />}
       {detailsOpen && hasBot && view === 'chat' && <div className="app__backdrop app__backdrop--details" onClick={() => useStore.getState().set({ detailsOpen: false })} aria-hidden />}
       {detailsOpen && hasBot && view === 'chat' && <DetailsPanel />}
+      <Toasts />
       {modal === 'create' && <CreateBotModal />}
       {modal === 'group' && <CreateGroupModal />}
       {modal === 'search' && <SearchModal />}

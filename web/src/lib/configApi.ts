@@ -33,6 +33,22 @@ export interface LibrarySkill { id: string; name: string; description: string; b
 /** A saved secret. The value itself never leaves the server. */
 export interface VaultItem { id: string; name: string; kind: string; username: string; url: string; bots: string[]; createdAt: number; updatedAt: number }
 
+/** One folder of the Library: a placement over the files on disk, never a move. */
+export interface LibFolder { id: string; botId: string; name: string; parentId: string | null; favorite: boolean; createdAt: number; deletedAt: number | null }
+/** One file of a Bot, with how it can be shown inside the app. */
+export interface LibFile { botId: string; botName: string; path: string; name: string; size: number; modifiedAt: number; kind: string; preview: string }
+export interface TrashItem { key: string; botId: string; botName: string; name: string; size: number; deletedAt: number }
+export interface LibraryState { files: LibFile[]; folders: LibFolder[]; placements: Record<string, string>; trash: TrashItem[]; free: number }
+/** One change to the folders, checked the same way by the interface and by the server. */
+export type LibraryAction =
+  | { type: 'create'; botId: string; name: string; parentId?: string | null; fileKeys?: string[] }
+  | { type: 'rename'; id: string; name: string }
+  | { type: 'favorite'; id: string; favorite: boolean }
+  | { type: 'move'; id: string; parentId: string | null }
+  | { type: 'delete'; id: string }
+  | { type: 'restore'; id: string }
+  | { type: 'place'; fileKeys: string[]; folderId: string | null };
+
 export interface ComputerDetails {
   computer: ComputerState;
   screens: { botId: string; screenId: string; lastUsedAt: number }[];
@@ -44,6 +60,11 @@ export type BotPatch = Partial<Pick<Bot, 'name' | 'label' | 'description' | 'ins
 export const configApi = {
   settings: (botId: string) => req<BotSettingsBundle>('GET', `/bots/${botId}/settings`),
   library: () => req<{ files: LibraryEntry[] }>('GET', '/library'),
+  libraryState: () => req<LibraryState>('GET', '/library'),
+  libraryAction: (a: LibraryAction) => req<{ snapshot: { folders: LibFolder[]; placements: Record<string, string> } }>('POST', '/library/folders/action', a),
+  deleteLibraryFile: (botId: string, path: string) => req<{ ok: true; trashKey: string }>('DELETE', '/library/file', { botId, path }),
+  restoreTrash: (botId: string, key: string) => req<{ ok: true }>('POST', '/library/trash/restore', { botId, key }),
+  emptyTrash: (botId: string) => req<{ ok: true }>('DELETE', `/library/trash?botId=${encodeURIComponent(botId)}`),
   skillLibrary: () => req<{ skills: LibrarySkill[]; bots: { id: string; name: string }[] }>('GET', '/skills/library'),
   createLibrarySkill: (s: { name: string; description: string; body: string }) => req<{ skill: LibrarySkill }>('POST', '/skills/library', s),
   importLibrarySkill: (url: string) => req<{ skill: LibrarySkill }>('POST', '/skills/library/import', { url }),

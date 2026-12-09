@@ -16,6 +16,7 @@ import { configProvider, engineHome, engineInfo, engineKind, forgetEngineOptions
 import { contextUse, listMemories } from './engine-memory.js';
 import { idleConfig, viewerCount } from './idle.js';
 import type { LibraryFile, Skill } from './types.js';
+import { LIB_ROOT, registerLibrary, safeRel } from './library.js';
 
 /**
  * Bot settings, skills, library, computer controls and memory maintenance.
@@ -23,7 +24,7 @@ import type { LibraryFile, Skill } from './types.js';
  */
 export const configApi = new Hono<AuthVars>();
 
-for (const p of ['/bots/*', '/skills/*', '/computer/*']) configApi.use(p, requireUser);
+for (const p of ['/bots/*', '/skills/*', '/computer/*', '/library', '/library/*']) configApi.use(p, requireUser);
 
 const ownBot = (userId: string, id: string) => {
   const b = getBotRow(id);
@@ -353,15 +354,8 @@ configApi.post('/bots/:id/handback', (c) => {
 });
 
 // ---------- library: files under /root/corbot/files/<botId> on the bot's computer ----------
-
-const LIB_ROOT = '/root/corbot/files';
-
-function safeRel(p: string | undefined): string | null {
-  const rel = (p ?? '').replace(/^\/+|\/+$/g, '');
-  if (!rel) return '';
-  if (rel.split('/').some((s) => !s || s === '.' || s === '..') || /[\0\n\r]/.test(rel)) return null;
-  return rel;
-}
+// The Library itself (folders, placement, viewer, trash) lives in library.ts; this section keeps
+// the per-Bot file browser used by a Bot's own Files tab.
 
 const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
@@ -381,34 +375,7 @@ export function parseLs(out: string): LibraryFile[] {
 
 // ---------- library: every file of every Bot ----------
 
-const FILE_KIND: Record<string, string> = {
-  png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', svg: 'image', bmp: 'image', heic: 'image',
-  pdf: 'document', doc: 'document', docx: 'document', odt: 'document', rtf: 'document', txt: 'document', md: 'document', ppt: 'document', pptx: 'document',
-  xls: 'spreadsheet', xlsx: 'spreadsheet', csv: 'spreadsheet', ods: 'spreadsheet', tsv: 'spreadsheet',
-  mp3: 'audio-video', wav: 'audio-video', m4a: 'audio-video', ogg: 'audio-video', mp4: 'audio-video', mov: 'audio-video', webm: 'audio-video',
-  ts: 'code', tsx: 'code', js: 'code', jsx: 'code', py: 'code', rs: 'code', go: 'code', java: 'code', c: 'code', cpp: 'code', html: 'code', css: 'code', json: 'code', sh: 'code', sql: 'code', yaml: 'code', yml: 'code',
-};
-
-/** Every file of every Bot, newest first, read straight from the computer's disk. */
-configApi.get('/library', (c) => {
-  const files: any[] = [];
-  for (const b of listBots(c.get('user').id)) {
-    const root = `${LIB_ROOT}/${b.id}`;
-    let entries: fs.Dirent[] = [];
-    try { entries = fs.readdirSync(root, { recursive: true, withFileTypes: true }); } catch { continue; }
-    for (const e of entries) {
-      if (!e.isFile()) continue;
-      const parent = (e as any).parentPath ?? (e as any).path ?? root;
-      const full = `${parent}/${e.name}`;
-      let size = 0, modifiedAt = 0;
-      try { const st = fs.statSync(full); size = st.size; modifiedAt = Math.round(st.mtimeMs); } catch { continue; }
-      const ext = e.name.includes('.') ? e.name.slice(e.name.lastIndexOf('.') + 1).toLowerCase() : '';
-      files.push({ botId: b.id, botName: b.name, path: full.slice(root.length + 1), name: e.name, size, modifiedAt, kind: FILE_KIND[ext] ?? 'other' });
-    }
-  }
-  files.sort((x, y) => y.modifiedAt - x.modifiedAt);
-  return c.json({ files: files.slice(0, 3000) });
-});
+registerLibrary(configApi, listBots);
 
 configApi.get('/bots/:id/files', async (c) => {
   const user = c.get('user');
