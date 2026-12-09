@@ -12,6 +12,7 @@ interface ConfigUI {
   botSettings: { botId: string; tab: BotSettingsTab } | null;
   appSettings: AppSection | null;
   view: 'chat' | 'tasks' | 'marketplace' | 'library' | 'schedule' | 'skills' | 'threads';
+  view: 'chat' | 'tasks' | 'usage';
   theme: Theme;
   /** Bumped by server events (tasks, memories) so open views refetch. Keys: 'tasks', 'memories:<botId>'. */
   versions: Record<string, number>;
@@ -20,6 +21,7 @@ interface ConfigUI {
   openAppSettings(section?: AppSection): void;
   closeAppSettings(): void;
   setView(v: 'chat' | 'tasks' | 'marketplace' | 'library' | 'schedule' | 'skills' | 'threads'): void;
+  setView(v: 'chat' | 'tasks' | 'usage'): void;
   setTheme(t: Theme): void;
   bump(key: string): void;
 }

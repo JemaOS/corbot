@@ -69,6 +69,21 @@ CREATE TABLE IF NOT EXISTS skill_library (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS skill_library_user ON skill_library(user_id);
+/** What each finished turn cost, as the engine reported it. Kept after a Bot is gone: it is history. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS turn_usage (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  model TEXT,
+  provider TEXT,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  total_tokens INTEGER NOT NULL DEFAULT 0,
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS turn_usage_user_created ON turn_usage(user_id, created_at);
 `);
 
 export const configSchemaReady = true;

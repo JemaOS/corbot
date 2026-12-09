@@ -325,3 +325,27 @@
 .th-task__title { font-size: 13px; line-height: 18px; color: var(--color-text-primary); }
 .th-task__meta { font-size: 12px; line-height: 16px; color: var(--color-text-tertiary); }
 @media (max-width: 820px) { .th { grid-template-columns: 1fr; } }
+/* ---------- Usage ---------- */
+.us__inner { max-width: 900px; margin: 0 auto; padding: 20px 20px 40px; }
+.us__sub { margin: 0 0 18px; font-size: 13px; line-height: 19px; color: var(--color-text-secondary); }
+.us__headline { margin-bottom: 26px; }
+.us__big { font-size: 40px; font-weight: 600; line-height: 48px; letter-spacing: -0.5px; color: var(--color-text-primary); }
+.us__bigsub { margin-top: 4px; font-size: 13px; line-height: 19px; color: var(--color-text-tertiary); }
+.us__section { margin-bottom: 28px; }
+.us-chart { display: flex; align-items: flex-end; gap: 3px; height: 140px; padding-top: 8px; }
+.us-chart__col { flex: 1 1 0; min-width: 2px; height: 100%; display: flex; align-items: flex-end; }
+.us-chart__bar { width: 100%; display: flex; flex-direction: column-reverse; border-radius: 3px; overflow: hidden; }
+.us-chart__bar span { display: block; width: 100%; }
+.us-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 12px; line-height: 16px; color: var(--color-text-tertiary); }
+.us-legend__item { display: inline-flex; align-items: center; gap: 6px; }
+.us-legend__dot { flex: none; width: 8px; height: 8px; border-radius: var(--radius-full); }
+.us-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.us-tile { padding: 12px 14px; border-radius: var(--radius-md); border: 0.5px solid var(--color-border-secondary); background: var(--color-bg-pane); }
+.us-tile__label { font-size: 12px; line-height: 16px; color: var(--color-text-tertiary); }
+.us-tile__value { margin-top: 4px; font-size: 17px; font-weight: 600; line-height: 24px; color: var(--color-text-primary); }
+.us-rows { display: flex; flex-direction: column; }
+.us-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 0.5px solid var(--color-border-tertiary); font-size: 13px; line-height: 18px; }
+.us-row__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-primary); }
+.us-row__meta { flex: none; font-size: 12px; color: var(--color-text-tertiary); }
+.us-row__value { flex: none; font-weight: 500; color: var(--color-text-primary); }
+.us-row__pct { flex: none; width: 44px; text-align: right; font-size: 12px; color: var(--color-text-tertiary); }

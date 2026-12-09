@@ -42,6 +42,14 @@ export interface ScheduleEntry {
   error?: string | null;
   name?: string;
   description?: string;
+/** What the Bots cost over a period, as the engine reported it. */
+export interface UsageReport {
+  days: number;
+  totals: { turns: number; input: number; output: number; total: number; durationMs: number };
+  byProvider: { provider: string; turns: number; input: number; output: number; total: number }[];
+  byModel: { model: string; provider: string | null; turns: number; total: number }[];
+  byBot: { botId: string; name: string | null; turns: number; total: number }[];
+  daily: { days: string[]; providers: string[]; totals: number[]; byProvider: number[][] };
 }
 
 export interface RoomMember { id: string; name: string; label: string; avatarShape: string; avatarColor: string }
@@ -62,6 +70,7 @@ export const api = {
   bots: () => req<{ bots: Bot[]; live: LiveState[] }>('GET', '/bots'),
   schedule: (from: number, to: number, botId?: string) => req<{ runs: ScheduleEntry[]; upcoming: ScheduleEntry[] }>('GET', `/schedule?from=${from}&to=${to}${botId ? `&botId=${encodeURIComponent(botId)}` : ''}`),
   tasks: () => req<{ tasks: Task[] }>('GET', '/tasks'),
+  usage: (days: number, botId?: string) => req<UsageReport>('GET', `/usage?days=${days}${botId ? `&botId=${encodeURIComponent(botId)}` : ''}`),
   createBot: (b: Pick<Bot, 'name' | 'avatarShape' | 'avatarColor' | 'mode'>) => req<{ bot: Bot }>('POST', '/bots', b),
   /** Ready-made agents: the list, one of them in full, and adding one to this account. */
   marketplaceAgents: () => req<{ agents: AgentTemplateSummary[]; categories: string[] }>('GET', '/marketplace/agents'),

@@ -22,6 +22,7 @@ import { LibraryView } from './components/config/LibraryView';
 import { ScheduleView } from './components/config/ScheduleView';
 import { SkillsView } from './components/config/SkillsView';
 import { ThreadsView } from './components/config/ThreadsView';
+import { UsageView } from './components/config/UsageView';
 import { useConfigUI } from './configStore';
 import { NARROW, OVERLAY_DETAILS, useKeyboardInset, useMediaQuery } from './lib/responsive';
 
@@ -82,6 +83,7 @@ function Shell() {
       {/* Backdrops for the drawers; responsive.css shows them only at the widths where the sidebar or the details panel floats. */}
       {navOpen && <div className="app__backdrop app__backdrop--nav" onClick={() => useStore.setState({ navOpen: false })} aria-hidden />}
       {view === 'tasks' ? <TasksView /> : view === 'marketplace' ? <MarketplaceView /> : view === 'library' ? <LibraryView /> : view === 'schedule' ? <ScheduleView /> : view === 'skills' ? <SkillsView /> : view === 'threads' ? <ThreadsView /> : <ChatView />}
+      {view === 'tasks' ? <TasksView /> : view === 'usage' ? <UsageView /> : <ChatView />}
       {detailsOpen && hasBot && view === 'chat' && <div className="app__backdrop app__backdrop--details" onClick={() => useStore.getState().set({ detailsOpen: false })} aria-hidden />}
       {detailsOpen && hasBot && view === 'chat' && <DetailsPanel />}
       {modal === 'create' && <CreateBotModal />}
