@@ -32,14 +32,16 @@ Today: one flat page of every Bot's files, type tabs, search by name or Bot, ope
 
 ## 2. Chat
 
-- [ ] **P1·S** Emoji reactions, from the user and from an agent tool.
-- [ ] **P1·M** Pinned messages, day markers, unread marker, scroll rail, virtualised list.
-- [ ] **P1·M** Search inside a conversation, and a global search.
-- [ ] **P1·M** Message actions: reply with quote, copy, branch from here, read aloud, pin, mark
-      unread, delete, send to a channel.
-- [ ] **P1·M** Collapsible thinking/steps row with a trace beside it.
-- [ ] **P1·L** Composer: file chips with thumbnail, progress and retry; drafts per conversation;
-      send-shortcut choice; dictation; an "add to prompt" menu.
+- [~] **P1·S** Emoji reactions from the user are in; an agent tool to react comes later.
+- [~] **P1·M** Pinned messages, day markers and the unread marker are in; a scroll rail and a
+      virtualised list remain.
+- [~] **P1·M** Search inside a conversation is in; the search across every Bot has its API, its
+      window comes next.
+- [~] **P1·M** Message actions: reply with quote, copy, pin, mark unread and delete are in; branch
+      from here, read aloud and channels come with threads.
+- [x] **P1·M** Collapsible thinking/steps row with a trace beside it.
+- [~] **P1·L** Composer: drafts now survive a reload and a failed upload can be retried; thumbnails,
+      progress and the send-shortcut choice remain (dictation and the add-to-prompt menu exist).
 - [ ] **P2·M** Skill picker by `$slug`, and "try this skill" without sending.
 - [ ] **P2·M** Context ring: fill, tokens, auto-compaction threshold, "compact now".
 - [ ] **P2·L** Rich approval cards: accept, decline, always allow (keys 1 and 2); choice questions;
