@@ -5,6 +5,7 @@ import { MarketplaceIsland } from './config/MarketplaceView';
 import { LibraryIsland } from './config/LibraryView';
 import { ScheduleIsland } from './config/ScheduleView';
 import { ThreadsIsland } from './config/ThreadsView';
+import { MailIsland } from './config/MailView';
 import { UsageIsland } from './config/UsageView';
 import { VaultIsland } from './config/VaultView';
 import { WorkflowsIsland } from './config/WorkflowsView';
@@ -177,6 +178,7 @@ export function Sidebar() {
         <LibraryIsland />
         <ScheduleIsland />
         <ThreadsIsland />
+        <MailIsland />
         <UsageIsland />
         <VaultIsland />
         <WorkflowsIsland />

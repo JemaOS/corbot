@@ -33,6 +33,7 @@ import { registerRoutines } from './routine-routes.js';
 import { accessRules, createHook, deleteHook, listHooks, setAccess } from './app-access.js';
 import { registerDiagnostics } from './diagnostics.js';
 import { threadsPage } from './threads-page.js';
+import { registerMail } from './mail.js';
 import { priceOf, turnCost } from './prices.js';
 
 export const api = new Hono<AuthVars>();
@@ -206,6 +207,7 @@ registerThreads(api, ownBot);
 registerBotSettings(api, ownBot);
 registerRoutines(api);
 registerDiagnostics(api);
+registerMail(api);
 
 api.get('/bots', (c) => c.json({ bots: listBots(c.get('user').id), live: allLive(c.get('user').id) }));
 

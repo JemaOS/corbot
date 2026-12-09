@@ -24,6 +24,7 @@ import { ScheduleView } from './components/config/ScheduleView';
 import { ThreadsView } from './components/config/ThreadsView';
 import { UsageView } from './components/config/UsageView';
 import { VaultView } from './components/config/VaultView';
+import { MailView } from './components/config/MailView';
 import { WorkflowsView } from './components/config/WorkflowsView';
 import { useConfigUI } from './configStore';
 import { NARROW, OVERLAY_DETAILS, useKeyboardInset, useMediaQuery } from './lib/responsive';
@@ -84,7 +85,7 @@ function Shell() {
       <Sidebar />
       {/* Backdrops for the drawers; responsive.css shows them only at the widths where the sidebar or the details panel floats. */}
       {navOpen && <div className="app__backdrop app__backdrop--nav" onClick={() => useStore.setState({ navOpen: false })} aria-hidden />}
-      {view === 'tasks' ? <TasksView /> : view === 'marketplace' ? <MarketplaceView /> : view === 'library' ? <LibraryView /> : view === 'schedule' ? <ScheduleView /> : view === 'threads' ? <ThreadsView /> : view === 'usage' ? <UsageView /> : view === 'vault' ? <VaultView /> : view === 'workflows' ? <WorkflowsView /> : <ChatView />}
+      {view === 'tasks' ? <TasksView /> : view === 'marketplace' ? <MarketplaceView /> : view === 'library' ? <LibraryView /> : view === 'schedule' ? <ScheduleView /> : view === 'threads' ? <ThreadsView /> : view === 'usage' ? <UsageView /> : view === 'vault' ? <VaultView /> : view === 'mail' ? <MailView /> : view === 'workflows' ? <WorkflowsView /> : <ChatView />}
       {detailsOpen && hasBot && view === 'chat' && <div className="app__backdrop app__backdrop--details" onClick={() => useStore.getState().set({ detailsOpen: false })} aria-hidden />}
       {detailsOpen && hasBot && view === 'chat' && <DetailsPanel />}
       <Toasts />

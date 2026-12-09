@@ -1,0 +1,134 @@
+import { Hono } from 'hono';
+import { composioOn, connectedToolkits, executeComposio } from './composio.js';
+import type { AuthVars } from './lib/auth.js';
+
+/**
+ * The mailbox: the messages of the connected mail account, read through the connected-apps layer.
+ * Nothing is stored here: every call goes to the mail provider, so the mailbox is always the real one.
+ */
+
+export interface MailSummary { id: string; threadId: string; from: string; to: string; subject: string; snippet: string; at: number; unread: boolean; labels: string[] }
+export interface MailMessage extends MailSummary { body: string; html: string | null }
+
+const text = (v: unknown): string => (typeof v === 'string' ? v : v == null ? '' : String(v));
+const num = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+
+/** Pulls the list of messages out of whatever shape the provider answered with. */
+function parseList(data: any): MailSummary[] {
+  const rows: any[] = Array.isArray(data) ? data : (data?.messages ?? data?.items ?? data?.emails ?? data?.results ?? []);
+  const out: MailSummary[] = [];
+  for (const r of rows) {
+    if (!r || typeof r !== 'object') continue;
+    const id = text(r.messageId ?? r.id ?? r.message_id);
+    if (!id) continue;
+    const labels: string[] = Array.isArray(r.labelIds ?? r.labels) ? (r.labelIds ?? r.labels).map(String) : [];
+    const from = text(r.sender ?? r.from ?? r.From);
+    const at = num(r.messageTimestamp ?? r.internalDate ?? r.date ?? r.receivedAt) || Date.parse(text(r.date ?? r.receivedAt ?? '')) || 0;
+    out.push({
+      id,
+      threadId: text(r.threadId ?? r.thread_id ?? id),
+      from: from.replace(/<[^>]*>/g, '').trim() || from,
+      to: text(r.to ?? r.To),
+      subject: text(r.subject ?? r.Subject) || '(no subject)',
+      snippet: text(r.snippet ?? r.preview ?? r.bodyPreview ?? '').replace(/\s+/g, ' ').slice(0, 200),
+      at,
+      unread: labels.includes('UNREAD') || r.unread === true,
+      labels,
+    });
+  }
+  return out.sort((a, b) => b.at - a.at);
+}
+
+function parseMessage(data: any, id: string): MailMessage {
+  const r = Array.isArray(data) ? data[0] : (data?.message ?? data);
+  const base = parseList([{ ...r, messageId: id }])[0] ?? { id, threadId: id, from: '', to: '', subject: '(no subject)', snippet: '', at: 0, unread: false, labels: [] };
+  const body = text(r?.messageText ?? r?.body ?? r?.text ?? r?.plainText ?? r?.snippet ?? '');
+  const html = typeof r?.messageHtml === 'string' ? r.messageHtml : typeof r?.html === 'string' ? r.html : null;
+  return { ...base, body, html };
+}
+
+/** The folders shown on the left: the standard ones, then the account's own labels. */
+const FOLDERS: { id: string; label: string; query: string }[] = [
+  { id: 'INBOX', label: 'Inbox', query: 'in:inbox' },
+  { id: 'UNREAD', label: 'Unread', query: 'is:unread' },
+  { id: 'STARRED', label: 'Starred', query: 'is:starred' },
+  { id: 'SENT', label: 'Sent', query: 'in:sent' },
+  { id: 'DRAFT', label: 'Drafts', query: 'in:drafts' },
+  { id: 'ARCHIVE', label: 'Archive', query: '-in:inbox -in:sent -in:drafts -in:trash -in:spam' },
+  { id: 'TRASH', label: 'Trash', query: 'in:trash' },
+];
+
+const notConnected = { error: 'No mail account is connected. Connect Gmail in the apps, then come back.' };
+
+export function registerMail(api: Hono<AuthVars>) {
+  const run = (userId: string, name: string, args: Record<string, unknown>) => executeComposio(userId, name, args);
+  /** Nothing is asked of the mail provider until an account is connected to it. */
+  const ready = async (userId: string) => composioOn && (await connectedToolkits(userId).catch(() => new Set<string>())).has('gmail');
+
+  api.get('/mail/folders', async (c) => {
+    const userId = c.get('user').id;
+    if (!(await ready(userId))) return c.json(notConnected, 409);
+    let custom: { id: string; label: string }[] = [];
+    try {
+      const r = await run(userId, 'GMAIL_LIST_LABELS', {});
+      const labels: any[] = Array.isArray(r.data) ? r.data : ((r.data as any)?.labels ?? []);
+      custom = labels.filter((l) => l?.type === 'user' && l?.id && l?.name).map((l) => ({ id: String(l.id), label: String(l.name), query: `label:${String(l.name).replace(/\s+/g, '-')}` }));
+    } catch { /* the standard folders are enough */ }
+    return c.json({ folders: [...FOLDERS, ...custom] });
+  });
+
+  api.get('/mail/messages', async (c) => {
+    const userId = c.get('user').id;
+    if (!(await ready(userId))) return c.json(notConnected, 409);
+    const folder = FOLDERS.find((f) => f.id === c.req.query('folder')) ?? FOLDERS[0];
+    const q = (c.req.query('q') ?? '').trim();
+    const limit = Math.min(Math.max(Number(c.req.query('limit')) || 30, 1), 100);
+    try {
+      const r = await run(userId, 'GMAIL_FETCH_EMAILS', { query: [folder.query, q].filter(Boolean).join(' '), max_results: limit, include_payload: true });
+      if (r.error) return c.json({ error: 'The mail account refused: ' + (typeof r.error === 'string' ? r.error : JSON.stringify(r.error)).slice(0, 200) }, 502);
+      return c.json({ messages: parseList(r.data) });
+    } catch (e: any) {
+      return c.json({ error: String(e?.message ?? e).slice(0, 200) }, 502);
+    }
+  });
+
+  api.get('/mail/messages/:id', async (c) => {
+    const userId = c.get('user').id;
+    if (!(await ready(userId))) return c.json(notConnected, 409);
+    const id = c.req.param('id');
+    try {
+      const r = await run(userId, 'GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID', { message_id: id, format: 'full' });
+      if (r.error) return c.json({ error: 'The mail account refused: ' + (typeof r.error === 'string' ? r.error : JSON.stringify(r.error)).slice(0, 200) }, 502);
+      return c.json({ message: parseMessage(r.data, id) });
+    } catch (e: any) {
+      return c.json({ error: String(e?.message ?? e).slice(0, 200) }, 502);
+    }
+  });
+
+  api.post('/mail/send', async (c) => {
+    const userId = c.get('user').id;
+    if (!(await ready(userId))) return c.json(notConnected, 409);
+    const p: { to?: string; subject?: string; body?: string; threadId?: string } = await c.req.json<{ to?: string; subject?: string; body?: string; threadId?: string }>().catch(() => ({}));
+    const to = String(p.to ?? '').trim();
+    const body = String(p.body ?? '');
+    if (!to || !body) return c.json({ error: 'A recipient and a message are needed.' }, 400);
+    try {
+      const r = p.threadId
+        ? await run(userId, 'GMAIL_REPLY_TO_THREAD', { thread_id: p.threadId, recipient_email: to, message_body: body, is_html: false })
+        : await run(userId, 'GMAIL_SEND_EMAIL', { recipient_email: to, subject: String(p.subject ?? ''), body, is_html: false });
+      if (r.error) return c.json({ error: 'The mail account refused: ' + (typeof r.error === 'string' ? r.error : JSON.stringify(r.error)).slice(0, 200) }, 502);
+      return c.json({ ok: true });
+    } catch (e: any) {
+      return c.json({ error: String(e?.message ?? e).slice(0, 200) }, 502);
+    }
+  });
+
+  api.post('/mail/messages/:id/read', async (c) => {
+    const userId = c.get('user').id;
+    if (!(await ready(userId))) return c.json(notConnected, 409);
+    const id = c.req.param('id');
+    const { threadId }: { threadId?: string } = await c.req.json<{ threadId?: string }>().catch(() => ({}));
+    try { await run(userId, 'GMAIL_MODIFY_THREAD_LABELS', { thread_id: threadId ?? id, remove_label_ids: ['UNREAD'] }); } catch { /* it stays unread there */ }
+    return c.json({ ok: true });
+  });
+}

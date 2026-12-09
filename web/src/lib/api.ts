@@ -64,6 +64,9 @@ export interface UsageReport {
   byDay: { day: string; turns: number; total: number; cost: number }[];
   daily: { days: string[]; providers: string[]; totals: number[]; byProvider: number[][] };
 }
+export interface MailFolder { id: string; label: string; query: string }
+export interface MailSummary { id: string; threadId: string; from: string; to: string; subject: string; snippet: string; at: number; unread: boolean; labels: string[] }
+export interface MailMessage extends MailSummary { body: string; html: string | null }
 /** What the Threads page shows: the conversations, what waits for the person, what is running. */
 export interface ThreadsPage {
   threads: { botId: string; name: string; label: string; mode: string; kind: string; avatarShape: string; avatarColor: string; unread: number; lastActivityAt: number; preview: string; running: boolean; steps: number; activity: string | null; awaiting: { reason: string; since: number } | null; members: { id: string; name: string }[] }[];
@@ -111,6 +114,11 @@ export const api = {
   routine: (id: string) => req<{ routine: Routine }>('GET', `/routines/${id}`),
   tasks: () => req<{ tasks: Task[] }>('GET', '/tasks'),
   threadsPage: () => req<ThreadsPage>('GET', '/threads'),
+  mailFolders: () => req<{ folders: MailFolder[] }>('GET', '/mail/folders'),
+  mailMessages: (folder: string, q = '') => req<{ messages: MailSummary[] }>('GET', `/mail/messages?folder=${encodeURIComponent(folder)}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
+  mailMessage: (id: string) => req<{ message: MailMessage }>('GET', `/mail/messages/${encodeURIComponent(id)}`),
+  mailSend: (p: { to: string; subject?: string; body: string; threadId?: string }) => req<{ ok: true }>('POST', '/mail/send', p),
+  mailMarkRead: (id: string, threadId: string) => req<{ ok: true }>('POST', `/mail/messages/${encodeURIComponent(id)}/read`, { threadId }),
   usage: (days: number, botId?: string) => req<UsageReport>('GET', `/usage?days=${days}${botId ? `&botId=${encodeURIComponent(botId)}` : ''}`),
   workflows: () => req<{ workflows: Workflow[]; templates: WorkflowTemplate[] }>('GET', '/workflows'),
   createWorkflow: (input: { templateId?: string; name?: string; description?: string; steps?: { kind: string; prompt: string }[]; botId?: string }) => req<{ id: string }>('POST', '/workflows', input),

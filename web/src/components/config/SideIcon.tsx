@@ -1,4 +1,4 @@
-import { CalendarDays, ChartNoAxesColumnIncreasing, GitBranch, Library, ListChecks, Mail, Store, Vault } from 'lucide-react';
+import { CalendarDays, ChartNoAxesColumnIncreasing, GitBranch, Library, ListChecks, MessagesSquare, Store, Vault } from 'lucide-react';
 
 /**
  * The icons of the sidebar entries, in one place so they share the same weight and size.
@@ -11,7 +11,7 @@ const ICONS = {
   marketplace: Store,
   library: Library,
   schedule: CalendarDays,
-  threads: Mail,
+  threads: MessagesSquare,
   usage: ChartNoAxesColumnIncreasing,
   vault: Vault,
   workflows: GitBranch,

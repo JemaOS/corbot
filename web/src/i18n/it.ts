@@ -955,6 +955,21 @@ const dict: Record<string, string> = {
   "Times in {zone}": "Orari in {zone}",
   "Today": "Oggi",
   "No routine yet.": "Ancora nessuna routine.",
+  "Choose a message.": "Scegli un messaggio.",
+  "Connect Gmail in the apps, then come back: your messages will be here.": "Collega Gmail nelle app e torna: i tuoi messaggi saranno qui.",
+  "Drafts": "Bozze",
+  "Inbox": "Posta in arrivo",
+  "Mail": "Posta",
+  "New email": "Nuova email",
+  "No mail account is connected": "Nessun account di posta collegato",
+  "Nothing here.": "Non c’è nulla qui.",
+  "Search mail": "Cerca nella posta",
+  "Starred": "Seguiti",
+  "Subject": "Oggetto",
+  "to": "a",
+  "Trash": "Cestino",
+  "Unknown sender": "Mittente sconosciuto",
+  "Your message": "Il tuo messaggio",
 };
 
 export default dict;

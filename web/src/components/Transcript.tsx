@@ -11,7 +11,7 @@ import { ThinkingBlock } from './ActivityLine';
 import { CardRow } from './cards/Cards';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
-import { Menu } from './Menu';
+import { AnchoredMenu, anchorOf, type Anchor } from './AnchoredMenu';
 import { ThreadTabs } from './ThreadTabs';
 
 type Item =
@@ -99,7 +99,7 @@ const Bubble = memo(function Bubble({ row, side, pos, meta, onReply, onJump }: {
 }) {
   const t = useT(); // the time under the bubble follows the language
   const b = row.body as MessageBody;
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<Anchor | null>(null);
   const [confirm, setConfirm] = useState(false);
   const copy = () => { navigator.clipboard?.writeText(b.text).catch(() => undefined); };
   return (
@@ -135,13 +135,13 @@ const Bubble = memo(function Bubble({ row, side, pos, meta, onReply, onJump }: {
       <span className="bubble__time">{clock(row.createdAt)}</span>
       {!b.streaming && (
         <span className="bubble__more-anchor">
-          <button type="button" className="bubble__more" onClick={() => { setConfirm(false); setMenu((v) => !v); }} aria-label={t('Message actions')} aria-expanded={menu}>
+          <button type="button" className="bubble__more" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { setConfirm(false); setMenu((v) => (v ? null : anchorOf(e.currentTarget))); }} aria-label={t('Message actions')} aria-expanded={!!menu}>
             <Icon name="more" size={12} opacity={0.6} />
           </button>
-          {menu && (
-            <Menu
-              onClose={() => setMenu(false)}
-              items={[
+          <AnchoredMenu
+            at={menu}
+            onClose={() => setMenu(null)}
+            items={[
                 { label: t('Reply'), onSelect: () => onReply(row) },
                 { label: t('Copy'), onSelect: copy },
                 { label: meta?.pinned ? t('Unpin') : t('Pin'), onSelect: () => (meta?.pinned ? api.unpin(row.botId, row.seq) : api.pin(row.botId, row.seq)).catch(() => undefined) },
@@ -149,9 +149,8 @@ const Bubble = memo(function Bubble({ row, side, pos, meta, onReply, onJump }: {
                 ...(confirm
                   ? [{ label: t('Confirm delete'), onSelect: () => api.deleteRow(row.botId, row.seq).catch(() => undefined), danger: true }]
                   : [{ label: t('Delete'), onSelect: () => setConfirm(true), danger: true }]),
-              ]}
-            />
-          )}
+            ]}
+          />
         </span>
       )}
       {!b.streaming && (
