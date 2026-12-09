@@ -913,6 +913,18 @@ const dict: Record<string, string> = {
   "The services your Bots can act in for you.": "Die Dienste, in denen deine Bots für dich handeln können.",
   "This looks like a link.": "Das sieht wie ein Link aus.",
   "Your apps": "Deine Apps",
+  "Status": "Status",
+  "What this install is doing right now.": "Was diese Installation gerade tut.",
+  "Everything is running": "Alles läuft",
+  "Something needs attention": "Etwas braucht Aufmerksamkeit",
+  "Version {version}": "Version {version}",
+  "checked at {time}": "geprüft um {time}",
+  "Open the status page": "Statusseite öffnen",
+  "Application": "Anwendung",
+  "Database": "Datenbank",
+  "Agent engine": "Agenten-Engine",
+  "Screens": "Bildschirme",
+  "Disk": "Speicher",
 };
 
 export default dict;

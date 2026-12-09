@@ -176,9 +176,12 @@ Today: connected apps through one aggregator; no chat integrations.
 - [~] **P2·L** The page follows the direction of the language and the checker reports translations
       that may no longer fit; the languages themselves still have to be written.
 - [ ] **P2·L** Shared design system with a component catalogue and accessibility gates.
-- [ ] **P3·M** Code signing for Windows and macOS.
+- [~] **P3·M** Code signing is wired (build configuration, notarization, a signing script that says
+      what it skipped, docs/RELEASING.md); it signs once a Windows certificate and an Apple account
+      are provided.
 - [ ] **P3·M** Themes (importable palettes, light, dark, system).
-- [ ] **P3·S** Status page.
+- [x] **P3·S** Status page: a page to bookmark, a short form for monitors, and a section in the
+      settings, all fed by the same six checks.
 - [ ] **P3·M** Optional telemetry with an allow-list of events.
 
 ## 12. Mobile

@@ -26,6 +26,7 @@ import { clientsApi } from './clients.js';
 import { registerHooks } from './routine-routes.js';
 import { initWorkflows } from './workflows.js';
 import { maskConsole } from './lib/mask.js';
+import { registerStatus } from './status.js';
 
 // One computer per account: give each its own screens, and move inherited leases into their block.
 maskConsole();
@@ -42,6 +43,7 @@ closeStaleRuns();
 
 const app = new Hono();
 app.get('/api/health', (c) => c.json({ ok: true, engine: 'hermes' }));
+registerStatus(app);
 // The app's tools for the agent engines (MCP).
 app.route('/mcp', mcpApi);
 app.route('/api/checkins', checkinsApi);
