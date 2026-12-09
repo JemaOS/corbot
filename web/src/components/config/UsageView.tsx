@@ -3,8 +3,8 @@ import { NavButton } from '../NavButton';
 import { api, type UsageReport } from '../../lib/api';
 import { useConfigUI } from '../../configStore';
 import { locale, tn, tx, useT } from '../../i18n';
-import { Glyph } from './glyphs';
 import '../../styles/config.css';
+import { SideIcon } from './SideIcon';
 
 type Period = 7 | 30 | 90;
 type Split = 'model' | 'agent' | 'day';
@@ -205,7 +205,7 @@ export function UsageIsland() {
   const view = useConfigUI((s) => s.view);
   return (
     <button type="button" className={`sidebar-island${view === 'usage' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView(view === 'usage' ? 'chat' : 'usage')} title={t('Usage')} aria-pressed={view === 'usage'}>
-      <span className="sidebar-island__icon"><Glyph name="chart" size={18} /></span>
+      <span className="sidebar-island__icon"><SideIcon name="usage" /></span>
       <span className="sidebar-island__label">{t('Usage')}</span>
     </button>
   );

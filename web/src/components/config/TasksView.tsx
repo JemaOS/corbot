@@ -8,6 +8,7 @@ import { t, tx, useT } from '../../i18n';
 import { useStore } from '../../store';
 import { Glyph } from './glyphs';
 import { agoLabel } from './ui';
+import { SideIcon } from './SideIcon';
 
 type Filter = 'all' | 'open' | 'done';
 
@@ -99,7 +100,7 @@ export function TasksIsland() {
   const waiting = tasks?.filter((x) => x.state === 'needs_input').length ?? 0;
   return (
     <button type="button" className={`sidebar-island${view === 'tasks' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView(view === 'tasks' ? 'chat' : 'tasks')} title={t('Tasks')} aria-pressed={view === 'tasks'}>
-      <span className="sidebar-island__icon"><Glyph name="tasks" size={18} /></span>
+      <span className="sidebar-island__icon"><SideIcon name="tasks" /></span>
       <span className="sidebar-island__label">{t('Tasks')}</span>
       {waiting > 0 && <span className="sidebar-island__count" aria-label={t('{n} waiting on you', { n: waiting })}>{waiting}</span>}
     </button>

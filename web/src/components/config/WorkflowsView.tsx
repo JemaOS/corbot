@@ -3,9 +3,9 @@ import { NavButton } from '../NavButton';
 import { api, type Workflow, type WorkflowTemplate } from '../../lib/api';
 import { useConfigUI } from '../../configStore';
 import { useT } from '../../i18n';
-import { Glyph } from './glyphs';
 import { WorkflowPanel } from './WorkflowPanel';
 import '../../styles/config.css';
+import { SideIcon } from './SideIcon';
 
 /** Full Workflows view in the main column: the chains a Bot runs, and the models to start from. */
 export function WorkflowsView() {
@@ -92,7 +92,7 @@ export function WorkflowsIsland() {
   const view = useConfigUI((s) => s.view);
   return (
     <button type="button" className={`sidebar-island${view === 'workflows' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView(view === 'workflows' ? 'chat' : 'workflows')} title={t('Workflows')} aria-pressed={view === 'workflows'}>
-      <span className="sidebar-island__icon"><Glyph name="flow" size={18} /></span>
+      <span className="sidebar-island__icon"><SideIcon name="workflows" /></span>
       <span className="sidebar-island__label">{t('Workflows')}</span>
     </button>
   );

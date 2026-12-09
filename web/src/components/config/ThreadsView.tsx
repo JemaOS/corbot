@@ -9,6 +9,7 @@ import { displayName, useStore } from '../../store';
 import { Glyph } from './glyphs';
 import { Icon } from '../Icon';
 import '../../styles/config.css';
+import { SideIcon } from './SideIcon';
 
 const clock = (t: number) => new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(t));
 const since = (t: number) => {
@@ -194,7 +195,7 @@ export function ThreadsIsland() {
   const view = useConfigUI((s) => s.view);
   return (
     <button type="button" className={`sidebar-island${view === 'threads' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView(view === 'threads' ? 'chat' : 'threads')} title={t('Threads')} aria-pressed={view === 'threads'}>
-      <span className="sidebar-island__icon"><Glyph name="chat" size={18} /></span>
+      <span className="sidebar-island__icon"><SideIcon name="threads" /></span>
       <span className="sidebar-island__label">{t('Threads')}</span>
     </button>
   );

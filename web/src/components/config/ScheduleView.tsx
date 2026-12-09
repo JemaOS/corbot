@@ -6,8 +6,8 @@ import type { Routine } from '@shared/types';
 import { RoutinePanel } from './RoutinePanel';
 import { useConfigUI } from '../../configStore';
 import { locale, tx, useT } from '../../i18n';
-import { Glyph } from './glyphs';
 import '../../styles/config.css';
+import { SideIcon } from './SideIcon';
 
 type Mode = 'day' | 'week' | 'month';
 const MODES: [Mode, string][] = [['day', tx('Day')], ['week', tx('Week')], ['month', tx('Month')]];
@@ -134,7 +134,7 @@ export function ScheduleIsland() {
   const view = useConfigUI((s) => s.view);
   return (
     <button type="button" className={`sidebar-island${view === 'schedule' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView(view === 'schedule' ? 'chat' : 'schedule')} title={t('Schedule')} aria-pressed={view === 'schedule'}>
-      <span className="sidebar-island__icon"><Glyph name="calendar" size={18} /></span>
+      <span className="sidebar-island__icon"><SideIcon name="schedule" /></span>
       <span className="sidebar-island__label">{t('Schedule')}</span>
     </button>
   );

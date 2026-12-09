@@ -12,6 +12,7 @@ import { LibraryViewer } from './library/LibraryViewer';
 import type { FolderAction, LibFile, LibState, Loc } from './library/model';
 import { applyAction, countIn, filesIn, keyOf, REFUSALS, searchFiles, sortFiles, tilesIn, TYPE_GROUPS, type Sort } from './library/model';
 import '../../styles/config.css';
+import { SideIcon } from './SideIcon';
 
 const COLLAPSED_KEY = 'corbot.library.collapsed';
 const VIEW_KEY = 'corbot.library.view';
@@ -245,7 +246,7 @@ export function LibraryIsland() {
   const view = useConfigUI((s) => s.view);
   return (
     <button type="button" className={`sidebar-island${view === 'library' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView(view === 'library' ? 'chat' : 'library')} title={t('Library')} aria-pressed={view === 'library'}>
-      <span className="sidebar-island__icon"><Glyph name="folder" size={18} /></span>
+      <span className="sidebar-island__icon"><SideIcon name="library" /></span>
       <span className="sidebar-island__label">{t('Library')}</span>
     </button>
   );

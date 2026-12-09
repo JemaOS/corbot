@@ -5,8 +5,8 @@ import { Modal } from '../modals/Modal';
 import { configApi, type VaultItem } from '../../lib/configApi';
 import { useConfigUI } from '../../configStore';
 import { useT } from '../../i18n';
-import { Glyph } from './glyphs';
 import '../../styles/config.css';
+import { SideIcon } from './SideIcon';
 
 const EMPTY = { name: '', kind: 'login', username: '', secret: '', url: '', bots: [] as string[] };
 
@@ -107,7 +107,7 @@ export function VaultIsland() {
   const view = useConfigUI((s) => s.view);
   return (
     <button type="button" className={`sidebar-island${view === 'vault' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView(view === 'vault' ? 'chat' : 'vault')} title={t('Vault')} aria-pressed={view === 'vault'}>
-      <span className="sidebar-island__icon"><Glyph name="vault" size={18} /></span>
+      <span className="sidebar-island__icon"><SideIcon name="vault" /></span>
       <span className="sidebar-island__label">{t('Vault')}</span>
     </button>
   );

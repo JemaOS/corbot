@@ -16,6 +16,7 @@ import { api } from '../lib/api';
 import { configApi } from '../lib/configApi';
 import { t, useT } from '../i18n';
 import { Icon } from './Icon';
+import { LayoutGrid, PanelLeft, Plus, Search } from 'lucide-react';
 import { Menu } from './Menu';
 import { AnchoredMenu, anchorOf, type Anchor } from './AnchoredMenu';
 import { NARROW, useMediaQuery } from '../lib/responsive';
@@ -153,16 +154,16 @@ export function Sidebar() {
             </button>
           ) : (
             <button type="button" className="icon-btn icon-btn--plain" onClick={() => set({ sidebarCollapsed: !collapsed })} aria-label={collapsed ? t('Expand sidebar') : t('Collapse sidebar')} title={t('Toggle sidebar ({keys})', { keys: shortcut('B') })}>
-              <Icon name="sidebar" opacity={0.66} />
+              <PanelLeft size={18} strokeWidth={1.7} opacity={0.66} aria-hidden />
             </button>
           )}
           {!collapsed && (
             <>
               <button type="button" className="icon-btn" onClick={() => setModal('search')} aria-label={t('Search')} title={t('Search ({keys})', { keys: shortcut('K') })}>
-                <Icon name="search" opacity={0.66} />
+                <Search size={18} strokeWidth={1.7} opacity={0.66} aria-hidden />
               </button>
               <button type="button" className="icon-btn" onClick={() => setModal('create')} aria-label={t('New Bot')} title={t('New Bot')}>
-                <Icon name="plus" opacity={0.66} />
+                <Plus size={18} strokeWidth={1.7} opacity={0.66} aria-hidden />
               </button>
             </>
           )}
@@ -210,7 +211,7 @@ export function Sidebar() {
           {!collapsed && <HiddenBots />}
           {!collapsed && others.length === 0 && (
             <button type="button" className="bot-list__empty" onClick={() => setModal('create')}>
-              <span className="bot-list__empty-plus"><Icon name="plus" size={14} opacity={0.66} /></span>
+              <span className="bot-list__empty-plus"><Plus size={14} strokeWidth={1.7} opacity={0.66} aria-hidden /></span>
               <span>
                 <span className="bot-row__name">{t('Create a Bot')}</span>
                 <span className="bot-row__preview">{t('Give it a job, like research or inbox triage')}</span>
@@ -244,7 +245,7 @@ export function Sidebar() {
           </div>
         )}
         <button type="button" className="icon-btn icon-btn--bordered" onClick={() => setModal('apps')} aria-label={t('Connect apps')} title={t('Connect apps')}>
-          <Icon name="apps" />
+          <LayoutGrid size={18} strokeWidth={1.7} aria-hidden />
         </button>
       </div>
     </aside>
