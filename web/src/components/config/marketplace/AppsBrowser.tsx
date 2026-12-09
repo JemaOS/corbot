@@ -174,7 +174,6 @@ export function AppsBrowser({ inModal = false }: { inModal?: boolean }) {
   return (
     <div className={`apps-browser${inModal ? ' apps-browser--modal' : ' apps-browser--page'}`}>
       <div className="apps-modal__head">
-      <div className="apps-modal__head">
         <div className="apps-modal__titlerow">
           <span className="apps-modal__title">{t('Connect Apps')}</span>
           <button type="button" className={`apps-modal__connected${view.kind === 'connected' ? ' is-active' : ''}`} onClick={() => setView(view.kind === 'connected' ? { kind: 'all' } : { kind: 'connected' })}>
@@ -217,7 +216,6 @@ export function AppsBrowser({ inModal = false }: { inModal?: boolean }) {
         </div>
       </div>
       <div className={`apps-modal__body${loading ? ' is-loading' : ''}`}>{body}</div>
-      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavButton } from '../NavButton';
 import { api, type MailFolder, type MailMessage, type MailSummary } from '../../lib/api';
 import { useConfigUI } from '../../configStore';
@@ -16,6 +16,12 @@ const when = (t: number) => (Date.now() - t < 86_400_000
 const full = (t: number) => new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(t));
 const initials = (name: string) => (name.replace(/[^A-Za-zÀ-ÿ0-9 ]/g, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || '?');
 const hue = (s: string) => { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
+/** The preview is often the subject again: showing it twice says nothing. */
+const preview = (m: MailSummary) => {
+  const snippet = (m.snippet ?? '').trim();
+  const subject = (m.subject ?? '').trim().toLowerCase();
+  return !snippet || snippet.toLowerCase().startsWith(subject) ? '' : snippet;
+};
 
 /** Full Mail view in the main column: folders, the messages of one folder, and the message itself. */
 export function MailView() {
@@ -31,12 +37,17 @@ export function MailView() {
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState('');
   const [composing, setComposing] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [draft, setDraft] = useState({ to: '', subject: '', body: '' });
+  const [frameHeight, setFrameHeight] = useState(320);
+  const frame = useRef<HTMLIFrameElement | null>(null);
+  /** What was already opened stays at hand: coming back to a message does not wait for the provider. */
+  const opened = useRef(new Map<string, MailMessage>());
 
-  const loadList = useCallback(() => {
-    setList(null);
+  const loadList = useCallback((fresh = false) => {
+    if (!fresh) setList(null);
     setError(null);
-    api.mailMessages(folder, query).then((r) => { setList(r.messages); setNeedsConnect(false); }).catch((e) => {
+    api.mailMessages(folder, query, fresh).then((r) => { setList(r.messages); setNeedsConnect(false); }).catch((e) => {
       const msg = (e as Error).message;
       if (/No mail account/.test(msg)) { setNeedsConnect(true); setList([]); } else { setError(msg); setList([]); }
     });
@@ -45,10 +56,35 @@ export function MailView() {
   useEffect(() => { api.mailFolders().then((r) => setFolders(r.folders)).catch(() => setNeedsConnect(true)); }, []);
   useEffect(() => { loadList(); }, [loadList]);
 
+  /** A message is as tall as what it holds, so the reader scrolls once instead of twice. */
+  const fitFrame = useCallback(() => {
+    const doc = frame.current?.contentDocument;
+    if (!doc) return;
+    const h = Math.max(doc.documentElement?.scrollHeight ?? 0, doc.body?.scrollHeight ?? 0);
+    if (h > 0) setFrameHeight(h);
+  }, []);
+  useEffect(() => {
+    if (!open?.html) return;
+    fitFrame();
+    const timers = [250, 900, 2500].map((ms) => setTimeout(fitFrame, ms));
+    addEventListener('resize', fitFrame);
+    return () => { timers.forEach(clearTimeout); removeEventListener('resize', fitFrame); };
+  }, [open?.id, open?.html, fitFrame]);
+
+  const markRead = (m: MailSummary) => {
+    if (!m.unread) return;
+    api.mailMarkRead(m.id, m.threadId).catch(() => {});
+    setList((cur) => (cur ?? []).map((x) => (x.id === m.id ? { ...x, unread: false } : x)));
+  };
   const openMessage = (m: MailSummary) => {
     setComposing(false);
+    setReply('');
+    markRead(m);
+    const known = opened.current.get(m.id);
+    if (known) { setOpening(false); setOpen(known); return; }
+    setOpening(true);
     setOpen(null);
-    api.mailMessage(m.id).then((r) => { setOpen(r.message); setReply(''); if (m.unread) api.mailMarkRead(m.id, m.threadId).catch(() => {}); setList((cur) => (cur ?? []).map((x) => (x.id === m.id ? { ...x, unread: false } : x))); }).catch((e) => setError((e as Error).message));
+    api.mailMessage(m.id).then((r) => { opened.current.set(m.id, r.message); setOpen(r.message); }).catch((e) => setError((e as Error).message)).finally(() => setOpening(false));
   };
   const send = async () => {
     if (!open || !reply.trim()) return;
@@ -84,7 +120,7 @@ export function MailView() {
         <div className="tasks-view__title">{t('Mail')}</div>
         <div className="ml__tools">
           <button type="button" className="ml__tool" onClick={() => { setComposing(true); setOpen(null); }} aria-label={t('New email')} title={t('New email')}><PenSquare size={17} strokeWidth={1.7} aria-hidden /></button>
-          <button type="button" className="ml__tool" onClick={loadList} aria-label={t('Refresh')} title={t('Refresh')}><RefreshCw size={17} strokeWidth={1.7} aria-hidden /></button>
+          <button type="button" className="ml__tool" onClick={() => loadList(true)} aria-label={t('Refresh')} title={t('Refresh')}><RefreshCw size={17} strokeWidth={1.7} aria-hidden /></button>
         </div>
       </header>
       <div className="ml__body">
@@ -113,7 +149,7 @@ export function MailView() {
                   <span className="ml-item__time">{m.at ? when(m.at) : ''}</span>
                 </span>
                 <span className="ml-item__subject">{m.subject}</span>
-                <span className="ml-item__snippet">{m.snippet}</span>
+                {preview(m) && <span className="ml-item__snippet">{m.snippet}</span>}
               </span>
             </button>
           ))}
@@ -143,7 +179,7 @@ export function MailView() {
               </div>
               <div className="ml-reader__body">
                 {open.html
-                  ? <iframe className="ml-reader__html" title={open.subject} sandbox="" referrerPolicy="no-referrer" srcDoc={open.html} />
+                  ? <iframe ref={frame} className="ml-reader__html" title={open.subject} sandbox="allow-same-origin" referrerPolicy="no-referrer" srcDoc={open.html} style={{ height: frameHeight }} onLoad={fitFrame} />
                   : <pre className="ml-reader__text">{open.body || open.snippet}</pre>}
                 {open.attachments?.length > 0 && (
                   <div className="ml-attachments">
@@ -162,6 +198,8 @@ export function MailView() {
                 <button type="button" className="btn btn--primary btn--sm" onClick={send} disabled={busy || !reply.trim()}>{t('Send')}</button>
               </div>
             </>
+          ) : opening ? (
+            <div className="cfg-empty cfg-empty--flat">{t('Loading…')}</div>
           ) : (
             <div className="cfg-empty cfg-empty--flat">{t('Choose a message.')}</div>
           )}

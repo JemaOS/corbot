@@ -25,8 +25,29 @@ const CATEGORY_LABEL: Record<string, string> = {
   'data-analytics': tx('Data and analysis'),
   automation: tx('Automation'),
   coding: tx('Coding'),
+  management: tx('Management and leadership'),
+  infrastructure: tx('Networks, systems and security'),
+  engineering: tx('Engineering and industry'),
+  finance: tx('Finance and accounting'),
+  legal: tx('Legal and compliance'),
+  hr: tx('Human resources'),
+  sales: tx('Sales and commerce'),
+  marketing: tx('Marketing and communication'),
+  support: tx('Customer care'),
+  operations: tx('Logistics and operations'),
+  health: tx('Health and care'),
+  education: tx('Teaching and training'),
+  construction: tx('Construction and real estate'),
+  crafts: tx('Crafts and local services'),
+  hospitality: tx('Hospitality, food and events'),
+  public: tx('Public service and nonprofits'),
+  science: tx('Science, environment and farming'),
+  media: tx('Media, publishing and creation'),
   other: tx('Other'),
 };
+
+/** How many cards a section shows before the rest is folded behind a button. */
+const SECTION_LIMIT = 8;
 
 type Filter = 'all' | 'verified' | 'public';
 type Section = 'apps' | 'agents' | 'skills';
@@ -152,6 +173,7 @@ function AgentsSection() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [openId, setOpenId] = useState<string | null>(null);
+  const [unfolded, setUnfolded] = useState<Record<string, boolean>>({});
 
   const sections = useMemo(() => {
     const all = catalog?.agents ?? [];
@@ -197,12 +219,21 @@ function AgentsSection() {
       ) : sections.length === 0 ? (
         <div className="cfg-empty">{t('No agent matches your search.')}</div>
       ) : (
-        sections.map((s) => (
-          <section key={s.title} className="mp__section">
-            <div className="section-label">{s.title}</div>
-            <div className="mp-grid">{s.items.map((a) => <AgentCard key={a.id} agent={a} onAdd={setOpenId} />)}</div>
-          </section>
-        ))
+        sections.map((s) => {
+          const open = !!unfolded[s.title];
+          const shown = open ? s.items : s.items.slice(0, SECTION_LIMIT);
+          return (
+            <section key={s.title} className="mp__section">
+              <div className="section-label">{s.title}</div>
+              <div className="mp-grid">{shown.map((a) => <AgentCard key={a.id} agent={a} onAdd={setOpenId} />)}</div>
+              {s.items.length > SECTION_LIMIT && (
+                <button type="button" className="btn btn--secondary btn--sm mp__more" onClick={() => setUnfolded((u) => ({ ...u, [s.title]: !open }))}>
+                  {open ? t('Show less') : t('Show all {n}', { n: s.items.length })}
+                </button>
+              )}
+            </section>
+          );
+        })
       )}
       {openId && <AgentDialog id={openId} onClose={() => setOpenId(null)} onAdded={onAdded} />}
     </>

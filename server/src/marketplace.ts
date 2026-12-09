@@ -3,6 +3,24 @@ import type { AgentTemplate, AgentTemplateSummary } from './types.js';
 import { build } from './marketplace/spec.js';
 import { AGENTS_A } from './marketplace/agents-a.js';
 import { AGENTS_B } from './marketplace/agents-b.js';
+import { AGENTS_MANAGEMENT } from './marketplace/agents-management.js';
+import { AGENTS_INFRASTRUCTURE } from './marketplace/agents-infrastructure.js';
+import { AGENTS_ENGINEERING } from './marketplace/agents-engineering.js';
+import { AGENTS_FINANCE } from './marketplace/agents-finance.js';
+import { AGENTS_LEGAL } from './marketplace/agents-legal.js';
+import { AGENTS_HR } from './marketplace/agents-hr.js';
+import { AGENTS_SALES } from './marketplace/agents-sales.js';
+import { AGENTS_MARKETING } from './marketplace/agents-marketing.js';
+import { AGENTS_SUPPORT } from './marketplace/agents-support.js';
+import { AGENTS_OPERATIONS } from './marketplace/agents-operations.js';
+import { AGENTS_HEALTH } from './marketplace/agents-health.js';
+import { AGENTS_EDUCATION } from './marketplace/agents-education.js';
+import { AGENTS_CONSTRUCTION } from './marketplace/agents-construction.js';
+import { AGENTS_CRAFTS } from './marketplace/agents-crafts.js';
+import { AGENTS_HOSPITALITY } from './marketplace/agents-hospitality.js';
+import { AGENTS_PUBLIC } from './marketplace/agents-public.js';
+import { AGENTS_SCIENCE } from './marketplace/agents-science.js';
+import { AGENTS_MEDIA } from './marketplace/agents-media.js';
 
 /**
  * Ready-made agents: a catalog that ships with the app. Adding one is one click: the catalog is read,
@@ -28,9 +46,32 @@ export const TEMPLATE_LIMITS = {
 } as const;
 
 /** Sections of the list, in the order they are shown. */
-export const TEMPLATE_CATEGORIES = ['productivity', 'documents', 'design', 'research', 'data-analytics', 'automation', 'coding', 'other'] as const;
+export const TEMPLATE_CATEGORIES = [
+  'productivity', 'documents', 'design', 'research', 'data-analytics', 'automation', 'coding',
+  'management', 'infrastructure', 'engineering', 'finance', 'legal', 'hr', 'sales', 'marketing',
+  'support', 'operations', 'health', 'education', 'construction', 'crafts', 'hospitality', 'public',
+  'science', 'media', 'other',
+] as const;
 
-const CATALOG: AgentTemplate[] = build([...AGENTS_A, ...AGENTS_B]);
+const CATALOG: AgentTemplate[] = build([
+  ...AGENTS_A, ...AGENTS_B,
+  ...AGENTS_MANAGEMENT, ...AGENTS_INFRASTRUCTURE, ...AGENTS_ENGINEERING, ...AGENTS_FINANCE,
+  ...AGENTS_LEGAL, ...AGENTS_HR, ...AGENTS_SALES, ...AGENTS_MARKETING, ...AGENTS_SUPPORT,
+  ...AGENTS_OPERATIONS, ...AGENTS_HEALTH, ...AGENTS_EDUCATION, ...AGENTS_CONSTRUCTION,
+  ...AGENTS_CRAFTS, ...AGENTS_HOSPITALITY, ...AGENTS_PUBLIC, ...AGENTS_SCIENCE, ...AGENTS_MEDIA,
+]);
+
+/** Two templates sharing an id would make the list ambiguous: the first one wins, the other is dropped and said so. */
+const UNIQUE: AgentTemplate[] = [];
+const seenIds = new Set<string>();
+for (const t of CATALOG) {
+  if (seenIds.has(t.id)) {
+    console.warn(`[marketplace] duplicate template id dropped: ${t.id}`);
+    continue;
+  }
+  seenIds.add(t.id);
+  UNIQUE.push(t);
+}
 
 /** Why a template cannot be installed, or null when it is fine. */
 export function validateTemplate(t: AgentTemplate): string | null {
@@ -62,7 +103,7 @@ export function validateTemplate(t: AgentTemplate): string | null {
 }
 
 /** A broken template must never reach the list, and must never stop the app from starting: drop it and say so. */
-const USABLE = CATALOG.filter((t) => {
+const USABLE = UNIQUE.filter((t) => {
   const problem = validateTemplate(t);
   if (problem) console.warn(`[marketplace] template skipped: ${problem}`);
   return !problem;

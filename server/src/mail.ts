@@ -99,20 +99,50 @@ const FOLDERS: { id: string; label: string; query: string }[] = [
 
 const notConnected = { error: 'No mail account is connected. Connect Gmail in the apps, then come back.' };
 
+/**
+ * The provider answers in seconds, not milliseconds: coming back to a folder, opening a message twice
+ * or switching between two of them must not wait for it again. Answers are kept for a short while, and
+ * a request can ask for a fresh one (`?fresh=1`), which is what the refresh button does.
+ */
+const TTL = { connected: 60_000, folders: 300_000, list: 20_000, message: 300_000 };
+const cache = new Map<string, { at: number; value: unknown }>();
+
+function remember<T>(key: string, ttl: number, fresh: boolean, load: () => Promise<T>): Promise<T> {
+  const hit = cache.get(key);
+  if (!fresh && hit && Date.now() - hit.at < ttl) return Promise.resolve(hit.value as T);
+  return load().then((value) => {
+    cache.set(key, { at: Date.now(), value });
+    if (cache.size > 400) for (const [k, v] of cache) if (Date.now() - v.at > 600_000) cache.delete(k);
+    return value;
+  });
+}
+/** What this person changed is theirs alone: drop what was kept for them. */
+const forget = (prefix: string) => { for (const k of [...cache.keys()]) if (k.startsWith(prefix)) cache.delete(k); };
+
 export function registerMail(api: Hono<AuthVars>) {
   const run = (userId: string, name: string, args: Record<string, unknown>) => executeComposio(userId, name, args);
   /** Nothing is asked of the mail provider until an account is connected to it. */
-  const ready = async (userId: string) => composioOn && (await connectedToolkits(userId).catch(() => new Set<string>())).has('gmail');
+  const ready = async (userId: string) => {
+    if (!composioOn) return false;
+    const hit = cache.get(`connected:${userId}`);
+    if (hit && Date.now() - hit.at < TTL.connected) return true;
+    const ok = (await connectedToolkits(userId).catch(() => new Set<string>())).has('gmail');
+    // Only a connected account is kept: a fresh connection must be seen at once.
+    if (ok) cache.set(`connected:${userId}`, { at: Date.now(), value: true });
+    return ok;
+  };
 
   api.get('/mail/folders', async (c) => {
     const userId = c.get('user').id;
     if (!(await ready(userId))) return c.json(notConnected, 409);
-    let custom: { id: string; label: string }[] = [];
-    try {
-      const r = await run(userId, 'GMAIL_LIST_LABELS', {});
-      const labels: any[] = Array.isArray(r.data) ? r.data : ((r.data as any)?.labels ?? []);
-      custom = labels.filter((l) => l?.type === 'user' && l?.id && l?.name).map((l) => ({ id: String(l.id), label: String(l.name), query: `label:${String(l.name).replace(/\s+/g, '-')}` }));
-    } catch { /* the standard folders are enough */ }
+    const fresh = c.req.query('fresh') === '1';
+    const custom = await remember(`folders:${userId}`, TTL.folders, fresh, async () => {
+      try {
+        const r = await run(userId, 'GMAIL_LIST_LABELS', {});
+        const labels: any[] = Array.isArray(r.data) ? r.data : ((r.data as any)?.labels ?? []);
+        return labels.filter((l) => l?.type === 'user' && l?.id && l?.name).map((l) => ({ id: String(l.id), label: String(l.name), query: `label:${String(l.name).replace(/\s+/g, '-')}` }));
+      } catch { return []; /* the standard folders are enough */ }
+    });
     return c.json({ folders: [...FOLDERS, ...custom] });
   });
 
@@ -122,10 +152,14 @@ export function registerMail(api: Hono<AuthVars>) {
     const folder = FOLDERS.find((f) => f.id === c.req.query('folder')) ?? FOLDERS[0];
     const q = (c.req.query('q') ?? '').trim();
     const limit = Math.min(Math.max(Number(c.req.query('limit')) || 30, 1), 100);
+    const fresh = c.req.query('fresh') === '1';
     try {
-      const r = await run(userId, 'GMAIL_FETCH_EMAILS', { query: [folder.query, q].filter(Boolean).join(' '), max_results: limit, include_payload: true });
-      if (r.error) return c.json({ error: 'The mail account refused: ' + (typeof r.error === 'string' ? r.error : JSON.stringify(r.error)).slice(0, 200) }, 502);
-      return c.json({ messages: parseList(r.data) });
+      const messages = await remember(`list:${userId}:${folder.id}:${q}:${limit}`, TTL.list, fresh, async () => {
+        const r = await run(userId, 'GMAIL_FETCH_EMAILS', { query: [folder.query, q].filter(Boolean).join(' '), max_results: limit, include_payload: true });
+        if (r.error) throw new Error('The mail account refused: ' + (typeof r.error === 'string' ? r.error : JSON.stringify(r.error)).slice(0, 200));
+        return parseList(r.data);
+      });
+      return c.json({ messages });
     } catch (e: any) {
       return c.json({ error: String(e?.message ?? e).slice(0, 200) }, 502);
     }
@@ -135,10 +169,14 @@ export function registerMail(api: Hono<AuthVars>) {
     const userId = c.get('user').id;
     if (!(await ready(userId))) return c.json(notConnected, 409);
     const id = c.req.param('id');
+    const fresh = c.req.query('fresh') === '1';
     try {
-      const r = await run(userId, 'GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID', { message_id: id, format: 'full' });
-      if (r.error) return c.json({ error: 'The mail account refused: ' + (typeof r.error === 'string' ? r.error : JSON.stringify(r.error)).slice(0, 200) }, 502);
-      return c.json({ message: parseMessage(r.data, id) });
+      const message = await remember(`message:${userId}:${id}`, TTL.message, fresh, async () => {
+        const r = await run(userId, 'GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID', { message_id: id, format: 'full' });
+        if (r.error) throw new Error('The mail account refused: ' + (typeof r.error === 'string' ? r.error : JSON.stringify(r.error)).slice(0, 200));
+        return parseMessage(r.data, id);
+      });
+      return c.json({ message });
     } catch (e: any) {
       return c.json({ error: String(e?.message ?? e).slice(0, 200) }, 502);
     }
@@ -156,6 +194,8 @@ export function registerMail(api: Hono<AuthVars>) {
         ? await run(userId, 'GMAIL_REPLY_TO_THREAD', { thread_id: p.threadId, recipient_email: to, message_body: body, is_html: false })
         : await run(userId, 'GMAIL_SEND_EMAIL', { recipient_email: to, subject: String(p.subject ?? ''), body, is_html: false });
       if (r.error) return c.json({ error: 'The mail account refused: ' + (typeof r.error === 'string' ? r.error : JSON.stringify(r.error)).slice(0, 200) }, 502);
+      // What was just sent changes the folders: what was kept for them is no longer the truth.
+      forget(`list:${userId}:`);
       return c.json({ ok: true });
     } catch (e: any) {
       return c.json({ error: String(e?.message ?? e).slice(0, 200) }, 502);
@@ -168,6 +208,7 @@ export function registerMail(api: Hono<AuthVars>) {
     const id = c.req.param('id');
     const { threadId }: { threadId?: string } = await c.req.json<{ threadId?: string }>().catch(() => ({}));
     try { await run(userId, 'GMAIL_MODIFY_THREAD_LABELS', { thread_id: threadId ?? id, remove_label_ids: ['UNREAD'] }); } catch { /* it stays unread there */ }
+    forget(`list:${userId}:`);
     return c.json({ ok: true });
   });
 }

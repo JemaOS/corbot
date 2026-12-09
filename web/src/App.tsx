@@ -20,6 +20,7 @@ import { TasksView } from './components/config/TasksView';
 import { MarketplaceView } from './components/config/MarketplaceView';
 import { LibraryView } from './components/config/LibraryView';
 import { Toasts } from './components/Toasts';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { ScheduleView } from './components/config/ScheduleView';
 import { ThreadsView } from './components/config/ThreadsView';
 import { UsageView } from './components/config/UsageView';
@@ -85,18 +86,23 @@ function Shell() {
       <Sidebar />
       {/* Backdrops for the drawers; responsive.css shows them only at the widths where the sidebar or the details panel floats. */}
       {navOpen && <div className="app__backdrop app__backdrop--nav" onClick={() => useStore.setState({ navOpen: false })} aria-hidden />}
-      {view === 'tasks' ? <TasksView /> : view === 'marketplace' ? <MarketplaceView /> : view === 'library' ? <LibraryView /> : view === 'schedule' ? <ScheduleView /> : view === 'threads' ? <ThreadsView /> : view === 'usage' ? <UsageView /> : view === 'vault' ? <VaultView /> : view === 'mail' ? <MailView /> : view === 'workflows' ? <WorkflowsView /> : <ChatView />}
-      {detailsOpen && hasBot && view === 'chat' && <div className="app__backdrop app__backdrop--details" onClick={() => useStore.getState().set({ detailsOpen: false })} aria-hidden />}
+      {/* A view that cannot be drawn must not take the app with it: the boundary is keyed by view, so changing view starts it afresh. */}
+      <ErrorBoundary key={view} onBack={() => useConfigUI.getState().setView('chat')}>
+        {view === 'tasks' ? <TasksView /> : view === 'marketplace' ? <MarketplaceView /> : view === 'library' ? <LibraryView /> : view === 'schedule' ? <ScheduleView /> : view === 'threads' ? <ThreadsView /> : view === 'usage' ? <UsageView /> : view === 'vault' ? <VaultView /> : view === 'mail' ? <MailView /> : view === 'workflows' ? <WorkflowsView /> : <ChatView />}
+      </ErrorBoundary>
+      {detailsOpen && hasBot && view === 'chat' && <div className="app__backdrop app__backdrop--details" onClick={() => useStore.setState({ detailsOpen: false })} aria-hidden />}
       {detailsOpen && hasBot && view === 'chat' && <DetailsPanel />}
-      <Toasts />
-      {modal === 'create' && <CreateBotModal />}
-      {modal === 'group' && <CreateGroupModal />}
-      {modal === 'search' && <SearchModal />}
-      {modal === 'apps' && <ConnectAppsModal />}
-      {viewerOpen && <ComputerViewer />}
-      <UndoDelete />
-      <TeachBar />
-      <ConfigLayer />
+      <ErrorBoundary silent>
+        <Toasts />
+        {modal === 'create' && <CreateBotModal />}
+        {modal === 'group' && <CreateGroupModal />}
+        {modal === 'search' && <SearchModal />}
+        {modal === 'apps' && <ConnectAppsModal />}
+        {viewerOpen && <ComputerViewer />}
+        <UndoDelete />
+        <TeachBar />
+        <ConfigLayer />
+      </ErrorBoundary>
     </div>
   );
 }

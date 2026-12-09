@@ -82,6 +82,11 @@ connected apps are listed beside them.
 
 - [x] **P1·M** One page with three sections (apps, agents, skills), the connected apps beside them,
       and a section for the skills the app ships with.
+- [x] **P1·L** A catalogue of ready-made agents that covers the job families: 520 agents in 26 sections
+      (work, documents, design, research, data, automation, coding, management, networks and security,
+      engineering, finance, legal, human resources, sales, marketing, customer care, logistics, health,
+      teaching, construction, crafts, hospitality, public service, science, media, other), each section
+      folded to eight cards with a "show all" button.
 - [ ] **P2·M** Publish a skill or an agent from one account to another.
 
 ## 5. Bots

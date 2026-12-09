@@ -1,11 +1,16 @@
 import type { AgentTemplate } from '../types.js';
 
 /**
- * A ready-made agent, written short. `build` turns it into the full template the app installs, so a
- * hundred of them stay readable and all share the same shape.
+ * A ready-made agent, written short. `build` turns it into the full template the app installs, so
+ * hundreds of them stay readable and all share the same shape.
  */
 
-export type Category = 'productivity' | 'documents' | 'design' | 'research' | 'data-analytics' | 'automation' | 'coding' | 'other';
+export type Category =
+  | 'productivity' | 'documents' | 'design' | 'research' | 'data-analytics' | 'automation' | 'coding'
+  | 'management' | 'infrastructure' | 'engineering' | 'finance' | 'legal' | 'hr' | 'sales' | 'marketing'
+  | 'support' | 'operations' | 'health' | 'education' | 'construction' | 'crafts' | 'hospitality' | 'public'
+  | 'science' | 'media'
+  | 'other';
 
 export interface Spec {
   id: string;

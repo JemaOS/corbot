@@ -163,3 +163,9 @@ a { color: inherit; }
 
 /* A menu drawn on the page itself: nothing around it can cut it off. */
 .menu-anchor { position: fixed; width: 0; height: 0; z-index: 80; }
+
+/* A screen that could not be drawn: the app stays alive and says so. */
+.crash { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 100vh; padding: 24px; text-align: center; }
+.crash__title { font-size: 16px; font-weight: 600; color: var(--color-text-primary); }
+.crash__sub { max-width: 420px; font-size: 13px; line-height: 19px; color: var(--color-text-secondary); }
+.crash__actions { display: flex; gap: 8px; margin-top: 6px; }

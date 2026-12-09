@@ -220,6 +220,7 @@
 .mp__sub { margin: 0 0 14px; font-size: 13px; line-height: 19px; color: var(--color-text-secondary); }
 .mp__search { width: 100%; margin-bottom: 18px; }
 .mp__section { margin-bottom: 26px; }
+.mp__more { margin-top: 12px; }
 .mp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
 .mp-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: var(--radius-md); border: 0.5px solid var(--color-border-secondary); background: var(--color-bg-pane); }
 .mp-card__head { display: flex; align-items: center; gap: 10px; }
@@ -635,8 +636,8 @@
   max-height: none; opacity: 1; white-space: normal; overflow: hidden; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
-.apps-browser--page .app-row__connect,
-.apps-browser--page .app-row__connected { grid-area: action; width: 100%; height: 28px; }
+.apps-browser--page .app-row .app-row__connect,
+.apps-browser--page .app-row .app-row__connected { grid-area: action; width: 100%; height: 28px; }
 .apps-browser--page .app-row__disconnect-label { display: inline; }
 .apps-browser--page .app-row__connected-label { display: none; }
 .apps-browser--page .app-row__connected:hover .app-row__disconnect-label { display: inline; }
@@ -734,7 +735,7 @@
 .ml-reader__date { font-size: 12px; color: var(--color-text-tertiary); }
 .ml-reader__body { flex: 1; min-height: 0; overflow: auto; padding: 18px 22px; }
 .ml-reader__text { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 14px; line-height: 21px; color: var(--color-text-primary); }
-.ml-reader__html { width: 100%; height: 100%; min-height: 320px; border: 0; background: #fff; border-radius: 8px; }
+.ml-reader__html { display: block; width: 100%; min-height: 320px; border: 0; background: #fff; border-radius: 8px; }
 .ml-reply { display: flex; align-items: flex-end; gap: 10px; padding: 12px 22px 16px; border-top: 0.5px solid var(--color-border-tertiary); }
 .ml-reply__input { flex: 1; min-width: 0; }
 .ml-compose { display: flex; flex-direction: column; gap: 10px; padding: 18px 22px; flex: 1; min-height: 0; }
@@ -750,8 +751,8 @@
 /* The phone rules for the window must not flatten the cards of the page. */
 @media (max-width: 720px) {
   .apps-browser--page .app-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-template-areas: 'logo text' 'action action'; gap: 10px 12px; padding: 14px; height: auto; }
-  .apps-browser--page .app-row__connect,
-  .apps-browser--page .app-row__connected { grid-area: action; width: 100%; min-width: 0; padding: 0; height: 28px; }
+  .apps-browser--page .app-row .app-row__connect,
+  .apps-browser--page .app-row .app-row__connected { grid-area: action; width: 100%; min-width: 0; padding: 0; height: 28px; }
   .apps-browser--page .app-row__desc { max-height: none; }
 }
 
