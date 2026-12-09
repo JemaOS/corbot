@@ -38,4 +38,21 @@ CREATE TABLE IF NOT EXISTS compactions (
 );
 `);
 
+/** Secrets of one account. The value is sealed; nothing here is ever sent back to a client. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS vault_items (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  username TEXT NOT NULL DEFAULT '',
+  secret TEXT NOT NULL,
+  url TEXT NOT NULL DEFAULT '',
+  bots TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS vault_items_user ON vault_items(user_id);
+`);
+
 export const configSchemaReady = true;

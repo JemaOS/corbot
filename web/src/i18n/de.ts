@@ -642,6 +642,15 @@ const dict: Record<string, string> = {
   "Wrong password.": "Falsches Passwort.",
   "Too many attempts. Try again in a few minutes.": "Zu viele Versuche. Versuche es in ein paar Minuten erneut.",
   "This app is private. Enter its access password to continue.": "Diese App ist privat. Gib ihr Zugangspasswort ein, um fortzufahren.",
+  "Vault": "Tresor",
+  "Logins": "Zugangsdaten",
+  "API keys": "API-Schlüssel",
+  "New item": "Neuer Eintrag",
+  "Nothing saved yet.": "Noch nichts gespeichert.",
+  "Username": "Benutzername",
+  "Value": "Wert",
+  "For these Bots": "Für diese Bots",
+  "A Bot can type these into a page without ever seeing them.": "Ein Bot kann sie in eine Seite tippen, ohne sie je zu sehen.",
 };
 
 export default dict;
