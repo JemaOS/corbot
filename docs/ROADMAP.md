@@ -73,12 +73,14 @@ Today: one flat page of every Bot's files, type tabs, search by name or Bot, ope
 
 ## 5. Bots
 
-- [ ] **P1·L** Settings panel in groups (brain, what it knows, what it does, rules) with autosave.
-- [ ] **P1·M** Editable instructions file with conflict detection, "see" and "undo" after the agent
-      changed it.
-- [ ] **P1·M** Access levels per Bot (workspace only, ask first, full access) with a confirmation when
-      widening, and allowed folders.
-- [ ] **P1·S** Duplicate, hide and restore, delete with undo.
+- [~] **P1·L** Settings have an Access section and autosaved instructions; the regrouping into
+      brain, knows, does and rules remains.
+- [x] **P1·M** Editable instructions: saved as they are typed, checked against the version the editor
+      started from, with the earlier versions kept and one click to take the last change back.
+- [~] **P1·M** Access levels per Bot are in (workspace only, ask first, full access), enforced on the
+      app's tools and stated in the Bot's prompt, with a confirmation when widening; allowed folders
+      remain.
+- [x] **P1·S** Duplicate, hide and restore, delete with undo.
 - [ ] **P2·L** Ordered fallback models (switch on usage limit or provider error) with a badge in the
       header.
 - [ ] **P2·M** Notifications per Bot (all activity, only when it needs me, nothing), mute, rules.

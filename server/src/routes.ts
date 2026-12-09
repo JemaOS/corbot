@@ -28,6 +28,7 @@ import { teachRecord, teachStart, teachStop } from './teach.js';
 import { TEMPLATES, createWorkflow, deleteWorkflow, listWorkflows, runWorkflow, type StepSpec } from './workflows.js';
 import { registerChat } from './chat.js';
 import { newConversation, registerThreads } from './threads.js';
+import { registerBotSettings } from './bot-settings.js';
 
 export const api = new Hono<AuthVars>();
 
@@ -197,6 +198,7 @@ const ownBot = (userId: string, id: string) => {
 
 registerChat(api, ownBot);
 registerThreads(api, ownBot);
+registerBotSettings(api, ownBot);
 
 api.get('/bots', (c) => c.json({ bots: listBots(c.get('user').id), live: allLive(c.get('user').id) }));
 

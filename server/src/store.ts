@@ -27,6 +27,7 @@ export function toBot(r: any): Bot {
     isPrimary: !!r.is_primary,
     kind: r.kind === 'room' ? 'room' : 'agent',
     pinned: !!r.pinned,
+    access: r.access === 'workspace' || r.access === 'ask' ? r.access : 'full',
     effort: r.effort,
     voice: r.voice ?? 'luna',
     voiceSpeed: r.voice_speed ?? 1,

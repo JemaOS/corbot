@@ -57,6 +57,19 @@ CREATE TABLE IF NOT EXISTS routine_runs (
 CREATE INDEX IF NOT EXISTS routine_runs_bot_time ON routine_runs(bot_id, scheduled_for);
 `);
 
+/** The instructions a Bot was given, version by version, so a change can be taken back. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS bot_instructions (
+  bot_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (bot_id, version)
+);
+`);
+addColumn('bots', 'instructions_version', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('bots', 'access', "TEXT NOT NULL DEFAULT 'full'");
+
 /** Threads: what is known about each conversation of a Bot, beyond its rows. */
 db.exec(`
 CREATE TABLE IF NOT EXISTS threads (

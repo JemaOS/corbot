@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { scheduleLabel } from '../../lib/time';
 import type { AvatarColor, AvatarShape, Bot, Memory, Routine, Skill } from '@shared/types';
 import { BotAvatar, BotAvatarFor, PICKER_SHAPES, SHAPE_LABELS } from '../../avatar/BotAvatar';
@@ -152,7 +152,7 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
           <textarea id="cfg-about" className="text-input cfg-textarea" rows={2} value={draft.description} maxLength={500} placeholder={t('What is this Bot for?')} onChange={(e) => put('description', e.target.value)} />
         </Field>
         <Field label={t('Instructions')} htmlFor="cfg-instructions" hint={draft.name ? t('Standing guidance {name} always follows, like tone, priorities or things to avoid. It also learns from chat, skills and memories.', { name: draft.name }) : t('Standing guidance this Bot always follows, like tone, priorities or things to avoid. It also learns from chat, skills and memories.')}>
-          <textarea id="cfg-instructions" className="text-input cfg-textarea cfg-textarea--tall" rows={7} value={draft.instructions} maxLength={8000} placeholder={t('e.g. Keep updates to three bullets. Never email anyone outside the team without asking.')} onChange={(e) => put('instructions', e.target.value)} />
+          <InstructionsEditor botId={bot.id} />
         </Field>
         <Field label={t('Thinking effort')} hint={t(EFFORT_HINT[draft.effort])}>
           <Segmented label={t('Thinking effort')} value={draft.effort} options={EFFORTS.map((o) => ({ value: o.value, label: t(o.label) }))} onChange={(v) => put('effort', v)} />
@@ -167,6 +167,8 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
         <button type="button" className="cfg-btn cfg-btn--secondary" disabled={!dirty || saving} onClick={() => setDraft(draftOf(bot))}>{t('Discard')}</button>
         <button type="button" className="cfg-btn cfg-btn--primary" disabled={!dirty || saving || !nameOk} onClick={save}>{saving ? t('Saving…') : t('Save changes')}</button>
       </div>
+
+      <AccessSection bot={bot} />
 
       <section className="cfg-section">
         <div className="cfg-section__label">{t('Conversation')}</div>
@@ -439,5 +441,94 @@ function RoutineItem({ r, onFlash }: { r: Routine; onFlash: (text: string) => vo
         <Switch on={enabled} onChange={toggle} label={enabled ? t('{name} on', { name: r.name }) : t('{name} paused', { name: r.name })} />
       </div>
     </div>
+  );
+}
+
+
+/** The standing instructions of a Bot: saved as it is typed, with the earlier versions kept. */
+function InstructionsEditor({ botId }: { botId: string }) {
+  const t = useT();
+  const [text, setText] = useState('');
+  const [version, setVersion] = useState(0);
+  const [history, setHistory] = useState<{ version: number; length: number; createdAt: number }[]>([]);
+  const [state, setState] = useState<'loading' | 'idle' | 'saving' | 'saved' | 'error'>('loading');
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setState('loading');
+    configApi.instructions(botId).then((r) => { if (alive) { setText(r.text); setVersion(r.version); setHistory(r.history); setState('idle'); } }).catch(() => { if (alive) setState('error'); });
+    return () => { alive = false; if (timer.current) clearTimeout(timer.current); };
+  }, [botId]);
+
+  const save = (next: string, base: number) => {
+    setState('saving');
+    configApi.saveInstructions(botId, next, base).then((r) => { setVersion(r.version); setHistory(r.history); setState('saved'); })
+      .catch((e) => { if ((e as { status?: number }).status === 409) setState('error'); else setState('error'); });
+  };
+  const onChange = (next: string) => {
+    setText(next);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => save(next, version), 900);
+  };
+  const reload = () => configApi.instructions(botId).then((r) => { setText(r.text); setVersion(r.version); setHistory(r.history); setState('idle'); }).catch(() => setState('error'));
+
+  return (
+    <>
+      <textarea id="cfg-instructions" className="text-input cfg-textarea cfg-textarea--tall" rows={7} value={text} maxLength={8000} placeholder={t('e.g. Keep updates to three bullets. Never email anyone outside the team without asking.')} onChange={(e) => onChange(e.target.value)} />
+      <div className="cfg-instr__foot">
+        <span className="cfg-instr__state">
+          {state === 'saving' ? t('Saving…') : state === 'saved' ? t('Saved') : state === 'error' ? t('This changed somewhere else.') : ''}
+        </span>
+        {state === 'error' && <button type="button" className="link-btn" onClick={reload}>{t('See the other version')}</button>}
+        {history.length > 1 && (
+          <button type="button" className="link-btn" onClick={() => configApi.restoreInstructions(botId, history[1].version).then((r) => { setText(r.text); setVersion(r.version); setHistory(r.history); setState('saved'); }).catch(() => setState('error'))}>
+            {t('Undo last change')}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** What the Bot may do on its own. Widening always asks first. */
+function AccessSection({ bot }: { bot: Bot }) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const set = async (access: Bot['access']) => {
+    setBusy(true);
+    try {
+      const { bot: next } = await configApi.setAccess(bot.id, access);
+      useStore.setState((s) => ({ bots: s.bots.map((b) => (b.id === next.id ? next : b)) }));
+    } catch { /* stays as it was */ } finally { setBusy(false); }
+  };
+  const levels: { value: Bot['access']; label: string; sub: string }[] = [
+    { value: 'workspace', label: t('Workspace only'), sub: t('Reads and answers. Changes nothing: no files, no tasks, no apps, no computer.') },
+    { value: 'ask', label: t('Ask first'), sub: t('Anything that changes something waits for your OK.') },
+    { value: 'full', label: t('Full access'), sub: t('Does what it needs, like every Bot until now.') },
+  ];
+  const order = levels.map((l) => l.value);
+  const widening = (to: Bot['access']) => order.indexOf(to) > order.indexOf(bot.access);
+  return (
+    <section className="cfg-section">
+      <div className="cfg-section__label">{t('Access')}</div>
+      {levels.map((l) => (
+        <div key={l.value} className="cfg-row">
+          <div className="cfg-row__text">
+            <div className="cfg-row__title">{l.label}</div>
+            <div className="cfg-row__sub">{l.sub}</div>
+          </div>
+          {bot.access === l.value ? (
+            <span className="cfg-badge">{t('In use')}</span>
+          ) : widening(l.value) ? (
+            <ConfirmButton className="cfg-btn cfg-btn--secondary" confirmLabel={t('Allow {level}', { level: l.label })} onConfirm={() => set(l.value)}>
+              {t('Choose')}
+            </ConfirmButton>
+          ) : (
+            <button type="button" className="cfg-btn cfg-btn--secondary" disabled={busy} onClick={() => set(l.value)}>{t('Choose')}</button>
+          )}
+        </div>
+      ))}
+    </section>
   );
 }

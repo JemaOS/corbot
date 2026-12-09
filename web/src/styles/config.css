@@ -490,3 +490,8 @@
 .toast__action:hover { text-decoration: underline; }
 .toast__close { width: 22px; height: 22px; border-radius: 5px; color: var(--color-text-tertiary); }
 .toast__close:hover { background: var(--color-bg-hover); color: var(--color-text-primary); }
+
+/* ---------- Bot settings: instructions editor, access ---------- */
+.cfg-instr__foot { display: flex; align-items: center; gap: 12px; min-height: 18px; margin-top: 4px; }
+.cfg-instr__state { font-size: 12px; color: var(--color-text-tertiary); }
+.cfg-badge { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--radius-full); background: var(--color-bg-tertiary); font-size: 12px; color: var(--color-text-secondary); }

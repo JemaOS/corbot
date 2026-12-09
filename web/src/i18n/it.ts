@@ -792,6 +792,20 @@ const dict: Record<string, string> = {
   "Hidden ({n})": "Nascosti ({n})",
   "Mark as read": "Segna come letto",
   "Show": "Mostra",
+  "Access": "Accesso",
+  "Allow {level}": "Consenti «{level}»",
+  "Anything that changes something waits for your OK.": "Tutto ciò che cambia qualcosa aspetta il tuo via libera.",
+  "Ask first": "Chiedi prima",
+  "Choose": "Scegli",
+  "Does what it needs, like every Bot until now.": "Fa ciò che serve, come ogni Bot finora.",
+  "Duplicate": "Duplica",
+  "Full access": "Accesso completo",
+  "In use": "In uso",
+  "Reads and answers. Changes nothing: no files, no tasks, no apps, no computer.": "Legge e risponde. Non cambia nulla: né file, né attività, né app, né computer.",
+  "See the other version": "Vedi l’altra versione",
+  "Undo last change": "Annulla l’ultima modifica",
+  "This changed somewhere else.": "Questo è cambiato altrove.",
+  "Workspace only": "Solo lo spazio di lavoro",
 };
 
 export default dict;

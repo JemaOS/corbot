@@ -31,8 +31,15 @@ export async function instructionsFor(userId: string, botId: string): Promise<st
     ? `This conversation comes from ${owner}'s team app, where you appear as "${bot.name}"${bot.label ? ` (${bot.label})` : ''}. You are the same agent as everywhere else you talk with ${owner}: keep your own identity, memory and voice.${bot.is_primary ? ` You are ${owner}'s main point of contact in the app and coordinate with the other agents on the team.` : ''}`
     : `You are ${bot.name}${bot.label ? `, ${bot.label},` : ''} on ${owner}'s team of AI agents. ${owner} talks to you in their team app.${bot.description ? `\nAbout you: ${bot.description}` : ''}${bot.is_primary ? `\nYou are ${owner}'s main point of contact and coordinate with the other agents on the team.` : ''}`;
 
+  const access = (bot as any).access ?? 'full';
+  const limits = access === 'workspace'
+    ? '\nYour access is limited to your own workspace: read, think and answer, but do not change anything (no files, no tasks, no apps, no computer actions). If something needs doing, say what you would do.'
+    : access === 'ask'
+      ? '\nYour access asks first: anything that changes something (a file, a task, an app, the computer) waits for the user to approve it. Say what you are about to do, then do it; the call simply takes longer.'
+      : '';
+
   return `# Team app
-${who}
+${who}${limits}
 
 ## The app's tools
 The app gives you extra tools through its MCP server "corbot"; their names carry that prefix (save_file appears as mcp_corbot_save_file or mcp__corbot__save_file).
