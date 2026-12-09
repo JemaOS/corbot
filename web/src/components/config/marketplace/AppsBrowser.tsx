@@ -95,7 +95,7 @@ function Section({ title, apps, onViewAll, onChanged, onOpen }: { title: string;
   );
 }
 
-export function AppsBrowser() {
+export function AppsBrowser({ inModal = false }: { inModal?: boolean }) {
   const t = useT();
   const connectionsVersion = useStore((s) => s.connectionsVersion);
   const primary = useStore((s) => s.bots.find((b) => b.isPrimary));
@@ -172,7 +172,7 @@ export function AppsBrowser() {
   const connectedCount = data?.connected.length ?? 0;
 
   return (
-    <div className="apps-browser">
+    <div className={`apps-browser${inModal ? ' apps-browser--modal' : ' apps-browser--page'}`}>
       <div className="apps-modal__head">
       <div className="apps-modal__head">
         <div className="apps-modal__titlerow">
