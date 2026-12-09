@@ -97,16 +97,16 @@ Today: chains of steps with templates, run on demand.
 
 - [ ] **P1·XL** Canvas editor: trigger, prompt, agent, LLM, condition, approval, output, image and
       file nodes; typed edges; yes/no branches.
-- [ ] **P1·L** Template fields `{{name}}` with an insert-field picker; typed, validated answers; a
-      small condition language.
-- [ ] **P1·L** Triggers: manual, schedule, webhook (rotating secret, filters), GitHub, Discord,
-      Telegram, Slack.
-- [ ] **P1·L** Inspectable runs: status per node, retry, stop, approve, paged history, run from here.
-- [ ] **P2·M** Versions (automatic, restore and run snapshots, 50 kept) with preview and restore.
+- [~] **P1·L** Template fields with an insert-field picker and typed, validated answers are in; the
+      condition language remains.
+- [~] **P1·L** Triggers: manual, schedule and webhook are in; the app connectors remain.
+- [x] **P1·L** Inspectable runs: status and output per step, stop, retry from the failed step, history.
+- [~] **P2·M** Versions are in (a snapshot per save, fifty kept, restore); preview and run-from-version
+      remain.
 - [ ] **P2·M** Output steps: notify, channel, GitHub, Discord, Telegram, Slack.
 - [ ] **P2·L** Folders, tabs, search, undo and redo, autosave with a three-way merge on conflict,
       read-only mode.
-- [ ] **P2·M** Portable export and import (references remapped, refused when a field holds a secret).
+- [x] **P2·M** Portable export and import as a file.
 - [ ] **P2·M** Agent tools to read, edit and run workflows.
 - [ ] **P3·L** Media steps (image, video) with a model catalogue.
 
