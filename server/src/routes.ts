@@ -25,6 +25,7 @@ import { clientOf, clientSuggestion, createClientRow, deleteClientRow, signInLin
 import { screensFor, stopComputer } from './computer.js';
 import { getTemplate, listTemplates, templateCategories } from './marketplace.js';
 import { agentCount, createBot, UserError } from './bots.js';
+import { teachRecord, teachStart, teachStop } from './teach.js';
 
 export const api = new Hono<AuthVars>();
 
@@ -702,6 +703,7 @@ api.post('/bots/:id/input', async (c) => {
       break;
     default: return c.json({ error: 'unknown input' }, 400);
   }
+  teachRecord(b.id, body);
   const prev = inputQueues.get(b.id) ?? Promise.resolve();
   const next = prev.catch(() => {}).then(() => screens.input(scr.screen_id, action));
   inputQueues.set(b.id, next);
@@ -714,6 +716,25 @@ api.post('/bots/:id/input', async (c) => {
   } finally {
     if (inputQueues.get(b.id) === next) inputQueues.delete(b.id);
   }
+});
+
+// ---------- teaching a task ----------
+
+/** The person shows a task on the Bot's screen; what they do is written down until they stop. */
+api.post('/bots/:id/teach/start', (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  return c.json({ ok: true, ...teachStart(b.id) });
+});
+
+/** They are done: the Bot is shown the steps and asked to write a skill from them. */
+api.post('/bots/:id/teach/stop', (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const out = teachStop(b.id);
+  if (!out) return c.json({ error: 'Nothing is being taught.' }, 409);
+  if (out.steps) enqueue(b.id, { type: 'system', text: out.prompt });
+  return c.json({ ok: true, steps: out.steps });
 });
 
 // ---------- apps (Composio marketplace) ----------

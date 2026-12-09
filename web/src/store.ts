@@ -42,6 +42,8 @@ interface State {
   viewerHint: string | null;
   /** The Bot just deleted, while it can still be brought back. */
   deletedBot: { id: string; name: string; until: number } | null;
+  /** The Bot whose screen is being shown a task right now. */
+  teaching: { botId: string } | null;
 
   checkAuth(): Promise<void>;
   createClient(input: { kind: 'client' | 'personal'; name: string; project: string; website?: string; notes?: string }): Promise<void>;
@@ -73,6 +75,7 @@ export const useStore = create<State>((set, get) => ({
   googleLogin: true,
   authChecked: false,
   deletedBot: null,
+  teaching: null,
   bots: [],
   live: {},
   selectedBotId: lsGet(LS_SELECTED),

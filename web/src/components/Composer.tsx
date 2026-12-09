@@ -151,6 +151,7 @@ export function Composer({ bot, running }: { bot: Bot; running: boolean }) {
                   { label: t('Add photos and files'), onSelect: () => picker.current?.click() },
                   { label: t('New conversation'), onSelect: fresh },
                   { label: t('Connect apps'), onSelect: () => setModal('apps') },
+                  { label: t('Teach a task'), onSelect: () => { void api.teachStart(bot.id).then(() => useStore.getState().set({ teaching: { botId: bot.id }, viewerOpen: true, viewerMode: 'control' })).catch(() => {}); } },
                 ]}
               />
             )}

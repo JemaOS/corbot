@@ -689,6 +689,11 @@ const dict: Record<string, string> = {
   "Delete selected": "Auswahl löschen",
   "Steps": "Schritte",
   "Description": "Beschreibung",
+  "Teach a task": "Aufgabe beibringen",
+  "Show the task on the screen, then press Finish.": "Zeige die Aufgabe auf dem Bildschirm und drücke dann Fertig.",
+  "Finish": "Fertig",
+  "The steps were sent to {name}.": "Die Schritte wurden an {name} gesendet.",
+  "Nothing was shown, so nothing was sent.": "Es wurde nichts gezeigt, also wurde nichts gesendet.",
 };
 
 export default dict;

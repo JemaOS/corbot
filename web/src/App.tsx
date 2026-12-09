@@ -9,6 +9,7 @@ import { SignIn } from './components/SignIn';
 import { Gate } from './components/Gate';
 import { UpdateBanner } from './components/UpdateBanner';
 import { UndoDelete } from './components/UndoDelete';
+import { TeachBar } from './components/TeachBar';
 import { ClientOnboarding } from './components/ClientOnboarding';
 import { ConnectAppsModal } from './components/modals/ConnectAppsModal';
 import { CreateBotModal } from './components/modals/CreateBotModal';
@@ -88,6 +89,7 @@ function Shell() {
       {modal === 'apps' && <ConnectAppsModal />}
       {viewerOpen && <ComputerViewer />}
       <UndoDelete />
+      <TeachBar />
       <ConfigLayer />
     </div>
   );

@@ -183,6 +183,9 @@ The web app shows the catalog under Marketplace, with sections, a search and the
 ## Deleting a Bot
 
 `DELETE /api/bots/:id` erases nothing. The Bot leaves the list, its turn is interrupted, its routines are unscheduled, its gateway is parked (the engine home stays) and its screen goes back to the computer. Its conversation, its files and its browser profile stay where they are, so `POST /api/bots/:id/undelete` brings it back within 15 minutes, as long as a screen is free. The primary Bot cannot be deleted. A Bot still deleted after 30 days is destroyed for good (`purgeDeletedBots`, at start and every few hours).
+## Teaching a task
+
+The `+` menu of a conversation has "Teach a task": the person shows a task on the Bot's screen, and the Bot turns what they did into a skill. `POST /api/bots/:id/teach/start` opens a session, every action sent to `POST /api/bots/:id/input` is written down as one line (`teach.ts`), and `POST /api/bots/:id/teach/stop` hands the list to the Bot as a system notice asking it to write a skill. Only the shape of an action is kept: a click is a position, a keystroke is its name, and typed text is noted as "a field was filled in", never as a value.
 
 ## Scheduling
 
@@ -246,6 +249,7 @@ All under `/api`, JSON, and behind the session cookie except `/api/health`, `/ap
 | Marketplace | `GET /marketplace/agents` · `GET /marketplace/agents/:id` · `POST /marketplace/agents/:id/install` |
 | Bots | `GET /bots` · `POST /bots` · `PATCH /bots/:id` · `DELETE /bots/:id` · `POST /bots/:id/undelete` · `POST /bots/:id/primary` · `POST /bots/:id/read` |
 | Conversation | `GET /bots/:id/rows` · `POST /bots/:id/messages` · `POST /bots/:id/interrupt` · `POST /bots/:id/fresh` |
+| Conversation | `GET /bots/:id/rows` · `POST /bots/:id/messages` · `POST /bots/:id/interrupt` · `POST /bots/:id/fresh` · `POST /bots/:id/teach/start` · `POST /bots/:id/teach/stop` |
 | Cards | `POST /approvals/:id` · `POST /bots/:id/cards/:seq/answer` · `POST /bots/:id/cards/:seq/dismiss` |
 | Routines, tasks | `GET /bots/:id/routines` · `PATCH /routines/:id` · `POST /routines/:id/run` · `DELETE /routines/:id` · `GET /bots/:id/tasks` · `GET /tasks` |
 | Settings, memory, skills | `GET /bots/:id/settings` · `GET /bots/:id/memories` · `DELETE /memories/:id` · `GET /bots/:id/skills` · `POST /bots/:id/skills` · `PATCH /skills/:id` · `DELETE /skills/:id` |
