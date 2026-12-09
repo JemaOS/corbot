@@ -15,7 +15,9 @@ import '../../styles/config.css';
 const CATEGORY_LABEL: Record<string, string> = {
   productivity: tx('Productivity'),
   documents: tx('Documents'),
+  design: tx('Design'),
   research: tx('Research'),
+  'data-analytics': tx('Data and analysis'),
   automation: tx('Automation'),
   coding: tx('Coding'),
   other: tx('Other'),

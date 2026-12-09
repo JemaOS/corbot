@@ -660,6 +660,7 @@ const dict: Record<string, string> = {
   "{n} routines": "{n} rutinas",
   "Add this agent": "Añadir este agente",
   "No agent matches your search.": "Ningún agente coincide con la búsqueda.",
+  "Data and analysis": "Datos y análisis",
 };
 
 export default dict;
