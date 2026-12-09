@@ -852,6 +852,12 @@ const dict: Record<string, string> = {
   "What it does": "Qué hace",
   "When the moment is not right": "Cuando el momento no es el adecuado",
   "While the server was off.": "Mientras el servidor estaba apagado.",
+  "More ({n})": "Más ({n})",
+  "All conversations": "Todas las conversaciones",
+  "Search the conversations": "Buscar en las conversaciones",
+  "archived": "archivada",
+  "open": "abierta",
+  "Open another conversation first, then delete this one.": "Abre primero otra conversación y luego elimina esta.",
 };
 
 export default dict;

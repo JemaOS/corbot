@@ -24,27 +24,35 @@ export interface Thread {
 
 const TITLE_MAX = 60;
 
-/** The first thing the person said in a conversation, in one line. */
-function firstWords(botId: string, generation: number): string {
-  const rows = db.prepare("SELECT body FROM rows WHERE bot_id=? AND generation=? AND kind='message' ORDER BY seq ASC LIMIT 8").all(botId, generation) as any[];
+/** The first words of every conversation, in one query: an account may hold thousands of them. */
+function firstWords(botId: string): Map<number, string> {
+  const out = new Map<number, string>();
+  const rows = db.prepare(`
+    SELECT r.generation, r.body FROM rows r
+    JOIN (SELECT generation, MIN(seq) seq FROM rows WHERE bot_id=? AND kind='message' GROUP BY generation) f
+      ON f.generation = r.generation AND f.seq = r.seq
+    WHERE r.bot_id=?`).all(botId, botId) as any[];
   for (const r of rows) {
     let b: any;
     try { b = JSON.parse(r.body); } catch { continue; }
-    if (b.role === 'user' && b.text && !b.deleted) {
-      const line = String(b.text).replace(/\s+/g, ' ').trim();
-      return line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX - 1)}…` : line;
-    }
+    if (!b.text || b.deleted) continue;
+    const line = String(b.text).replace(/\s+/g, ' ').trim();
+    out.set(r.generation, line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX - 1)}…` : line);
   }
-  return '';
+  return out;
 }
 
-export function listThreads(botId: string, withDeleted = false): { current: number; threads: Thread[] } {
+/** How many conversations one page of the list holds. */
+export const THREAD_PAGE = 1000;
+
+export function listThreads(botId: string, withDeleted = false): { current: number; threads: Thread[]; more: boolean } {
   const bot = getBotRow(botId);
-  if (!bot) return { current: 0, threads: [] };
+  if (!bot) return { current: 0, threads: [], more: false };
   const seen = new Map<number, { createdAt: number; updatedAt: number; messages: number }>();
   for (const r of db.prepare('SELECT generation, MIN(created_at) c0, MAX(created_at) c1, COUNT(*) n FROM rows WHERE bot_id=? GROUP BY generation').all(botId) as any[]) {
     seen.set(r.generation, { createdAt: r.c0, updatedAt: r.c1, messages: r.n });
   }
+  const titles = firstWords(botId);
   const meta = new Map<number, any>();
   for (const t of db.prepare('SELECT * FROM threads WHERE bot_id=?').all(botId) as any[]) meta.set(t.generation, t);
   for (const [gen, t] of meta) if (!seen.has(gen)) seen.set(gen, { createdAt: t.created_at, updatedAt: t.updated_at, messages: 0 });
@@ -55,7 +63,7 @@ export function listThreads(botId: string, withDeleted = false): { current: numb
     if (t?.deleted_at && !withDeleted) continue;
     threads.push({
       generation,
-      title: t?.title || firstWords(botId, generation),
+      title: t?.title || titles.get(generation) || '',
       createdAt: s.createdAt,
       updatedAt: s.updatedAt,
       messages: s.messages,
@@ -65,7 +73,8 @@ export function listThreads(botId: string, withDeleted = false): { current: numb
     });
   }
   threads.sort((a, b) => b.generation - a.generation);
-  return { current: bot.generation, threads };
+  const more = threads.length > THREAD_PAGE;
+  return { current: bot.generation, threads: more ? threads.slice(0, THREAD_PAGE) : threads, more };
 }
 
 function touch(botId: string, generation: number, patch: { title?: string; archived?: boolean; deleted?: boolean }) {
