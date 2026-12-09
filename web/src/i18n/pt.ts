@@ -941,6 +941,9 @@ const dict: Record<string, string> = {
   "What needs doing?": "O que é preciso fazer?",
   "Which Bot": "Que Bot",
   "Your agents work in parallel threads. Every answer waits for you here.": "Os seus agentes trabalham em conversas paralelas. Cada resposta espera por si aqui.",
+  "Management": "Gestão",
+  "Everyday": "Dia a dia",
+  "Data": "Dados",
 };
 
 export default dict;
