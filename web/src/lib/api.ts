@@ -1,4 +1,5 @@
 import type { AgentTemplate, AgentTemplateSummary, Attachment, Bot, ComputerState, LiveState, Routine, Row, Toolkit, User } from '@shared/types';
+import type { Attachment, Bot, ComputerState, LiveState, Routine, Row, Task, Toolkit, User } from '@shared/types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -61,6 +62,7 @@ export const api = {
 
   bots: () => req<{ bots: Bot[]; live: LiveState[] }>('GET', '/bots'),
   schedule: (from: number, to: number, botId?: string) => req<{ runs: ScheduleEntry[]; upcoming: ScheduleEntry[] }>('GET', `/schedule?from=${from}&to=${to}${botId ? `&botId=${encodeURIComponent(botId)}` : ''}`),
+  tasks: () => req<{ tasks: Task[] }>('GET', '/tasks'),
   createBot: (b: Pick<Bot, 'name' | 'avatarShape' | 'avatarColor' | 'mode'>) => req<{ bot: Bot }>('POST', '/bots', b),
   /** Ready-made agents: the list, one of them in full, and adding one to this account. */
   marketplaceAgents: () => req<{ agents: AgentTemplateSummary[]; categories: string[] }>('GET', '/marketplace/agents'),

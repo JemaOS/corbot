@@ -694,6 +694,11 @@ const dict: Record<string, string> = {
   "Finish": "Terminar",
   "The steps were sent to {name}.": "Os passos foram enviados para {name}.",
   "Nothing was shown, so nothing was sent.": "Nada foi mostrado, por isso nada foi enviado.",
+  "Threads": "Tópicos",
+  "To handle": "A tratar",
+  "Team": "Equipa",
+  "No task yet.": "Ainda não há tarefas.",
+  "Hand the work over. Come back to an answer.": "Entrega o trabalho. Volta a uma resposta.",
 };
 
 export default dict;

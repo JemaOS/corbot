@@ -5,6 +5,7 @@ import { MarketplaceIsland } from './config/MarketplaceView';
 import { LibraryIsland } from './config/LibraryView';
 import { ScheduleIsland } from './config/ScheduleView';
 import { SkillsIsland } from './config/SkillsView';
+import { ThreadsIsland } from './config/ThreadsView';
 import type { Bot } from '@shared/types';
 import { BotAvatarFor } from '../avatar/BotAvatar';
 import { displayName, useStore } from '../store';
@@ -100,6 +101,7 @@ export function Sidebar() {
         <LibraryIsland />
         <ScheduleIsland />
         <SkillsIsland />
+        <ThreadsIsland />
         {primary && (
           <div className="pinned">
             <button type="button" className={`pinned__tile${selectedBotId === primary.id ? ' is-selected' : ''}`} onClick={() => selectBot(primary.id)} title={displayName(primary)}>
