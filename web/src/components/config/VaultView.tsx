@@ -107,7 +107,7 @@ export function VaultIsland() {
   const view = useConfigUI((s) => s.view);
   return (
     <button type="button" className={`sidebar-island${view === 'vault' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView(view === 'vault' ? 'chat' : 'vault')} title={t('Vault')} aria-pressed={view === 'vault'}>
-      <span className="sidebar-island__icon"><Glyph name="gear" size={18} /></span>
+      <span className="sidebar-island__icon"><Glyph name="vault" size={18} /></span>
       <span className="sidebar-island__label">{t('Vault')}</span>
     </button>
   );

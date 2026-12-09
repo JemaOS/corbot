@@ -113,7 +113,7 @@ export function ThreadsIsland() {
   const view = useConfigUI((s) => s.view);
   return (
     <button type="button" className={`sidebar-island${view === 'threads' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView(view === 'threads' ? 'chat' : 'threads')} title={t('Threads')} aria-pressed={view === 'threads'}>
-      <span className="sidebar-island__icon"><Glyph name="tasks" size={18} /></span>
+      <span className="sidebar-island__icon"><Glyph name="chat" size={18} /></span>
       <span className="sidebar-island__label">{t('Threads')}</span>
     </button>
   );

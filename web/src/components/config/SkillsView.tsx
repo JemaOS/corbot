@@ -130,7 +130,7 @@ export function SkillsIsland() {
   const view = useConfigUI((s) => s.view);
   return (
     <button type="button" className={`sidebar-island${view === 'skills' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView(view === 'skills' ? 'chat' : 'skills')} title={t('Skills')} aria-pressed={view === 'skills'}>
-      <span className="sidebar-island__icon"><Glyph name="spark" size={18} /></span>
+      <span className="sidebar-island__icon"><Glyph name="puzzle" size={18} /></span>
       <span className="sidebar-island__label">{t('Skills')}</span>
     </button>
   );

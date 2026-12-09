@@ -92,7 +92,7 @@ export function WorkflowsIsland() {
   const view = useConfigUI((s) => s.view);
   return (
     <button type="button" className={`sidebar-island${view === 'workflows' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView(view === 'workflows' ? 'chat' : 'workflows')} title={t('Workflows')} aria-pressed={view === 'workflows'}>
-      <span className="sidebar-island__icon"><Glyph name="play" size={18} /></span>
+      <span className="sidebar-island__icon"><Glyph name="flow" size={18} /></span>
       <span className="sidebar-island__label">{t('Workflows')}</span>
     </button>
   );

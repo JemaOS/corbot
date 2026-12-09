@@ -212,7 +212,7 @@ export function MarketplaceIsland() {
   const view = useConfigUI((s) => s.view);
   return (
     <button type="button" className={`sidebar-island${view === 'marketplace' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView(view === 'marketplace' ? 'chat' : 'marketplace')} title={t('Marketplace')} aria-pressed={view === 'marketplace'}>
-      <span className="sidebar-island__icon"><Glyph name="spark" size={18} /></span>
+      <span className="sidebar-island__icon"><Glyph name="store" size={18} /></span>
       <span className="sidebar-island__label">{t('Marketplace')}</span>
     </button>
   );

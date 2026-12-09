@@ -134,7 +134,7 @@ export function ScheduleIsland() {
   const view = useConfigUI((s) => s.view);
   return (
     <button type="button" className={`sidebar-island${view === 'schedule' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView(view === 'schedule' ? 'chat' : 'schedule')} title={t('Schedule')} aria-pressed={view === 'schedule'}>
-      <span className="sidebar-island__icon"><Glyph name="play" size={18} /></span>
+      <span className="sidebar-island__icon"><Glyph name="calendar" size={18} /></span>
       <span className="sidebar-island__label">{t('Schedule')}</span>
     </button>
   );

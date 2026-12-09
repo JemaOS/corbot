@@ -156,7 +156,7 @@ export function UsageIsland() {
   const view = useConfigUI((s) => s.view);
   return (
     <button type="button" className={`sidebar-island${view === 'usage' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView(view === 'usage' ? 'chat' : 'usage')} title={t('Usage')} aria-pressed={view === 'usage'}>
-      <span className="sidebar-island__icon"><Glyph name="spark" size={18} /></span>
+      <span className="sidebar-island__icon"><Glyph name="chart" size={18} /></span>
       <span className="sidebar-island__label">{t('Usage')}</span>
     </button>
   );
