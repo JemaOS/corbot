@@ -40,6 +40,8 @@ interface State {
   viewerMode: 'watch' | 'control';
   /** One line shown under the large computer view while the person is driving (e.g. a sign-in to finish). */
   viewerHint: string | null;
+  /** The Bot whose screen is being shown a task right now. */
+  teaching: { botId: string } | null;
 
   checkAuth(): Promise<void>;
   createClient(input: { kind: 'client' | 'personal'; name: string; project: string; website?: string; notes?: string }): Promise<void>;
@@ -70,6 +72,7 @@ export const useStore = create<State>((set, get) => ({
   gateRequired: false,
   googleLogin: true,
   authChecked: false,
+  teaching: null,
   bots: [],
   live: {},
   selectedBotId: lsGet(LS_SELECTED),

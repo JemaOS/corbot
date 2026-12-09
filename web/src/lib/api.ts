@@ -65,6 +65,9 @@ export const api = {
   },
   interrupt: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/interrupt`),
   fresh: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/fresh`),
+  /** Teaching a task: the person shows it on the Bot's screen, then stops. */
+  teachStart: (id: string) => req<{ ok: true; steps: number }>('POST', `/bots/${id}/teach/start`),
+  teachStop: (id: string) => req<{ ok: true; steps: number }>('POST', `/bots/${id}/teach/stop`),
 
   approve: (approvalId: string, decision: 'allow' | 'always' | 'deny') => req<{ ok: true }>('POST', `/approvals/${approvalId}`, { decision }),
   answer: (id: string, seq: number, answer: string) => req<{ ok: true }>('POST', `/bots/${id}/cards/${seq}/answer`, { answer }),

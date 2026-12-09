@@ -214,3 +214,7 @@
 
 /* knob contrasts with the "on" track (matters for black bots in dark mode) */
 .toggle.is-on .toggle__knob { background: var(--bot-on-action, #FFFFFF); }
+
+/* ---------- teaching a task on a Bot's screen ---------- */
+.teach-bar { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100vw - 32px)); padding: 8px 8px 8px 16px; border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font-size: 13px; line-height: 18px; box-shadow: var(--shadow-popover); }
+.teach-bar__btn { flex: none; padding: 5px 12px; border-radius: var(--radius-full); background: var(--color-bg-active-solid); color: var(--color-text-primary); font-size: 13px; font-weight: 500; line-height: 18px; }

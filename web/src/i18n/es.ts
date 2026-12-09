@@ -642,6 +642,11 @@ const dict: Record<string, string> = {
   "Wrong password.": "Contraseña incorrecta.",
   "Too many attempts. Try again in a few minutes.": "Demasiados intentos. Vuelve a intentarlo en unos minutos.",
   "This app is private. Enter its access password to continue.": "Esta aplicación es privada. Introduce su contraseña de acceso para continuar.",
+  "Teach a task": "Enseñar una tarea",
+  "Show the task on the screen, then press Finish.": "Muestra la tarea en la pantalla y pulsa Terminar.",
+  "Finish": "Terminar",
+  "The steps were sent to {name}.": "Los pasos se han enviado a {name}.",
+  "Nothing was shown, so nothing was sent.": "No se mostró nada, así que no se envió nada.",
 };
 
 export default dict;
