@@ -16,7 +16,7 @@ const COLORS: AvatarColor[] = ['black', 'brown', 'red', 'orange', 'yellow', 'gre
 export class UserError extends Error {}
 
 export const agentCount = (userId: string) =>
-  (db.prepare("SELECT COUNT(*) n FROM bots WHERE user_id=? AND COALESCE(kind,'agent')<>'room' AND COALESCE(hidden,0)=0").get(userId) as any).n as number;
+  (db.prepare("SELECT COUNT(*) n FROM bots WHERE user_id=? AND COALESCE(kind,'agent')<>'room' AND COALESCE(hidden,0)=0 AND deleted_at IS NULL").get(userId) as any).n as number;
 
 function hashPick<T>(id: string, list: T[]): T {
   let h = 0x811c9dc5;
