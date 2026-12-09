@@ -109,7 +109,8 @@ export function registerThreads(api: Hono<AuthVars>, ownBot: (userId: string, id
     if (!known || known.deleted) return c.json({ error: 'not found' }, 404);
     // A turn in progress belongs to the conversation it started in.
     if (allLive(c.get('user').id).some((l: any) => l.botId === b.id && l.isRunning)) return c.json({ error: 'busy' }, 409);
-    db.prepare('UPDATE bots SET generation=?, updated_at=? WHERE id=?').run(gen, now(), b.id);
+    const nextSeq = Number((db.prepare('SELECT COALESCE(MAX(seq),0) m FROM rows WHERE bot_id=? AND generation=?').get(b.id, gen) as any).m) + 1;
+    db.prepare('UPDATE bots SET generation=?, next_seq=?, updated_at=? WHERE id=?').run(gen, nextSeq, now(), b.id);
     touch(b.id, gen, { archived: false });
     hub.emit(b.user_id, { type: 'cleared', botId: b.id, generation: gen });
     emitBot(b.id);

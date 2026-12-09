@@ -70,8 +70,10 @@ function bumpRev(botId: string): number {
 export function appendRow(botId: string, kind: RowKind, body: RowBody): Row {
   const tx = db.transaction(() => {
     const b = db.prepare('SELECT user_id, generation, next_seq FROM bots WHERE id=?').get(botId) as any;
-    const seq = b.next_seq;
-    db.prepare('UPDATE bots SET next_seq = next_seq + 1 WHERE id=?').run(botId);
+    // The next number is the one after the last row of this conversation, so reopening an older
+    // conversation can never collide with a number it already used.
+    const seq = Math.max(Number(b.next_seq) || 1, Number((db.prepare('SELECT COALESCE(MAX(seq),0) m FROM rows WHERE bot_id=? AND generation=?').get(botId, b.generation) as any).m) + 1);
+    db.prepare('UPDATE bots SET next_seq = ? WHERE id=?').run(seq + 1, botId);
     const rev = bumpRev(botId);
     const t = now();
     db.prepare('INSERT INTO rows(bot_id,generation,seq,updated_seq,kind,body,created_at) VALUES (?,?,?,?,?,?,?)').run(botId, b.generation, seq, rev, kind, JSON.stringify(body), t);
@@ -180,12 +182,21 @@ function describeEventSlug(schedule: string) {
 
 export function toRoutine(r: any): Routine {
   let nextRunAt: number | null = null;
-  try {
-    nextRunAt = r.enabled ? new Cron(r.schedule, { timezone: r.timezone, paused: true }).nextRun()?.getTime() ?? null : null;
-  } catch { /* invalid cron */ }
+  if (r.once_at) nextRunAt = r.enabled ? Number(r.once_at) : null;
+  else {
+    try {
+      nextRunAt = r.enabled ? new Cron(r.schedule, { timezone: r.timezone, paused: true }).nextRun()?.getTime() ?? null : null;
+    } catch { /* invalid cron */ }
+  }
   return {
     id: r.id, botId: r.bot_id, name: r.name, prompt: r.prompt, schedule: r.schedule, timezone: r.timezone,
     enabled: !!r.enabled, nextRunAt, lastRunAt: r.last_run_at, description: r.schedule.startsWith('event:') ? describeEventSlug(r.schedule) : describeCron(r.schedule),
+    onceAt: r.once_at ?? null,
+    busyPolicy: r.busy_policy === 'skip' ? 'skip' : 'wait',
+    missedPolicy: r.missed_policy === 'run_once' ? 'run_once' : 'skip',
+    maxDailyTokens: r.max_daily_tokens ?? null,
+    hasWebhook: !!r.webhook_token,
+    webhookEvent: r.webhook_event ?? null,
   };
 }
 

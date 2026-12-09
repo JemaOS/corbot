@@ -23,6 +23,7 @@ import { initEngines } from './engine.js';
 import { settleComputers, warmScreens } from './computer.js';
 import { checkLatest, updateApi } from './update.js';
 import { clientsApi } from './clients.js';
+import { registerHooks } from './routine-routes.js';
 
 // One computer per account: give each its own screens, and move inherited leases into their block.
 void settleComputers().catch((e) => console.warn('[computer] settling failed', e));
@@ -46,6 +47,7 @@ app.route('/api', api);
 app.route('/api', configApi);
 app.route('/api', updateApi);
 app.route('/api/clients', clientsApi);
+registerHooks(app);
 
 // Serve the built web app in production.
 const webDist = path.resolve(new URL('.', import.meta.url).pathname, '../../web/dist');

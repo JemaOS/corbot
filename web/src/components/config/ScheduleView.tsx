@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NavButton } from '../NavButton';
 import { api, type ScheduleEntry } from '../../lib/api';
+import { configApi } from '../../lib/configApi';
+import type { Routine } from '@shared/types';
+import { RoutinePanel } from './RoutinePanel';
 import { useConfigUI } from '../../configStore';
 import { locale, tx, useT } from '../../i18n';
 import { Glyph } from './glyphs';
@@ -28,8 +31,10 @@ function windowFor(mode: Mode) {
 export function ScheduleView() {
   const t = useT();
   const [mode, setMode] = useState<Mode>('week');
-  const [data, setData] = useState<{ runs: ScheduleEntry[]; upcoming: ScheduleEntry[] } | null>(null);
+  const [data, setData] = useState<{ runs: ScheduleEntry[]; upcoming: ScheduleEntry[]; routines: Routine[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<Routine | null>(null);
+  const [tick, setTick] = useState(0);
   const win = useMemo(() => windowFor(mode), [mode]);
 
   useEffect(() => {
@@ -40,7 +45,7 @@ export function ScheduleView() {
       .then((r) => { if (alive) setData(r); })
       .catch((e) => { if (alive) setError((e as Error).message); });
     return () => { alive = false; };
-  }, [win.from, win.to]);
+  }, [win.from, win.to, tick]);
 
   const byDay = useMemo(() => {
     const map = new Map<string, ScheduleEntry[]>();
@@ -90,6 +95,17 @@ export function ScheduleView() {
                 })}
               </div>
               <section className="sc__section">
+                <div className="section-label">{t('Routines')}</div>
+                <div className="sc-next">
+                  {(data.routines ?? []).map((r) => (
+                    <button key={r.id} type="button" className="sc-next__row sc-next__row--button" onClick={() => configApi.routine(r.id).then((x) => setOpen(x.routine)).catch(() => {})}>
+                      <span className="sc-next__name">{r.name}</span>
+                      <span className="sc-next__meta">{r.description}{r.hasWebhook ? ` · ${t('webhook')}` : ''}{r.busyPolicy === 'skip' ? ` · ${t('skips when busy')}` : ''}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+              <section className="sc__section">
                 <div className="section-label">{t('Next runs')}</div>
                 {next.length === 0 ? <div className="cfg-empty">{t('Nothing is scheduled.')}</div> : (
                   <div className="sc-next">
@@ -107,6 +123,7 @@ export function ScheduleView() {
           )}
         </div>
       </div>
+      {open && <RoutinePanel routine={open} onClose={() => setOpen(null)} onChanged={() => setTick((n) => n + 1)} />}
     </main>
   );
 }

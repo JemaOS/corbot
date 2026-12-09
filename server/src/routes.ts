@@ -29,6 +29,7 @@ import { TEMPLATES, createWorkflow, deleteWorkflow, listWorkflows, runWorkflow, 
 import { registerChat } from './chat.js';
 import { newConversation, registerThreads } from './threads.js';
 import { registerBotSettings } from './bot-settings.js';
+import { registerRoutines } from './routine-routes.js';
 
 export const api = new Hono<AuthVars>();
 
@@ -199,6 +200,7 @@ const ownBot = (userId: string, id: string) => {
 registerChat(api, ownBot);
 registerThreads(api, ownBot);
 registerBotSettings(api, ownBot);
+registerRoutines(api);
 
 api.get('/bots', (c) => c.json({ bots: listBots(c.get('user').id), live: allLive(c.get('user').id) }));
 
@@ -478,8 +480,9 @@ api.get('/schedule', (c) => {
     }
   }
   runs.sort((a, b) => a.at - b.at);
+  const routines = bots.flatMap((b) => listRoutines(b.id));
   upcoming.sort((a, b) => a.at - b.at);
-  return c.json({ runs, upcoming });
+  return c.json({ runs, upcoming, routines });
 });
 
 // ---------- usage ----------
@@ -702,8 +705,8 @@ api.patch('/routines/:id', async (c) => {
 api.post('/routines/:id/run', (c) => {
   const r = db.prepare('SELECT r.* FROM routines r JOIN bots b ON b.id=r.bot_id WHERE r.id=? AND b.user_id=?').get(c.req.param('id'), c.get('user').id) as any;
   if (!r) return c.json({ error: 'not found' }, 404);
-  runRoutine(r.id);
-  return c.json({ ok: true });
+  const res = runRoutine(r.id, 'manual');
+  return c.json({ ok: true, ...res });
 });
 
 api.delete('/routines/:id', async (c) => {

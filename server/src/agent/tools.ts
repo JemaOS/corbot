@@ -15,6 +15,7 @@ import { screens } from '../screens.js';
 import { openVault } from '../vault.js';
 import type { ActivityKind } from '../types.js';
 import { Cron } from 'croner';
+import { scheduleProblem } from '../routines.js';
 
 export interface ToolCtx {
   userId: string;
@@ -218,7 +219,8 @@ const ALL_TOOLS: ToolDef[] = [
     activity: 'working',
     label: 'Setting up a routine',
     impl: async (a, ctx) => {
-      try { new Cron(a.schedule, { paused: true, timezone: a.timezone || 'UTC' }); } catch (e: any) { return { output: `Invalid schedule: ${e.message}` }; }
+      const problem = scheduleProblem(String(a.schedule));
+      if (problem) return { output: problem };
       const id = newId('rt');
       db.prepare('INSERT INTO routines(id,bot_id,name,prompt,schedule,timezone,enabled,created_at) VALUES (?,?,?,?,?,?,1,?)').run(id, ctx.botId, a.name, a.prompt, a.schedule, a.timezone || 'UTC', now());
       const r = toRoutine(db.prepare('SELECT * FROM routines WHERE id=?').get(id));
