@@ -23,14 +23,18 @@ function parseList(data: any): MailSummary[] {
     if (!id) continue;
     const labels: string[] = Array.isArray(r.labelIds ?? r.labels) ? (r.labelIds ?? r.labels).map(String) : [];
     const from = text(r.sender ?? r.from ?? r.From);
-    const at = num(r.messageTimestamp ?? r.internalDate ?? r.date ?? r.receivedAt) || Date.parse(text(r.date ?? r.receivedAt ?? '')) || 0;
+    const at = num(r.messageTimestamp ?? r.internalDate ?? r.date ?? r.receivedAt) || Date.parse(text(r.messageTimestamp ?? r.date ?? r.receivedAt ?? '')) || 0;
+    // The short text shown in the list: the provider's own preview when it has one, else the first words of the message.
+    const previewText = typeof r.preview === 'object' && r.preview ? text(r.preview.body ?? r.preview.text ?? r.preview.snippet) : text(r.preview);
+    const raw = previewText || text(r.snippet ?? r.bodyPreview ?? r.messageText ?? r.body ?? '');
     out.push({
       id,
       threadId: text(r.threadId ?? r.thread_id ?? id),
       from: from.replace(/<[^>]*>/g, '').trim() || from,
       to: text(r.to ?? r.To),
       subject: text(r.subject ?? r.Subject) || '(no subject)',
-      snippet: text(r.snippet ?? r.preview ?? r.bodyPreview ?? '').replace(/\s+/g, ' ').slice(0, 200),
+      // Invisible characters are used to pad previews: they must not show in the list.
+      snippet: raw.replace(/[\u034F\u00AD\u200B-\u200F\u2060\uFEFF]/g, '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 200),
       at,
       unread: labels.includes('UNREAD') || r.unread === true,
       labels,

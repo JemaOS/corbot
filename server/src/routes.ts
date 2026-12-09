@@ -922,18 +922,6 @@ api.get('/apps', async (c) => {
   return c.json({ apps: items.slice(0, Number(c.req.query('limit') ?? 120)), connected: [...connected], connectedApps, categories, total: items.length });
 });
 
-/** One app: what it is, whether it is connected, which Bots may use it, and what was always allowed. */
-api.get('/apps/:slug', async (c) => {
-  const user = c.get('user');
-  const slug = c.req.param('slug');
-  const [info, connected] = await Promise.all([toolkitInfo(slug).catch(() => undefined), connectedToolkits(user.id).catch(() => new Set<string>())]);
-  if (!info) return c.json({ error: 'not found' }, 404);
-  const rules = accessRules(user.id, slug);
-  const bots = listBots(user.id).filter((b) => b.kind !== 'room').map((b) => ({ id: b.id, name: b.name, allowed: rules.length ? !!rules.find((r) => r.botId === b.id)?.allowed : true }));
-  const policies = (db.prepare("SELECT tool, mode FROM policies WHERE user_id=? AND tool LIKE ?").all(user.id, `${slug.toUpperCase()}_%`) as any[]).map((p) => ({ tool: p.tool, mode: p.mode }));
-  return c.json({ app: { ...info, connected: connected.has(slug) }, bots, policies });
-});
-
 api.post('/apps/:slug/access', async (c) => {
   const user = c.get('user');
   const { botId, allowed }: { botId?: string; allowed?: boolean } = await c.req.json<{ botId?: string; allowed?: boolean }>().catch(() => ({}));
@@ -991,6 +979,19 @@ api.get('/apps/callback', async (c) => {
     }
   }
   return c.html(`<!doctype html><meta charset="utf-8"><title>Connected</title><body style="font-family:system-ui;padding:40px;text-align:center">${ok ? 'Connected. You can close this window.' : 'Connection failed.'}<script>try{window.opener&&window.opener.postMessage({type:'corbot-connected',slug:${JSON.stringify(slug)},ok:${ok}},'*')}catch(e){};setTimeout(()=>window.close(),800)</script></body>`);
+});
+
+/** One app: what it is, whether it is connected, which Bots may use it, and what was always allowed. */
+api.get('/apps/:slug', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'not found' }, 404);
+  const slug = c.req.param('slug');
+  const [info, connected] = await Promise.all([toolkitInfo(slug).catch(() => undefined), connectedToolkits(user.id).catch(() => new Set<string>())]);
+  if (!info) return c.json({ error: 'not found' }, 404);
+  const rules = accessRules(user.id, slug);
+  const bots = listBots(user.id).filter((b) => b.kind !== 'room').map((b) => ({ id: b.id, name: b.name, allowed: rules.length ? !!rules.find((r) => r.botId === b.id)?.allowed : true }));
+  const policies = (db.prepare("SELECT tool, mode FROM policies WHERE user_id=? AND tool LIKE ?").all(user.id, `${slug.toUpperCase()}_%`) as any[]).map((p) => ({ tool: p.tool, mode: p.mode }));
+  return c.json({ app: { ...info, connected: connected.has(slug) }, bots, policies });
 });
 
 api.delete('/apps/:slug', async (c) => {
