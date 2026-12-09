@@ -128,12 +128,13 @@ Today: chains of steps with templates, run on demand.
 
 Today: connected apps through one aggregator; no chat integrations.
 
-- [ ] **P2·L** App catalogue with three connect flows (browser sign-in, key, local setup) and app
-      pages.
-- [ ] **P2·M** Access control per app (which Bots and roles may use it).
+- [~] **P2·L** The catalogue and the browser sign-in flow already run on the connected-apps
+      service; every app now has a page. Key and local setup flows remain.
+- [x] **P2·M** Access control per app: an app is open to every Bot until it is closed to one, and
+      a Bot that may not use it is refused.
 - [ ] **P2·M** Agent tools to suggest, test, enable and disable an app.
-- [ ] **P2·M** Approval cards for sensitive actions (sending mail, and the like).
-- [ ] **P2·M** Signed inbound webhooks.
+- [x] **P2·M** Approval cards for sensitive actions, now answering to the keyboard (1, 2, 3).
+- [x] **P2·M** Signed inbound webhooks, with their own section in the settings.
 - [ ] **P2·XL** Messaging connectors: Telegram, Discord, Slack, WhatsApp (mentions, direct messages,
       threads, approvals, history).
 - [ ] **P3·M** GitHub connector (tools and command line).
