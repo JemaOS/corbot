@@ -26,6 +26,9 @@ export interface BotSettingsBundle {
 
 export interface LibraryListing { status: 'ok' | 'asleep' | 'error'; path: string; files: LibraryFile[]; error?: string }
 
+/** One file of the whole Library: which Bot it belongs to, where it is, what it is. */
+export interface LibraryEntry { botId: string; botName: string; path: string; name: string; size: number; modifiedAt: number; kind: string }
+
 export interface ComputerDetails {
   computer: ComputerState;
   screens: { botId: string; screenId: string; lastUsedAt: number }[];
@@ -36,6 +39,7 @@ export type BotPatch = Partial<Pick<Bot, 'name' | 'label' | 'description' | 'ins
 
 export const configApi = {
   settings: (botId: string) => req<BotSettingsBundle>('GET', `/bots/${botId}/settings`),
+  library: () => req<{ files: LibraryEntry[] }>('GET', '/library'),
   updateBot: (botId: string, p: BotPatch) => req<{ bot: Bot }>('PATCH', `/bots/${botId}`, p),
   deleteBot: (botId: string) => req<{ ok: true }>('DELETE', `/bots/${botId}`),
   makePrimary: (botId: string) => req<{ ok: true }>('POST', `/bots/${botId}/primary`),

@@ -7,7 +7,7 @@ import { requireUser, type AuthVars } from './lib/auth.js';
 import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { env } from './env.js';
-import { emitBot, getBotRow, listRoutines, listTasks } from './store.js';
+import { emitBot, getBotRow, listBots, listRoutines, listTasks } from './store.js';
 import { computerState, readyScreen, resetBotScreen } from './computer.js';
 import { box } from './box.js';
 import { openTerminal } from './desk.js';
@@ -242,6 +242,37 @@ export function parseLs(out: string): LibraryFile[] {
   }
   return files.sort((a, b) => Number(b.isDir) - Number(a.isDir) || b.modifiedAt - a.modifiedAt);
 }
+
+// ---------- library: every file of every Bot ----------
+
+const FILE_KIND: Record<string, string> = {
+  png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', svg: 'image', bmp: 'image', heic: 'image',
+  pdf: 'document', doc: 'document', docx: 'document', odt: 'document', rtf: 'document', txt: 'document', md: 'document', ppt: 'document', pptx: 'document',
+  xls: 'spreadsheet', xlsx: 'spreadsheet', csv: 'spreadsheet', ods: 'spreadsheet', tsv: 'spreadsheet',
+  mp3: 'audio-video', wav: 'audio-video', m4a: 'audio-video', ogg: 'audio-video', mp4: 'audio-video', mov: 'audio-video', webm: 'audio-video',
+  ts: 'code', tsx: 'code', js: 'code', jsx: 'code', py: 'code', rs: 'code', go: 'code', java: 'code', c: 'code', cpp: 'code', html: 'code', css: 'code', json: 'code', sh: 'code', sql: 'code', yaml: 'code', yml: 'code',
+};
+
+/** Every file of every Bot, newest first, read straight from the computer's disk. */
+configApi.get('/library', (c) => {
+  const files: any[] = [];
+  for (const b of listBots(c.get('user').id)) {
+    const root = `${LIB_ROOT}/${b.id}`;
+    let entries: fs.Dirent[] = [];
+    try { entries = fs.readdirSync(root, { recursive: true, withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      if (!e.isFile()) continue;
+      const parent = (e as any).parentPath ?? (e as any).path ?? root;
+      const full = `${parent}/${e.name}`;
+      let size = 0, modifiedAt = 0;
+      try { const st = fs.statSync(full); size = st.size; modifiedAt = Math.round(st.mtimeMs); } catch { continue; }
+      const ext = e.name.includes('.') ? e.name.slice(e.name.lastIndexOf('.') + 1).toLowerCase() : '';
+      files.push({ botId: b.id, botName: b.name, path: full.slice(root.length + 1), name: e.name, size, modifiedAt, kind: FILE_KIND[ext] ?? 'other' });
+    }
+  }
+  files.sort((x, y) => y.modifiedAt - x.modifiedAt);
+  return c.json({ files: files.slice(0, 3000) });
+});
 
 configApi.get('/bots/:id/files', async (c) => {
   const user = c.get('user');

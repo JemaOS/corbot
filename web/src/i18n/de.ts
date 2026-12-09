@@ -642,6 +642,14 @@ const dict: Record<string, string> = {
   "Wrong password.": "Falsches Passwort.",
   "Too many attempts. Try again in a few minutes.": "Zu viele Versuche. Versuche es in ein paar Minuten erneut.",
   "This app is private. Enter its access password to continue.": "Diese App ist privat. Gib ihr Zugangspasswort ein, um fortzufahren.",
+  "All files": "Alle Dateien",
+  "Images": "Bilder",
+  "Documents": "Dokumente",
+  "Spreadsheets": "Tabellen",
+  "Audio and video": "Audio und Video",
+  "Other": "Sonstiges",
+  "No file yet.": "Noch keine Dateien.",
+  "Search the library": "In der Bibliothek suchen",
 };
 
 export default dict;
