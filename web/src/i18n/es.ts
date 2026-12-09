@@ -677,6 +677,18 @@ const dict: Record<string, string> = {
   "Month": "Mes",
   "Next runs": "Próximas ejecuciones",
   "Nothing is scheduled.": "No hay nada programado.",
+  "Your skills": "Tus competencias",
+  "On no agent": "En ningún agente",
+  "Create a skill": "Crear una competencia",
+  "Import from GitHub": "Importar desde GitHub",
+  "Import": "Importar",
+  "Add to": "Añadir a",
+  "No skill yet.": "Aún no hay competencias.",
+  "Paste a GitHub link to a SKILL.md": "Pega un enlace de GitHub a un SKILL.md",
+  "Select all": "Seleccionar todo",
+  "Delete selected": "Eliminar la selección",
+  "Steps": "Pasos",
+  "Description": "Descripción",
 };
 
 export default dict;

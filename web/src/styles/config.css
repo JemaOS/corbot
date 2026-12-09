@@ -286,3 +286,21 @@
 .sc-next__when { flex: none; width: 150px; color: var(--color-text-secondary); }
 .sc-next__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--color-text-primary); }
 .sc-next__meta { flex: none; font-size: 12px; color: var(--color-text-tertiary); }
+/* ---------- Skills library ---------- */
+.sk__inner { max-width: 980px; margin: 0 auto; padding: 20px 20px 40px; }
+.sk__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.sk__search { flex: 1 1 200px; }
+.sk__url { flex: 2 1 260px; }
+.sk__select { flex: 0 1 200px; }
+.sk__pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-text-secondary); }
+.sk__section { margin-bottom: 24px; }
+.sk-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 0.5px solid var(--color-border-tertiary); }
+.sk-row__body { flex: 1 1 auto; min-width: 0; }
+.sk-row__name { font-size: 13px; font-weight: 500; line-height: 18px; color: var(--color-text-primary); }
+.sk-row__desc { font-size: 12px; line-height: 17px; color: var(--color-text-tertiary); }
+.sk-row__bots { display: flex; flex-wrap: wrap; gap: 4px; }
+.sk-chip { padding: 2px 8px; border-radius: var(--radius-full); background: var(--color-bg-tertiary); font-size: 11px; color: var(--color-text-secondary); }
+.sk-btn { flex: none; padding: 5px 12px; border-radius: var(--radius-full); border: 0.5px solid var(--color-border-secondary); font-size: 13px; line-height: 18px; color: var(--color-text-primary); }
+.sk-btn:disabled { opacity: 0.5; }
+.sk-form { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 8px; }
+.sk-form__body { font-family: var(--font-mono-stack); font-size: 12px; line-height: 18px; }
