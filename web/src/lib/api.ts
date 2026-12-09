@@ -31,6 +31,16 @@ export interface ClientSummary extends Client { email: string; bots: number; ope
 
 export interface AppsResponse { apps: Toolkit[]; connected: string[]; categories: string[]; total: number }
 
+/** What the Bots cost over a period, as the engine reported it. */
+export interface UsageReport {
+  days: number;
+  totals: { turns: number; input: number; output: number; total: number; durationMs: number };
+  byProvider: { provider: string; turns: number; input: number; output: number; total: number }[];
+  byModel: { model: string; provider: string | null; turns: number; total: number }[];
+  byBot: { botId: string; name: string | null; turns: number; total: number }[];
+  daily: { days: string[]; providers: string[]; totals: number[]; byProvider: number[][] };
+}
+
 export interface RoomMember { id: string; name: string; label: string; avatarShape: string; avatarColor: string }
 
 export const api = {
@@ -47,6 +57,7 @@ export const api = {
   update: () => req<{ ok: true }>('POST', '/update'),
 
   bots: () => req<{ bots: Bot[]; live: LiveState[] }>('GET', '/bots'),
+  usage: (days: number, botId?: string) => req<UsageReport>('GET', `/usage?days=${days}${botId ? `&botId=${encodeURIComponent(botId)}` : ''}`),
   createBot: (b: Pick<Bot, 'name' | 'avatarShape' | 'avatarColor' | 'mode'>) => req<{ bot: Bot }>('POST', '/bots', b),
   markRead: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/read`),
   rows: (id: string) => req<{ generation: number; rows: Row[] }>('GET', `/bots/${id}/rows`),

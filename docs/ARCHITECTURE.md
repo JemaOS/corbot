@@ -171,6 +171,10 @@ The model's own history is Hermes' business; the app keeps only what it shows. M
 - **Group chats** are a Bot row with `kind='room'` and a member list; a room has no agent of its own. A user message goes to the @mentioned members, or to all of them (3 at most). Each gets the recent group messages and answers with `post_to_group`, or calls `stay_silent`.
 - For work inside one task, Hermes' own delegation is used.
 
+## Usage
+
+Every finished turn is counted in `turn_usage` (model, provider, input, output and total tokens, and how long the turn took), taken from the `usage` block Hermes sends with the last event of a run. Counting a turn can never make a turn fail. `GET /api/usage?days=30[&botId=…]` rolls the rows up in memory: totals, by provider, by model, by Bot and per day. The engine reports neither cache tokens nor a price, so the page shows tokens, turns and time only.
+
 ## Scheduling
 
 - **Cron routines** (`routines.ts`): croner jobs, one per enabled routine, in the routine's timezone.
@@ -233,6 +237,7 @@ All under `/api`, JSON, and behind the session cookie except `/api/health`, `/ap
 | Conversation | `GET /bots/:id/rows` · `POST /bots/:id/messages` · `POST /bots/:id/interrupt` · `POST /bots/:id/fresh` |
 | Cards | `POST /approvals/:id` · `POST /bots/:id/cards/:seq/answer` · `POST /bots/:id/cards/:seq/dismiss` |
 | Routines, tasks | `GET /bots/:id/routines` · `PATCH /routines/:id` · `POST /routines/:id/run` · `DELETE /routines/:id` · `GET /bots/:id/tasks` · `GET /tasks` |
+| Usage | `GET /usage` |
 | Settings, memory, skills | `GET /bots/:id/settings` · `GET /bots/:id/memories` · `DELETE /memories/:id` · `GET /bots/:id/skills` · `POST /bots/:id/skills` · `PATCH /skills/:id` · `DELETE /skills/:id` |
 | Engine | `GET /bots/:id/engine` · `PATCH /bots/:id/engine` · `POST /bots/:id/engine/login` · `POST /bots/:id/engine/key` · `POST /bots/:id/engine/restart` · `POST /bots/:id/engine/screen/stop` |
 | Computer | `GET /computer` · `POST /computer/ensure` · `GET /computer/details` · `GET /bots/:id/screenshot` · `POST /bots/:id/screen/reset` · `POST /bots/:id/handback` · `GET /bots/:id/screen` (WebSocket) |

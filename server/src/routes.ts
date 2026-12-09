@@ -369,6 +369,62 @@ api.delete('/account', async (c) => {
   return c.json({ ok: true });
 });
 
+// ---------- usage ----------
+
+/** What the Bots cost over a period: totals, by provider and model, by Bot, and per day. */
+api.get('/usage', (c) => {
+  const user = c.get('user');
+  const days = Math.min(Math.max(Number(c.req.query('days')) || 30, 1), 365);
+  const since = now() - days * 86_400_000;
+  const botId = c.req.query('botId');
+  const rows = (botId
+    ? db.prepare('SELECT * FROM turn_usage WHERE user_id=? AND bot_id=? AND created_at>=? ORDER BY created_at ASC').all(user.id, botId, since)
+    : db.prepare('SELECT * FROM turn_usage WHERE user_id=? AND created_at>=? ORDER BY created_at ASC').all(user.id, since)) as any[];
+
+  const names = new Map(listBots(user.id).map((b) => [b.id, b.name] as const));
+  const providers = new Map<string, { provider: string; turns: number; input: number; output: number; total: number }>();
+  const models = new Map<string, { model: string; provider: string | null; turns: number; total: number }>();
+  const bots = new Map<string, { botId: string; name: string | null; turns: number; total: number }>();
+  const daily = new Map<string, { turns: number; total: number; parts: Map<string, number> }>();
+  let input = 0, output = 0, total = 0, duration = 0;
+
+  for (const r of rows) {
+    const p = String(r.provider ?? '');
+    const m = String(r.model ?? '');
+    input += r.input_tokens; output += r.output_tokens; total += r.total_tokens; duration += r.duration_ms;
+    const pv = providers.get(p) ?? { provider: p, turns: 0, input: 0, output: 0, total: 0 };
+    pv.turns++; pv.input += r.input_tokens; pv.output += r.output_tokens; pv.total += r.total_tokens;
+    providers.set(p, pv);
+    const mv = models.get(`${p}|${m}`) ?? { model: m, provider: r.provider ?? null, turns: 0, total: 0 };
+    mv.turns++; mv.total += r.total_tokens;
+    models.set(`${p}|${m}`, mv);
+    const bv = bots.get(r.bot_id) ?? { botId: r.bot_id, name: names.get(r.bot_id) ?? null, turns: 0, total: 0 };
+    bv.turns++; bv.total += r.total_tokens;
+    bots.set(r.bot_id, bv);
+    const day = new Date(r.created_at).toISOString().slice(0, 10);
+    const dv = daily.get(day) ?? { turns: 0, total: 0, parts: new Map<string, number>() };
+    dv.turns++; dv.total += r.total_tokens;
+    dv.parts.set(p, (dv.parts.get(p) ?? 0) + r.total_tokens);
+    daily.set(day, dv);
+  }
+
+  const byProvider = [...providers.values()].sort((a, b) => b.total - a.total);
+  const dayList = [...daily.keys()].sort();
+  return c.json({
+    days,
+    totals: { turns: rows.length, input, output, total, durationMs: duration },
+    byProvider,
+    byModel: [...models.values()].sort((a, b) => b.total - a.total).slice(0, 20),
+    byBot: [...bots.values()].sort((a, b) => b.total - a.total),
+    daily: {
+      days: dayList,
+      providers: byProvider.map((p) => p.provider),
+      totals: dayList.map((d) => daily.get(d)!.total),
+      byProvider: byProvider.map((p) => dayList.map((d) => daily.get(d)!.parts.get(p.provider) ?? 0)),
+    },
+  });
+});
+
 api.post('/bots/:id/primary', (c) => {
   const user = c.get('user');
   const b = ownBot(user.id, c.req.param('id'));

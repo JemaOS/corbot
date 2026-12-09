@@ -348,6 +348,9 @@ async function runTurn(botId: string, trigger: Trigger) {
   const outputsSeen = new Set<string>();
   let steps = 0;
   let failed = false;
+  const startedAt = Date.now();
+  /** What the engine says this turn cost. Hermes reports it with the last event of a run, so most turns have one. */
+  let usage: { input: number; output: number; total: number; model: string | null } | null = null;
 
   try {
     // The screen first: the engine's browser and computer tools point at it.
@@ -461,6 +464,13 @@ async function runTurn(botId: string, trigger: Trigger) {
           break;
         }
 
+        case 'response.completed':
+        case 'response.done': {
+          const u = d?.response?.usage ?? d?.usage;
+          if (u) usage = { input: Number(u.input_tokens) || 0, output: Number(u.output_tokens) || 0, total: Number(u.total_tokens) || 0, model: typeof d?.response?.model === 'string' ? d.response.model : null };
+          break;
+        }
+
         case 'response.failed':
         case 'error':
           throw new Error(d?.response?.error?.message ?? d?.error?.message ?? d?.message ?? 'the agent run failed');
@@ -493,6 +503,15 @@ async function runTurn(botId: string, trigger: Trigger) {
       const row = getRow(botId, ref.seq);
       if (row?.body.type !== 'tool-call' || (row.body.status !== 'running' && row.body.status !== 'awaiting-approval')) continue;
       patchToolRow(botId, ref.seq, failed ? { status: 'error', summary: ctrl.signal.aborted ? 'Stopped' : 'Did not finish' } : { status: 'done' });
+    }
+    // Counting a turn must never be the reason a turn fails.
+    if (usage) {
+      try {
+        db.prepare('INSERT INTO turn_usage(id,bot_id,user_id,model,provider,input_tokens,output_tokens,total_tokens,duration_ms,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+          .run(newId('usg'), botId, userId, bot.model ?? usage.model, bot.provider ?? configProvider(botId) ?? null, usage.input, usage.output, usage.total, Date.now() - startedAt, now());
+      } catch (e: any) {
+        console.warn('[usage] could not record this turn', e?.message ?? e);
+      }
     }
     if (aborts.get(botId) === ctrl) aborts.delete(botId);
     if (turns.get(botId) === turn) turns.delete(botId);
