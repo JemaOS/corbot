@@ -16,6 +16,18 @@ mkdir -p "$LOG"
 version="${1:-}"
 
 echo "== update started $(date -Is) ${version:+(version $version)}"
+# Wait for the Bots to be idle (two quiet minutes at most): a turn in progress must not be cut off.
+quiet=0
+for _ in $(seq 1 24); do
+  if curl -fsS -m 5 http://127.0.0.1:8787/api/health >/dev/null 2>&1 && \
+     ! pgrep -f 'hermes.*gateway' >/dev/null 2>&1; then
+    quiet=$((quiet+1)); [ "$quiet" -ge 4 ] && break
+  else
+    quiet=0
+  fi
+  sleep 15
+done
+echo "== bots idle, going on"
 if [ -z "$version" ]; then
   version="$(curl -fsSL -m 20 "https://api.github.com/repos/$REPO/releases/latest" \
     | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"].lstrip("v"))')"

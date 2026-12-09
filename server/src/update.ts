@@ -27,7 +27,22 @@ function readVersion(): string {
 
 export const currentVersion = readVersion();
 
-export interface LatestRelease { version: string; url: string; publishedAt: string | null }
+/** A stable id for this install, so a rollout reaches the same installs every time it is asked. */
+function installId(): string {
+  for (const file of ['/root/corbot/install-id', `${process.cwd()}/data/install-id`]) {
+    try { const v = fs.readFileSync(file, 'utf8').trim(); if (v) return v; } catch { /* not this one */ }
+  }
+  return env.sessionSecret.slice(0, 16);
+}
+
+/** Is this install among the ones a release is being sent to? */
+function inRollout(version: string, percent: number): boolean {
+  let h = 0;
+  for (const ch of `${installId()}:${version}`) { h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0; }
+  return h % 100 < percent;
+}
+
+export interface LatestRelease { version: string; url: string; publishedAt: string | null; /** What share of installs this release goes to, 0..100. Absent: everyone. */ rollout: number | null }
 
 let latest: LatestRelease | null = null;
 let checkedAt = 0;
@@ -53,9 +68,12 @@ async function fetchLatest(): Promise<LatestRelease | null> {
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return null;
-    const body = (await res.json()) as { tag_name?: string; html_url?: string; published_at?: string };
+    const body = (await res.json()) as { tag_name?: string; html_url?: string; published_at?: string; body?: string };
     if (!body.tag_name) return null;
-    return { version: body.tag_name.replace(/^v/, ''), url: body.html_url ?? '', publishedAt: body.published_at ?? null };
+    // A release can be sent to a share of installs: "rollout: 25" in its notes.
+    const m = /rollout\s*:\s*(\d{1,3})\s*%?/i.exec(body.body ?? '');
+    const rollout = m ? Math.min(100, Math.max(1, Number(m[1]))) : null;
+    return { version: body.tag_name.replace(/^v/, ''), url: body.html_url ?? '', publishedAt: body.published_at ?? null, rollout };
   } catch {
     return null; // no internet, or GitHub is having a moment: stay quiet
   }
@@ -74,10 +92,15 @@ export function checkLatest(force = false): Promise<LatestRelease | null> {
 }
 
 export function updateState() {
+  const newerVersion = !!latest && newer(latest.version, currentVersion);
+  const held = newerVersion && !!latest?.rollout && !inRollout(latest.version, latest.rollout);
   return {
     current: currentVersion,
     latest: latest?.version ?? null,
-    updateAvailable: !!latest && newer(latest.version, currentVersion),
+    updateAvailable: newerVersion && !held,
+    /** The release exists but this install is not in the share it is being sent to yet. */
+    heldBack: held,
+    rollout: latest?.rollout ?? null,
     url: latest?.url ?? null,
     checkedAt: checkedAt || null,
     updating,
@@ -90,6 +113,7 @@ const UPDATER = new URL('../../local/update-in-box.sh', import.meta.url).pathnam
 export function startUpdate(): { ok: true } | { ok: false; error: string } {
   if (updating) return { ok: false, error: 'an update is already running' };
   if (!latest || !newer(latest.version, currentVersion)) return { ok: false, error: 'already up to date' };
+  if (updateState().heldBack) return { ok: false, error: 'this release is not sent to this install yet' };
   if (!fs.existsSync(UPDATER)) return { ok: false, error: 'this install cannot update itself' };
   updating = true;
   let log: number | undefined;

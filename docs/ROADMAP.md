@@ -158,10 +158,14 @@ Today: connected apps through one aggregator; no chat integrations.
 
 ## 11. Platform
 
-- [ ] **P2·M** Staged update rollout, and "update when idle".
-- [ ] **P2·M** Docker image and a documented self-hosted deployment.
-- [ ] **P2·S** Diagnostics export and logging that masks secrets.
-- [ ] **P2·L** Sixteen languages, right-to-left, plural rules, a check for labels that no longer fit.
+- [x] **P2·M** Staged update rollout (a release can name the share of installs it goes to) and the
+      updater waits for the Bots to be idle.
+- [~] **P2·M** A Dockerfile and docs/SELF-HOSTING.md are in; the image has not been built yet (no
+      container engine on the machine it was written on).
+- [x] **P2·S** Diagnostics export (one file: versions, what runs, how much there is, last log lines)
+      and every log line goes through the same mask, so no key or token reaches a log file.
+- [~] **P2·L** The page follows the direction of the language and the checker reports translations
+      that may no longer fit; the languages themselves still have to be written.
 - [ ] **P2·L** Shared design system with a component catalogue and accessibility gates.
 - [ ] **P3·M** Code signing for Windows and macOS.
 - [ ] **P3·M** Themes (importable palettes, light, dark, system).
