@@ -9,9 +9,12 @@ export interface Anchor { x: number; y: number }
  */
 export function AnchoredMenu({ at, items, onClose }: { at: Anchor | null; items: MenuItem[]; onClose: () => void }) {
   if (!at) return null;
+  // A menu that would run past the bottom of the window opens upward instead.
+  const room = window.innerHeight - at.y;
+  const up = room < 240 && at.y > 240;
   return createPortal(
     <div className="menu-anchor" style={{ left: at.x, top: at.y }}>
-      <Menu onClose={onClose} items={items} />
+      <Menu onClose={onClose} items={items} placement={up ? 'above' : 'below'} />
     </div>,
     document.body,
   );

@@ -173,15 +173,6 @@ export function Sidebar() {
 
       <div className="sidebar__scroll">
         {!collapsed && <ClientCard />}
-        <TasksIsland />
-        <MarketplaceIsland />
-        <LibraryIsland />
-        <ScheduleIsland />
-        <ThreadsIsland />
-        <MailIsland />
-        <UsageIsland />
-        <VaultIsland />
-        <WorkflowsIsland />
         {primary && (
           <div className="pinned">
             <button type="button" className={`pinned__tile${selectedBotId === primary.id ? ' is-selected' : ''}`} onClick={() => selectBot(primary.id)} title={displayName(primary)}>
@@ -220,6 +211,17 @@ export function Sidebar() {
               </span>
             </button>
           )}
+        </div>
+        <div className="sidebar__islands">
+          <TasksIsland />
+          <MarketplaceIsland />
+          <LibraryIsland />
+          <ScheduleIsland />
+          <ThreadsIsland />
+          <MailIsland />
+          <UsageIsland />
+          <VaultIsland />
+          <WorkflowsIsland />
         </div>
       </div>
 

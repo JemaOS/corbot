@@ -8,9 +8,40 @@ import type { AuthVars } from './lib/auth.js';
  */
 
 export interface MailSummary { id: string; threadId: string; from: string; to: string; subject: string; snippet: string; at: number; unread: boolean; labels: string[] }
-export interface MailMessage extends MailSummary { body: string; html: string | null }
+export interface MailMessage extends MailSummary { body: string; html: string | null; attachments: MailAttachment[] }
 
-const text = (v: unknown): string => (typeof v === 'string' ? v : v == null ? '' : String(v));
+const text = (v: unknown): string => {
+  if (typeof v === 'string') return v;
+  if (v == null) return '';
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  if (typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    for (const k of ['data', 'text', 'value', 'content', 'snippet', 'body']) if (typeof o[k] === 'string') return o[k] as string;
+    return '';
+  }
+  return String(v);
+};
+const looksLikeHtml = (s: string) => /^\s*<!doctype html/i.test(s) || /<(html|body|table|div|head)\b/i.test(s.slice(0, 2000));
+/** Gmail stores bodies in base64url: this is the text they hold. */
+const decode = (b64: string) => { try { return Buffer.from(b64.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'); } catch { return ''; } };
+/** The first part of a message with this type, decoded. */
+function partOf(payload: any, mime: string): string {
+  if (!payload) return '';
+  if (payload.mimeType === mime && typeof payload.body?.data === 'string') return decode(payload.body.data);
+  for (const p of Array.isArray(payload.parts) ? payload.parts : []) { const found = partOf(p, mime); if (found) return found; }
+  return '';
+}
+export interface MailAttachment { name: string; size: number; type: string }
+function attachmentsOf(payload: any): MailAttachment[] {
+  const out: MailAttachment[] = [];
+  const walk = (p: any) => {
+    if (!p) return;
+    if (p.filename && !String(p.mimeType ?? '').startsWith('text/')) out.push({ name: String(p.filename), size: Number(p.body?.size ?? 0), type: String(p.mimeType ?? '') });
+    for (const c of Array.isArray(p.parts) ? p.parts : []) walk(c);
+  };
+  walk(payload);
+  return out;
+}
 const num = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 
 /** Pulls the list of messages out of whatever shape the provider answered with. */
@@ -46,9 +77,13 @@ function parseList(data: any): MailSummary[] {
 function parseMessage(data: any, id: string): MailMessage {
   const r = Array.isArray(data) ? data[0] : (data?.message ?? data);
   const base = parseList([{ ...r, messageId: id }])[0] ?? { id, threadId: id, from: '', to: '', subject: '(no subject)', snippet: '', at: 0, unread: false, labels: [] };
-  const body = text(r?.messageText ?? r?.body ?? r?.text ?? r?.plainText ?? r?.snippet ?? '');
-  const html = typeof r?.messageHtml === 'string' ? r.messageHtml : typeof r?.html === 'string' ? r.html : null;
-  return { ...base, body, html };
+  const raw = text(r?.messageText ?? r?.body ?? r?.text ?? r?.plainText ?? r?.snippet ?? '');
+  const plainPart = partOf(r?.payload, 'text/plain');
+  const htmlPart = partOf(r?.payload, 'text/html');
+  // A message can be plain text, HTML, or both: show the HTML as a page, keep the text for search and fallback.
+  const html = htmlPart || text(r?.messageHtml ?? r?.html) || (looksLikeHtml(raw) ? raw : null);
+  const body = plainPart || (html && looksLikeHtml(raw) ? raw.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : raw);
+  return { ...base, body, html, attachments: attachmentsOf(r?.payload) };
 }
 
 /** The folders shown on the left: the standard ones, then the account's own labels. */

@@ -92,3 +92,6 @@
 .bot-hidden__toggle:hover { color: var(--color-text-secondary); }
 .bot-row.is-hidden { opacity: .7; }
 .bot-row.is-hidden .link-btn { margin-right: 10px; font-size: 12px; }
+
+/* The pages come after the Bots in the sidebar: the Bots are what the person works with. */
+.sidebar__islands { margin-top: 12px; padding-top: 10px; border-top: 0.5px solid var(--color-border-tertiary); display: flex; flex-direction: column; gap: 2px; }

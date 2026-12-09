@@ -137,20 +137,37 @@ export function VaultView() {
             <button type="button" className="modal__close" onClick={() => setCreating(false)} aria-label={t('Close')}><Icon name="close" size={14} opacity={0.68} /></button>
           </div>
           <div className="vt-form">
-            <select className="text-input" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as Kind })} aria-label={t('New item')}>
-              {KINDS.map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}
-            </select>
-            <input className="text-input" placeholder={t('Name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label={t('Name')} />
-            <input className="text-input" placeholder={form.kind === 'card' ? t('Card number') : form.kind === 'contact' ? t('Email or phone') : t('Username')} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} aria-label={t('Username')} />
-            <input className="text-input" type="password" placeholder={form.kind === 'card' ? t('Code') : t('Value')} value={form.secret} onChange={(e) => setForm({ ...form, secret: e.target.value })} aria-label={t('Value')} />
-            <input className="text-input" placeholder={t('Website')} value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} aria-label={t('Website')} />
-            <div className="vt-form__bots">
-              <div className="section-label">{t('For these Bots')}</div>
-              {bots.map((b) => (
-                <label key={b.id} className="vt-form__bot">
-                  <input type="checkbox" checked={form.bots.includes(b.id)} onChange={() => toggleBot(b.id)} /> {b.name}
-                </label>
+            <div className="vt-form__kinds" role="radiogroup" aria-label={t('New item')}>
+              {KINDS.map(([k, label]) => (
+                <button key={k} type="button" role="radio" aria-checked={form.kind === k} className={form.kind === k ? 'is-active' : ''} onClick={() => setForm({ ...form, kind: k })}>{t(label)}</button>
               ))}
+            </div>
+            <label className="vt-field">
+              <span>{t('Name')}</span>
+              <input className="text-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={form.kind === 'login' ? t('e.g. Bank account') : form.kind === 'card' ? t('e.g. Company card') : form.kind === 'contact' ? t('e.g. Accountant') : t('e.g. Billing API')} autoFocus />
+            </label>
+            <div className="vt-form__row">
+              <label className="vt-field">
+                <span>{form.kind === 'card' ? t('Card number') : form.kind === 'contact' ? t('Email or phone') : t('Username')}</span>
+                <input className="text-input" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
+              </label>
+              <label className="vt-field">
+                <span>{form.kind === 'card' ? t('Code') : form.kind === 'api_key' ? t('Key') : t('Password')}</span>
+                <input className="text-input" type="password" value={form.secret} onChange={(e) => setForm({ ...form, secret: e.target.value })} />
+              </label>
+            </div>
+            <label className="vt-field">
+              <span>{t('Website')}</span>
+              <input className="text-input" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://" />
+            </label>
+            <div className="vt-field">
+              <span>{t('For these Bots')}</span>
+              <div className="vt-form__bots">
+                {bots.map((b) => (
+                  <button key={b.id} type="button" className={`vt-bot${form.bots.includes(b.id) ? ' is-on' : ''}`} aria-pressed={form.bots.includes(b.id)} onClick={() => toggleBot(b.id)}>{b.name}</button>
+                ))}
+              </div>
+              <span className="vt-form__hint">{t('A Bot types it into the page; it never sees the value.')}</span>
             </div>
           </div>
           <div className="modal__footer">

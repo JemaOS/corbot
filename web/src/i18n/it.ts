@@ -714,7 +714,6 @@ const dict: Record<string, string> = {
   "API keys": "Chiavi API",
   "New item": "Nuovo elemento",
   "Username": "Nome utente",
-  "Value": "Valore",
   "For these Bots": "Per questi Bot",
   "Workflows": "Workflow",
   "Start from a template": "Partire da un modello",
@@ -970,6 +969,13 @@ const dict: Record<string, string> = {
   "Trash": "Cestino",
   "Unknown sender": "Mittente sconosciuto",
   "Your message": "Il tuo messaggio",
+  "Attachments": "Allegati",
+  "e.g. Bank account": "es. Conto in banca",
+  "e.g. Company card": "es. Carta aziendale",
+  "e.g. Accountant": "es. Commercialista",
+  "e.g. Billing API": "es. API di fatturazione",
+  "Key": "Chiave",
+  "A Bot types it into the page; it never sees the value.": "Un Bot la digita nella pagina; non vede mai il valore.",
 };
 
 export default dict;

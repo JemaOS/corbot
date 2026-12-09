@@ -143,8 +143,19 @@ export function MailView() {
               </div>
               <div className="ml-reader__body">
                 {open.html
-                  ? <iframe className="ml-reader__html" title={open.subject} sandbox="" srcDoc={open.html} />
+                  ? <iframe className="ml-reader__html" title={open.subject} sandbox="" referrerPolicy="no-referrer" srcDoc={open.html} />
                   : <pre className="ml-reader__text">{open.body || open.snippet}</pre>}
+                {open.attachments?.length > 0 && (
+                  <div className="ml-attachments">
+                    <div className="section-label">{t('Attachments')} · {open.attachments.length}</div>
+                    {open.attachments.map((a) => (
+                      <div key={a.name} className="ml-attachment">
+                        <span className="ml-attachment__name">{a.name}</span>
+                        <span className="ml-attachment__meta">{a.size ? `${Math.max(1, Math.round(a.size / 1024))} kB` : ''}{a.type ? ` · ${a.type.split('/')[1] ?? a.type}` : ''}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="ml-reply">
                 <textarea className="text-input ml-reply__input" rows={3} value={reply} onChange={(e) => setReply(e.target.value)} placeholder={t('Reply')} aria-label={t('Reply')} />

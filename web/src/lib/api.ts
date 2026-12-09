@@ -66,7 +66,7 @@ export interface UsageReport {
 }
 export interface MailFolder { id: string; label: string; query: string }
 export interface MailSummary { id: string; threadId: string; from: string; to: string; subject: string; snippet: string; at: number; unread: boolean; labels: string[] }
-export interface MailMessage extends MailSummary { body: string; html: string | null }
+export interface MailMessage extends MailSummary { body: string; html: string | null; attachments: { name: string; size: number; type: string }[] }
 /** What the Threads page shows: the conversations, what waits for the person, what is running. */
 export interface ThreadsPage {
   threads: { botId: string; name: string; label: string; mode: string; kind: string; avatarShape: string; avatarColor: string; unread: number; lastActivityAt: number; preview: string; running: boolean; steps: number; activity: string | null; awaiting: { reason: string; since: number } | null; members: { id: string; name: string }[] }[];
