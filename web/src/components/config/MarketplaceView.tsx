@@ -10,7 +10,7 @@ import { configApi, type LibrarySkill } from '../../lib/configApi';
 import { useConfigUI } from '../../configStore';
 import { tn, tx, useT } from '../../i18n';
 import { useStore } from '../../store';
-import { Glyph } from './glyphs';
+import { Bot as BotIcon, BookOpen, LayoutGrid } from 'lucide-react';
 import { ToolkitLogo } from '../ToolkitLogo';
 import { AppsBrowser } from './marketplace/AppsBrowser';
 import '../../styles/config.css';
@@ -209,7 +209,14 @@ function AgentsSection() {
   );
 }
 
-interface VerifiedSkill { id: string; name: string; description: string; body: string; added: boolean }
+interface VerifiedSkill { id: string; name: string; description: string; body: string; category: string; icon: string; color: string; added: boolean }
+
+/** The names of the categories of the skills the app ships with. */
+const SKILL_CATEGORY: Record<string, string> = {
+  productivite: tx('Productivity'), documents: tx('Documents'), recherche: tx('Research'), donnees: tx('Data'),
+  code: tx('Coding'), communication: tx('Communication'), design: tx('Design'), automatisation: tx('Automation'),
+  gestion: tx('Management'), quotidien: tx('Everyday'),
+};
 
 /** Skills: the account's own, the ones the app ships with, and the ones imported from a link. */
 function SkillsSection() {
@@ -283,22 +290,31 @@ function SkillsSection() {
       {skills === null && !error && <div className="cfg-empty">{t('Loading…')}</div>}
 
       {filter === 'verified' ? (
-        <section className="sk__section">
-          {official.length === 0 ? <div className="cfg-empty">{t('Nothing matches.')}</div> : official.map((s) => (
-            <div key={s.id} className="sk-row">
-              <div className="sk-row__body">
-                <div className="sk-row__name">{s.name}</div>
-                <div className="sk-row__desc">{s.description}</div>
+        official.length === 0 ? <div className="cfg-empty">{t('Nothing matches.')}</div> : (
+          Object.entries(official.reduce<Record<string, VerifiedSkill[]>>((acc, sk) => { (acc[sk.category] ??= []).push(sk); return acc; }, {})).map(([cat, list]) => (
+            <section key={cat} className="sk__section">
+              <div className="section-label">{t(SKILL_CATEGORY[cat] ?? cat)} · {list.length}</div>
+              <div className="sk-grid">
+                {list.map((sk) => (
+                  <div key={sk.id} className="sk-card">
+                    <span className="sk-card__icon" style={{ background: sk.color }} aria-hidden>{sk.icon}</span>
+                    <div className="sk-card__body">
+                      <div className="sk-card__name">{sk.name}</div>
+                      <div className="sk-card__desc">{sk.description}</div>
+                      <details className="sk-card__steps"><summary>{t('Steps')}</summary><pre>{sk.body}</pre></details>
+                    </div>
+                    {sk.added ? <span className="cfg-badge">{t('In your library')}</span> : <button type="button" className="sk-btn" disabled={busy} onClick={() => void run(() => configApi.addVerifiedSkill(sk.id))}>{t('Add')}</button>}
+                  </div>
+                ))}
               </div>
-              {s.added ? <span className="cfg-badge">{t('In your library')}</span> : <button type="button" className="sk-btn" disabled={busy} onClick={() => void run(() => configApi.addVerifiedSkill(s.id))}>{t('Add')}</button>}
-            </div>
-          ))}
-        </section>
+            </section>
+          ))
+        )
       ) : (
         <>
           {skills && mine.length === 0 && (
             <div className="mp-empty">
-              <span className="mp-empty__icon"><Glyph name="spark" size={20} /></span>
+              <span className="mp-empty__icon"><BookOpen size={18} strokeWidth={1.7} aria-hidden /></span>
               <div className="mp-empty__title">{t('No skill yet.')}</div>
               <div className="mp-empty__sub">{t('A skill teaches a task to an agent. Add one below, or write your own.')}</div>
             </div>
@@ -389,9 +405,9 @@ export function MarketplaceView() {
       </header>
       <div className="mp__body">
         <nav className="mp-nav" aria-label={t('Marketplace')}>
-          {([['apps', t('Apps'), 'store'], ['agents', t('Agents'), 'spark'], ['skills', t('Skills'), 'puzzle']] as [Section, string, 'store' | 'spark' | 'puzzle'][]).map(([id, label, glyph]) => (
+          {([['apps', t('Apps'), LayoutGrid], ['agents', t('Agents'), BotIcon], ['skills', t('Skills'), BookOpen]] as [Section, string, typeof LayoutGrid][]).map(([id, label, Icon]) => (
             <button key={id} type="button" className={`mp-nav__item${section === id ? ' is-active' : ''}`} onClick={() => setSection(id)} aria-current={section === id || undefined}>
-              <Glyph name={glyph} size={16} />
+              <Icon size={17} strokeWidth={1.7} aria-hidden />
               <span className="mp-nav__text">{label}</span>
             </button>
           ))}
