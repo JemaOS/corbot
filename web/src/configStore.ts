@@ -11,9 +11,7 @@ export type AppSection = 'general' | 'computer' | 'permissions' | 'apps' | 'acco
 interface ConfigUI {
   botSettings: { botId: string; tab: BotSettingsTab } | null;
   appSettings: AppSection | null;
-  view: 'chat' | 'tasks' | 'marketplace';
-  view: 'chat' | 'tasks' | 'library';
-  view: 'chat' | 'tasks' | 'schedule';
+  view: 'chat' | 'tasks' | 'marketplace' | 'library' | 'schedule';
   theme: Theme;
   /** Bumped by server events (tasks, memories) so open views refetch. Keys: 'tasks', 'memories:<botId>'. */
   versions: Record<string, number>;
@@ -21,9 +19,7 @@ interface ConfigUI {
   closeBotSettings(): void;
   openAppSettings(section?: AppSection): void;
   closeAppSettings(): void;
-  setView(v: 'chat' | 'tasks' | 'marketplace'): void;
-  setView(v: 'chat' | 'tasks' | 'library'): void;
-  setView(v: 'chat' | 'tasks' | 'schedule'): void;
+  setView(v: 'chat' | 'tasks' | 'marketplace' | 'library' | 'schedule'): void;
   setTheme(t: Theme): void;
   bump(key: string): void;
 }
