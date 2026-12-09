@@ -66,7 +66,14 @@ export interface MessageBody {
   citations?: { url: string; title?: string }[];
   /** Files the person added to the message (see attachments.ts). */
   attachments?: Attachment[];
+  /** The message this one answers, kept short. */
+  quote?: { seq: number; text: string; name?: string };
+  /** Set when the message was deleted: it leaves the conversation and shows nothing. */
+  deleted?: boolean;
 }
+
+/** One emoji on a message, how many people put it there, and whether the reader did. */
+export interface RowReaction { emoji: string; count: number; mine: boolean }
 
 /** A file added to a message. `path` is relative to the bot's Library folder. */
 export interface Attachment { name: string; path: string; size: number }
@@ -232,6 +239,7 @@ export type ServerEvent =
   | { type: 'tasks'; botId: string }
   | { type: 'memories'; botId: string }
   | { type: 'connections' }
+  | { type: 'row-meta'; botId: string; generation: number; seq: number; reactions: RowReaction[]; pinned: boolean }
   | { type: 'ping' };
 
 // ---------- marketplace: ready-made agents ----------

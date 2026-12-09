@@ -57,6 +57,26 @@ CREATE TABLE IF NOT EXISTS routine_runs (
 CREATE INDEX IF NOT EXISTS routine_runs_bot_time ON routine_runs(bot_id, scheduled_for);
 `);
 
+/** Reactions and pins on the rows of a conversation. Both belong to one generation of that conversation. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS row_reactions (
+  bot_id TEXT NOT NULL,
+  generation INTEGER NOT NULL,
+  row_seq INTEGER NOT NULL,
+  emoji TEXT NOT NULL,
+  by_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (bot_id, generation, row_seq, emoji, by_id)
+);
+CREATE TABLE IF NOT EXISTS pinned_rows (
+  bot_id TEXT NOT NULL,
+  generation INTEGER NOT NULL,
+  row_seq INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (bot_id, generation, row_seq)
+);
+`);
+
 /** Library folders: a placement map over the files on disk. Nothing here moves a file. */
 db.exec(`
 CREATE TABLE IF NOT EXISTS library_folders (

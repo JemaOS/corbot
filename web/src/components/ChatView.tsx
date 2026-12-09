@@ -12,6 +12,7 @@ import { Icon } from './Icon';
 import { Menu } from './Menu';
 import { NavButton } from './NavButton';
 import { Transcript } from './Transcript';
+import type { Row } from '@shared/types';
 import { VoiceCallBar } from './VoiceCallBar';
 
 export function ChatView() {
@@ -23,6 +24,8 @@ export function ChatView() {
   const set = useStore((s) => s.set);
   const [menu, setMenu] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [reply, setReply] = useState<Row | null>(null);
   const rows = useMemo(() => sortedRows(transcript), [transcript]);
 
   if (!bot) {
@@ -38,10 +41,19 @@ export function ChatView() {
 
   return (
     <main className="chat" style={botVars(bot.avatarColor)}>
-      <Transcript bot={bot} rows={rows} live={live} loaded={!!transcript?.loaded} />
+      <Transcript
+        bot={bot}
+        rows={rows}
+        live={live}
+        loaded={!!transcript?.loaded}
+        onReply={(row) => setReply(row)}
+        focusSeq={null}
+        searching={searching}
+        onCloseSearch={() => setSearching(false)}
+      />
       <VoiceCallBar />
       <AttentionBar bot={bot} />
-      <Composer bot={bot} running={!!live?.isRunning} />
+      <Composer bot={bot} running={!!live?.isRunning} reply={reply} onCancelReply={() => setReply(null)} />
       <header className="chat__header">
         <NavButton />
         <span className="chat__pill-anchor">
@@ -63,6 +75,9 @@ export function ChatView() {
           )}
         </span>
         <div className="chat__header-right">
+          <button type="button" className="icon-btn icon-btn--bordered" onClick={() => setSearching((v) => !v)} aria-label={t('Search this conversation')} aria-pressed={searching} title={t('Search this conversation')}>
+            <Icon name="search" opacity={0.66} />
+          </button>
           {!detailsOpen && (
             <button type="button" className="icon-btn icon-btn--bordered" onClick={() => set({ detailsOpen: true })} aria-label={t('Show details')} title={t('Show details')}>
               <Icon name="sidebar" opacity={0.66} style={{ transform: 'scaleX(-1)' }} />

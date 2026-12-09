@@ -1,15 +1,17 @@
-import { Fragment, memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Bot, LiveState, MessageBody, Row, ToolCallBody } from '@shared/types';
 import { BotAvatar, BotAvatarFor } from '../avatar/BotAvatar';
 import { isWaitingForYou, serverLabel, serverText } from '../lib/phrases';
 import { clock, dividerLabel, duration } from '../lib/time';
 import { fileSize } from '../lib/files';
 import { tn, tx, useT } from '../i18n';
-import { useStore } from '../store';
+import { api } from '../lib/api';
+import { useStore, type RowMeta } from '../store';
 import { ThinkingBlock } from './ActivityLine';
 import { CardRow } from './cards/Cards';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
+import { Menu } from './Menu';
 
 type Item =
   | { kind: 'divider'; key: string; ts: number }
@@ -17,7 +19,7 @@ type Item =
   | { kind: 'steps'; key: string; rows: Row[]; /** Row timestamps just before and just after the run of steps. */ startTs: number | null; endTs: number | null }
   | { kind: 'row'; key: string; row: Row };
 
-const DIVIDER_GAP = 60 * 60 * 1000;
+const dayOf = (ts: number) => new Date(ts).toDateString();
 const GROUP_GAP = 5 * 60 * 1000;
 
 /** Turns rows into render items: date dividers, grouped bubbles, collapsed tool-call steps, cards, events. */
@@ -25,7 +27,7 @@ function buildItems(rows: Row[]): Item[] {
   const items: Item[] = [];
   let prevTs = 0;
   for (const row of rows) {
-    if (!prevTs || row.createdAt - prevTs > DIVIDER_GAP) items.push({ kind: 'divider', key: `d${row.seq}`, ts: row.createdAt });
+    if (!prevTs || dayOf(row.createdAt) !== dayOf(prevTs)) items.push({ kind: 'divider', key: `d${row.seq}`, ts: row.createdAt });
     const before = prevTs;
     prevTs = row.createdAt;
     const last = items[items.length - 1];
@@ -37,7 +39,7 @@ function buildItems(rows: Row[]): Item[] {
     }
     if (last?.kind === 'steps' && last.endTs === null) last.endTs = row.createdAt;
     if (b.type === 'message') {
-      if (!b.text && !b.streaming) continue;
+      if (b.deleted || (!b.text && !b.streaming)) continue;
       const side = b.role === 'user' && (!b.from || b.from.kind === 'voice') ? 'right' : 'left';
       const sender = b.from ? `${b.from.kind}:${b.from.id}` : b.role;
       const lastRow = last?.kind === 'group' ? last.rows[last.rows.length - 1] : null;
@@ -59,11 +61,48 @@ function cornerClass(i: number, n: number) {
   return ' is-mid';
 }
 
-const Bubble = memo(function Bubble({ row, side, pos }: { row: Row; side: 'left' | 'right'; pos: string }) {
-  useT(); // the time under the bubble follows the language
-  const b = row.body as MessageBody;
+const QUICK = ['👍', '❤️', '😂', '🎉', '👀'];
+
+/** Reactions under a message: one click adds yours, another takes it back. */
+function Reactions({ botId, seq, meta }: { botId: string; seq: number; meta: RowMeta | undefined }) {
+  const t = useT();
+  const [picking, setPicking] = useState(false);
+  const list = meta?.reactions ?? [];
+  const toggle = (emoji: string) => api.react(botId, seq, emoji).catch(() => undefined);
   return (
-    <div className={`bubble-wrap is-${side}`}>
+    <div className="reactions">
+      {list.map((r) => (
+        <button key={r.emoji} type="button" className={`reaction${r.mine ? ' is-mine' : ''}`} onClick={() => toggle(r.emoji)} aria-pressed={r.mine} aria-label={t('{emoji} {n}', { emoji: r.emoji, n: r.count })}>
+          <span aria-hidden>{r.emoji}</span>{r.count > 1 && <span className="reaction__n">{r.count}</span>}
+        </button>
+      ))}
+      <span className="reactions__add-anchor">
+        <button type="button" className="reaction reaction--add" onClick={() => setPicking((v) => !v)} aria-label={t('Add a reaction')} aria-expanded={picking}>+</button>
+        {picking && (
+          <div className="reactions__picker" role="menu">
+            {QUICK.map((e) => (
+              <button key={e} type="button" role="menuitem" onClick={() => { setPicking(false); toggle(e); }} aria-label={e}>{e}</button>
+            ))}
+          </div>
+        )}
+      </span>
+    </div>
+  );
+}
+
+const Bubble = memo(function Bubble({ row, side, pos, meta, onReply, onJump }: {
+  row: Row; side: 'left' | 'right'; pos: string;
+  meta: RowMeta | undefined;
+  onReply: (row: Row) => void;
+  onJump: (seq: number) => void;
+}) {
+  const t = useT(); // the time under the bubble follows the language
+  const b = row.body as MessageBody;
+  const [menu, setMenu] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const copy = () => { navigator.clipboard?.writeText(b.text).catch(() => undefined); };
+  return (
+    <div className={`bubble-wrap is-${side}`} id={`row-${row.seq}`}>
       <div className={`bubble is-${side === 'right' ? 'user' : 'agent'}${pos}${b.streaming ? ' is-streaming' : ''}`}>
         {b.attachments && b.attachments.length > 0 && (
           <div className="bubble__files">
@@ -75,6 +114,11 @@ const Bubble = memo(function Bubble({ row, side, pos }: { row: Row; side: 'left'
               </a>
             ))}
           </div>
+        )}
+        {b.quote && (
+          <button type="button" className="bubble__quote" onClick={() => onJump(b.quote!.seq)}>
+            <span className="bubble__quote-text">{b.quote.text}</span>
+          </button>
         )}
         {side === 'right' ? (b.text ? <div className="bubble__plain">{b.text}</div> : null) : <Markdown text={b.text || ' '} />}
         {b.citations && b.citations.length > 0 && (
@@ -88,6 +132,33 @@ const Bubble = memo(function Bubble({ row, side, pos }: { row: Row; side: 'left'
         )}
       </div>
       <span className="bubble__time">{clock(row.createdAt)}</span>
+      {!b.streaming && (
+        <span className="bubble__more-anchor">
+          <button type="button" className="bubble__more" onClick={() => { setConfirm(false); setMenu((v) => !v); }} aria-label={t('Message actions')} aria-expanded={menu}>
+            <Icon name="more" size={12} opacity={0.6} />
+          </button>
+          {menu && (
+            <Menu
+              onClose={() => setMenu(false)}
+              items={[
+                { label: t('Reply'), onSelect: () => onReply(row) },
+                { label: t('Copy'), onSelect: copy },
+                { label: meta?.pinned ? t('Unpin') : t('Pin'), onSelect: () => (meta?.pinned ? api.unpin(row.botId, row.seq) : api.pin(row.botId, row.seq)).catch(() => undefined) },
+                { label: t('Mark as unread'), onSelect: () => api.markUnread(row.botId).catch(() => undefined) },
+                ...(confirm
+                  ? [{ label: t('Confirm delete'), onSelect: () => api.deleteRow(row.botId, row.seq).catch(() => undefined), danger: true }]
+                  : [{ label: t('Delete'), onSelect: () => setConfirm(true), danger: true }]),
+              ]}
+            />
+          )}
+        </span>
+      )}
+      {!b.streaming && (
+        <div className="bubble__meta">
+          {meta?.pinned && <span className="bubble__pin" title={t('Pinned')}><Icon name="pin" size={11} /></span>}
+          <Reactions botId={row.botId} seq={row.seq} meta={meta} />
+        </div>
+      )}
     </div>
   );
 });
@@ -203,14 +274,50 @@ function SystemRow({ row }: { row: Row }) {
   return null;
 }
 
-interface Props { bot: Bot; rows: Row[]; live: LiveState | undefined; loaded: boolean }
+interface Props {
+  bot: Bot; rows: Row[]; live: LiveState | undefined; loaded: boolean;
+  /** What the composer answers, set from here. */
+  onReply: (row: Row) => void;
+  /** A search hit was chosen: the view scrolls to it and marks it. */
+  focusSeq: number | null;
+  /** The search box is open. */
+  searching: boolean;
+  onCloseSearch: () => void;
+}
 
-export function Transcript({ bot, rows, live, loaded }: Props) {
+export function Transcript({ bot, rows, live, loaded, onReply, focusSeq, searching, onCloseSearch }: Props) {
   const t = useT();
   const scrollRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const [showJump, setShowJump] = useState(false);
   const items = useMemo(() => buildItems(rows), [rows]);
+  const meta = useStore((s) => s.rowMeta[bot.id]);
+  const lastSeen = useStore((s) => s.lastSeen[bot.id] ?? 0);
+  const seeUpTo = useStore((s) => s.seeUpTo);
+  const [query, setQuery] = useState('');
+  const [hits, setHits] = useState<{ seq: number; createdAt: number; role: string; snippet: string }[] | null>(null);
+  const [flash, setFlash] = useState<number | null>(null);
+  const jumpTo = useCallback((seq: number) => {
+    const el = scrollRef.current?.querySelector(`#row-${seq}`);
+    if (!el) return;
+    stick.current = false;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setFlash(seq);
+    setTimeout(() => setFlash((v) => (v === seq ? null : v)), 1600);
+  }, []);
+  const pins = useMemo(() => rows.filter((r) => meta?.[r.seq]?.pinned && r.body.type === 'message' && !r.body.deleted), [rows, meta]);
+
+  // The search box asks the server, so a hit in an older page of the conversation is found too.
+  useEffect(() => {
+    if (!searching) { setHits(null); setQuery(''); return; }
+    const q = query.trim();
+    if (q.length < 2) { setHits(null); return; }
+    const id = setTimeout(() => { api.searchRows(bot.id, q).then((r) => setHits(r.results)).catch(() => setHits([])); }, 220);
+    return () => clearTimeout(id);
+  }, [searching, query, bot.id]);
+
+  // A chosen search hit scrolls into view once its row is on screen.
+  useEffect(() => { if (focusSeq) jumpTo(focusSeq); }, [focusSeq, jumpTo]);
 
   const running = !!live?.isRunning;
   const waiting = isWaitingForYou(live);
@@ -252,6 +359,7 @@ export function Transcript({ bot, rows, live, loaded }: Props) {
     const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
     stick.current = dist < 40;
     setShowJump(dist > 200);
+    if (dist < 40 && rows.length) seeUpTo(bot.id, rows[rows.length - 1].seq);
   };
 
   const jump = () => {
@@ -259,8 +367,39 @@ export function Transcript({ bot, rows, live, loaded }: Props) {
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   };
 
+  const firstNew = rows.find((r) => r.seq > lastSeen && (r.body.type !== 'message' || !r.body.deleted))?.seq;
+
   return (
     <div className="transcript-wrap">
+    {searching && (
+      <div className="chat-search">
+        <input className="text-input chat-search__input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Search this conversation')} aria-label={t('Search this conversation')} autoFocus />
+        <button type="button" className="link-btn" onClick={onCloseSearch}>{t('Close')}</button>
+        {hits && hits.length === 0 && query.trim().length >= 2 && <div className="chat-search__empty">{t('Nothing matches.')}</div>}
+        {hits && hits.length > 0 && (
+          <ul className="chat-search__hits">
+            {hits.map((h) => (
+              <li key={h.seq}>
+                <button type="button" onClick={() => { jumpTo(h.seq); onCloseSearch(); }}>
+                  <span className="chat-search__role">{h.role === 'user' ? t('You') : bot.name}</span>
+                  <span className="chat-search__snippet">{h.snippet}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    )}
+    {pins.length > 0 && (
+      <div className="pins-bar">
+        <Icon name="pin" size={12} opacity={0.6} />
+        {pins.slice(-4).map((p) => (
+          <button key={p.seq} type="button" className="pins-bar__item" onClick={() => jumpTo(p.seq)}>
+            {(p.body as MessageBody).text.slice(0, 60)}
+          </button>
+        ))}
+      </div>
+    )}
     <div className="transcript" ref={scrollRef} onScroll={onScroll}>
       <div className="transcript__col">
         {loaded && rows.length === 0 && <EmptyChat bot={bot} />}
@@ -277,7 +416,12 @@ export function Transcript({ bot, rows, live, loaded }: Props) {
                 <div key={it.key} className={`group is-${it.side}`}>
                   {it.from && <SenderLabel from={it.from} />}
                   {it.rows.map((r, i) => (
-                    <Fragment key={r.seq}><Bubble row={r} side={it.side} pos={cornerClass(i, it.rows.length)} /></Fragment>
+                    <Fragment key={r.seq}>
+                      {r.seq === firstNew && <div className="divider divider--new">{t('New')}</div>}
+                      <div className={flash === r.seq ? 'row-flash' : undefined}>
+                        <Bubble row={r} side={it.side} pos={cornerClass(i, it.rows.length)} meta={meta?.[r.seq]} onReply={onReply} onJump={jumpTo} />
+                      </div>
+                    </Fragment>
                   ))}
                 </div>
               );
