@@ -171,6 +171,10 @@ The model's own history is Hermes' business; the app keeps only what it shows. M
 - **Group chats** are a Bot row with `kind='room'` and a member list; a room has no agent of its own. A user message goes to the @mentioned members, or to all of them (3 at most). Each gets the recent group messages and answers with `post_to_group`, or calls `stay_silent`.
 - For work inside one task, Hermes' own delegation is used.
 
+## Workflows
+
+A workflow (`workflows.ts`) is a chain of steps; each step is one turn of a Bot, and it sees what the steps before it wrote. `POST /api/workflows/:id/run` starts a run and returns at once: the steps follow one another in the background, each waiting for its turn to end (`enqueueAndWait` in `agent/loop.ts`). Every run and every step is written down, and a run still going when the server stopped is marked interrupted at the next start. The page offers five ready-made chains and an empty one.
+
 ## Scheduling
 
 - **Cron routines** (`routines.ts`): croner jobs, one per enabled routine, in the routine's timezone.
@@ -233,6 +237,7 @@ All under `/api`, JSON, and behind the session cookie except `/api/health`, `/ap
 | Conversation | `GET /bots/:id/rows` · `POST /bots/:id/messages` · `POST /bots/:id/interrupt` · `POST /bots/:id/fresh` |
 | Cards | `POST /approvals/:id` · `POST /bots/:id/cards/:seq/answer` · `POST /bots/:id/cards/:seq/dismiss` |
 | Routines, tasks | `GET /bots/:id/routines` · `PATCH /routines/:id` · `POST /routines/:id/run` · `DELETE /routines/:id` · `GET /bots/:id/tasks` · `GET /tasks` |
+| Workflows | `GET /workflows` · `POST /workflows` · `DELETE /workflows/:id` · `POST /workflows/:id/run` |
 | Settings, memory, skills | `GET /bots/:id/settings` · `GET /bots/:id/memories` · `DELETE /memories/:id` · `GET /bots/:id/skills` · `POST /bots/:id/skills` · `PATCH /skills/:id` · `DELETE /skills/:id` |
 | Engine | `GET /bots/:id/engine` · `PATCH /bots/:id/engine` · `POST /bots/:id/engine/login` · `POST /bots/:id/engine/key` · `POST /bots/:id/engine/restart` · `POST /bots/:id/engine/screen/stop` |
 | Computer | `GET /computer` · `POST /computer/ensure` · `GET /computer/details` · `GET /bots/:id/screenshot` · `POST /bots/:id/screen/reset` · `POST /bots/:id/handback` · `GET /bots/:id/screen` (WebSocket) |

@@ -40,8 +40,16 @@ export function enqueue(botId: string, trigger: Trigger) {
   next.finally(() => { if (queues.get(botId) === next) queues.delete(botId); });
 }
 
-export function interrupt(botId: string) {
-  expireApprovals(botId);
+/** Like enqueue, but resolves when the turn is over. Used by workflows, which run their steps one after the other. */
+export function enqueueAndWait(botId: string, trigger: Trigger): Promise<void> {
+  const prev = queues.get(botId) ?? Promise.resolve();
+  const next = prev.then(() => runTurn(botId, trigger)).catch((e) => console.error('[agent] turn failed', botId, e));
+  queues.set(botId, next);
+  next.finally(() => { if (queues.get(botId) === next) queues.delete(botId); });
+  return next;
+}
+
+export function interrupt(botId: string) {  expireApprovals(botId);
   aborts.get(botId)?.abort();
 }
 

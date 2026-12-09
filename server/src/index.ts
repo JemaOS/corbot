@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { Server } from 'node:http';
 import { env } from './env.js';
 import { api } from './routes.js';
+import { closeStaleRuns } from './workflows.js';
 import { attachVncRelay } from './vnc.js';
 import { initRoutines } from './routines.js';
 import { initTriggers } from './triggers.js';
@@ -30,6 +31,7 @@ initSubagents();
 initRooms();
 // Approvals wait in memory; whatever was still open when the last process stopped can no longer be answered.
 expireStaleApprovals();
+closeStaleRuns();
 
 const app = new Hono();
 app.get('/api/health', (c) => c.json({ ok: true, engine: 'hermes' }));

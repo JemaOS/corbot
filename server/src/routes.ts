@@ -22,6 +22,7 @@ import { attachmentNote, checkAttachments, saveUpload, UploadError } from './att
 import type { AvatarColor, AvatarShape, Toolkit } from './types.js';
 import { clientOf, clientSuggestion, createClientRow, deleteClientRow, signInLinks, updateClientRow } from './clients.js';
 import { screensFor, stopComputer } from './computer.js';
+import { TEMPLATES, createWorkflow, deleteWorkflow, listWorkflows, runWorkflow, type StepSpec } from './workflows.js';
 
 export const api = new Hono<AuthVars>();
 
@@ -367,6 +368,26 @@ api.delete('/account', async (c) => {
   destroySession(c);
   closeGate(c);
   return c.json({ ok: true });
+});
+
+// ---------- workflows ----------
+
+api.get('/workflows', (c) => c.json({ workflows: listWorkflows(c.get('user').id), templates: TEMPLATES }));
+
+api.post('/workflows', async (c) => {
+  const body = await c.req.json<{ templateId?: string; name?: string; description?: string; steps?: StepSpec[]; botId?: string }>().catch(() => ({} as any));
+  const tpl = TEMPLATES.find((t) => t.id === body.templateId);
+  const name = String(body.name ?? tpl?.name ?? '').trim();
+  if (!name) return c.json({ error: 'A name is needed.' }, 400);
+  const steps = (body.steps ?? tpl?.steps ?? []).filter((s: { prompt?: unknown }) => s && typeof s.prompt === 'string') as StepSpec[];
+  return c.json({ id: createWorkflow(c.get('user').id, { name, description: body.description ?? tpl?.description, steps, botId: body.botId }) });
+});
+
+api.delete('/workflows/:id', (c) => (deleteWorkflow(c.get('user').id, c.req.param('id')) ? c.json({ ok: true }) : c.json({ error: 'not found' }, 404)));
+
+api.post('/workflows/:id/run', (c) => {
+  const out = runWorkflow(c.get('user').id, c.req.param('id'));
+  return out ? c.json(out) : c.json({ error: 'not found' }, 404);
 });
 
 api.post('/bots/:id/primary', (c) => {

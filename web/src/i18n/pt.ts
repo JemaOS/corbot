@@ -642,6 +642,10 @@ const dict: Record<string, string> = {
   "Wrong password.": "Palavra-passe incorreta.",
   "Too many attempts. Try again in a few minutes.": "Demasiadas tentativas. Tenta novamente dentro de alguns minutos.",
   "This app is private. Enter its access password to continue.": "Esta aplicação é privada. Introduz a palavra-passe de acesso para continuar.",
+  "Workflows": "Workflows",
+  "Start from a template": "Partir de um modelo",
+  "Last run": "Última execução",
+  "No workflow yet.": "Ainda não há workflows.",
 };
 
 export default dict;

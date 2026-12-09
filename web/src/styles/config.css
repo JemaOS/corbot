@@ -214,3 +214,23 @@
 
 /* knob contrasts with the "on" track (matters for black bots in dark mode) */
 .toggle.is-on .toggle__knob { background: var(--bot-on-action, #FFFFFF); }
+
+/* ---------- Workflows ---------- */
+.wf__inner { max-width: 980px; margin: 0 auto; padding: 20px 20px 40px; }
+.wf__section { margin-bottom: 28px; }
+.wf-card { padding: 14px; margin-bottom: 10px; border-radius: var(--radius-md); border: 0.5px solid var(--color-border-secondary); background: var(--color-bg-pane); }
+.wf-card__head { display: flex; align-items: center; gap: 12px; }
+.wf-card__name { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 600; line-height: 20px; color: var(--color-text-primary); }
+.wf-card__actions { display: flex; gap: 8px; }
+.wf-card__desc { margin-top: 4px; font-size: 13px; line-height: 19px; color: var(--color-text-secondary); }
+.wf-steps { margin: 10px 0 0; padding-left: 18px; font-size: 12px; line-height: 18px; color: var(--color-text-secondary); }
+.wf-run { margin-top: 10px; font-size: 12px; line-height: 16px; color: var(--color-text-tertiary); }
+.wf-run.is-failed, .wf-run.is-interrupted { color: var(--color-danger-text); }
+.wf-btn { flex: none; padding: 5px 12px; border-radius: var(--radius-full); border: 0.5px solid var(--color-border-secondary); font-size: 13px; line-height: 18px; color: var(--color-text-primary); }
+.wf-btn--primary { background: var(--color-primary); color: var(--color-on-primary); border-color: transparent; }
+.wf-btn:disabled { opacity: 0.5; }
+.wf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.wf-tpl { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: var(--radius-md); border: 0.5px solid var(--color-border-tertiary); background: var(--color-bg-pane); text-align: left; }
+.wf-tpl:hover { background: var(--color-bg-hover); }
+.wf-tpl__name { font-size: 13px; font-weight: 600; line-height: 18px; color: var(--color-text-primary); }
+.wf-tpl__desc { font-size: 12px; line-height: 17px; color: var(--color-text-tertiary); }
