@@ -21,6 +21,7 @@ const SECTIONS: { id: AppSection; label: string }[] = [
   { id: 'permissions', label: tx('Permissions') },
   { id: 'apps', label: tx('Connected apps') },
   { id: 'webhooks', label: tx('Webhooks') },
+  { id: 'status', label: tx('Status') },
   { id: 'diagnostics', label: tx('Diagnostics') },
   { id: 'account', label: tx('Account') },
 ];
@@ -61,6 +62,7 @@ export function AppSettings() {
           {section === 'permissions' && <PermissionsSection />}
           {section === 'apps' && <AppsSection />}
         {section === 'webhooks' && <WebhooksSection />}
+        {section === 'status' && <StatusSection />}
         {section === 'diagnostics' && <DiagnosticsSection />}
           {section === 'account' && <AccountSection />}
           {section === 'clients' && isOwner && <ClientsSection />}
@@ -413,6 +415,57 @@ function DiagnosticsSection() {
         </div>
         {data && <pre className="cfg-pre">{text.slice(0, 20000)}</pre>}
       </section>
+    </>
+  );
+}
+
+
+/** The names of the status checks: English sentences, translated where they are shown. */
+const CHECK_LABEL: Record<string, string> = {
+  server: tx('Application'),
+  database: tx('Database'),
+  engine: tx('Agent engine'),
+  screens: tx('Screens'),
+  disk: tx('Disk'),
+  apps: tx('Connected apps'),
+};
+
+/** How this install is doing, refreshed on its own. */
+function StatusSection() {
+  const t = useT();
+  const [data, setData] = useState<{ ok: boolean; version: string; checkedAt: string; checks: { id: string; label: string; ok: boolean; detail: string }[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => api.status().then((r) => { if (alive) { setData(r); setError(null); } }).catch((e) => { if (alive) setError((e as Error).message); });
+    load();
+    const timer = setInterval(load, 30_000);
+    return () => { alive = false; clearInterval(timer); };
+  }, []);
+  return (
+    <>
+      <PageHead title={t('Status')} sub={t('What this install is doing right now.')} />
+      {error && <div className="card__error">{error}</div>}
+      {data && (
+        <section className="cfg-section">
+          <div className="cfg-row">
+            <div className="cfg-row__text">
+              <div className="cfg-row__title">{data.ok ? t('Everything is running') : t('Something needs attention')}</div>
+              <div className="cfg-row__sub">{t('Version {version}', { version: data.version })} · {t('checked at {time}', { time: new Date(data.checkedAt).toLocaleTimeString() })}</div>
+            </div>
+            <a className="cfg-btn cfg-btn--secondary" href="/status" target="_blank" rel="noreferrer">{t('Open the status page')}</a>
+          </div>
+          {data.checks.map((c) => (
+            <div key={c.id} className="cfg-row">
+              <span className={`status-dot ${c.ok ? 'is-ok' : 'is-attention'}`} aria-hidden style={{ position: 'static' }} />
+              <div className="cfg-row__text">
+                <div className="cfg-row__title">{t(CHECK_LABEL[c.id] ?? c.label)}</div>
+                <div className="cfg-row__sub">{c.detail}</div>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
     </>
   );
 }
