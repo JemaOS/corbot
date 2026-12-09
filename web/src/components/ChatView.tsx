@@ -7,6 +7,7 @@ import { useConfigUI } from '../configStore';
 import { useT } from '../i18n';
 import { shortcut } from '../lib/keys';
 import { Composer } from './Composer';
+import { AttentionBar } from './AttentionBar';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
 import { NavButton } from './NavButton';
@@ -39,6 +40,7 @@ export function ChatView() {
     <main className="chat" style={botVars(bot.avatarColor)}>
       <Transcript bot={bot} rows={rows} live={live} loaded={!!transcript?.loaded} />
       <VoiceCallBar />
+      <AttentionBar bot={bot} />
       <Composer bot={bot} running={!!live?.isRunning} />
       <header className="chat__header">
         <NavButton />

@@ -214,3 +214,15 @@
 
 /* knob contrasts with the "on" track (matters for black bots in dark mode) */
 .toggle.is-on .toggle__knob { background: var(--bot-on-action, #FFFFFF); }
+
+/* ---------- what the conversation is waiting for ---------- */
+.attn { margin: 0 auto 8px; max-width: 720px; padding: 12px 14px; border-radius: var(--radius-md); border: 0.5px solid var(--color-border-secondary); background: var(--color-bg-elevated); box-shadow: var(--shadow-card); }
+.attn__head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.attn__label { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-tertiary); }
+.attn__more { font-size: 12px; color: var(--color-text-quaternary); }
+.attn__title { font-size: 14px; font-weight: 500; line-height: 20px; color: var(--color-text-primary); }
+.attn__detail { margin: 6px 0 0; font-family: var(--font-mono-stack); font-size: 12px; line-height: 17px; color: var(--color-text-secondary); white-space: pre-wrap; word-break: break-word; }
+.attn__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.attn__btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--radius-full); border: 0.5px solid var(--color-border-secondary); background: var(--color-bg-pane); font-size: 13px; line-height: 18px; color: var(--color-text-primary); }
+.attn__btn--primary { background: var(--color-primary); color: var(--color-on-primary); border-color: transparent; }
+.attn__btn kbd { font-family: var(--font-mono-stack); font-size: 11px; opacity: 0.6; }
