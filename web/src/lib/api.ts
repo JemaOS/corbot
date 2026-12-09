@@ -59,14 +59,21 @@ export interface UsageReport {
 }
 /** A workflow: a chain of steps a Bot runs one after the other. */
 export interface WorkflowStep { id: string; kind: string; botId: string | null; prompt: string }
+export interface WorkflowField { name: string; type: 'string' | 'number' | 'boolean'; required: boolean; defaultValue?: string }
+export interface WorkflowTrigger { kind: 'manual' | 'schedule' | 'webhook'; schedule?: string | null; timezone?: string | null; event?: string | null; token?: string | null }
 export interface Workflow {
   id: string;
   name: string;
   description: string;
   createdAt: number;
   steps: WorkflowStep[];
+  fields: WorkflowField[];
+  triggers: WorkflowTrigger[];
   lastRun: { status: string; error: string | null; created_at: number } | null;
 }
+export interface WorkflowRunStep { id: string; position: number; status: string; output: string | null; error: string | null; startedAt: number; endedAt: number | null }
+export interface WorkflowRun { id: string; status: string; source: string; error: string | null; createdAt: number; updatedAt: number; steps: WorkflowRunStep[] }
+export interface WorkflowVersion { version: number; createdAt: number; snapshot: { name: string; description: string; steps: { kind: string; prompt: string }[]; fields: WorkflowField[]; triggers: WorkflowTrigger[] } }
 export interface WorkflowTemplate { id: string; name: string; description: string; steps: { kind: string; prompt: string }[] }
 
 export interface RoomMember { id: string; name: string; label: string; avatarShape: string; avatarColor: string }
@@ -94,7 +101,16 @@ export const api = {
   workflows: () => req<{ workflows: Workflow[]; templates: WorkflowTemplate[] }>('GET', '/workflows'),
   createWorkflow: (input: { templateId?: string; name?: string; description?: string; steps?: { kind: string; prompt: string }[]; botId?: string }) => req<{ id: string }>('POST', '/workflows', input),
   deleteWorkflow: (id: string) => req<{ ok: true }>('DELETE', `/workflows/${id}`),
-  runWorkflow: (id: string) => req<{ runId: string }>('POST', `/workflows/${id}/run`),
+  runWorkflow: (id: string, answers?: Record<string, unknown>) => req<{ runId: string }>('POST', `/workflows/${id}/run`, { answers }),
+  workflow: (id: string) => req<{ workflow: Workflow }>('GET', `/workflows/${id}`),
+  updateWorkflow: (id: string, p: Partial<Workflow>) => req<{ workflow: Workflow }>('PATCH', `/workflows/${id}`, p),
+  workflowRuns: (id: string) => req<{ runs: WorkflowRun[] }>('GET', `/workflows/${id}/runs`),
+  stopWorkflowRun: (runId: string) => req<{ ok: true }>('POST', `/workflow-runs/${runId}/stop`),
+  retryWorkflowRun: (runId: string) => req<{ runId: string }>('POST', `/workflow-runs/${runId}/retry`),
+  workflowVersions: (id: string) => req<{ versions: WorkflowVersion[] }>('GET', `/workflows/${id}/versions`),
+  restoreWorkflowVersion: (id: string, version: number) => req<{ workflow: Workflow }>('POST', `/workflows/${id}/versions/${version}/restore`),
+  exportWorkflow: (id: string) => req<{ workflow: Record<string, unknown> }>('GET', `/workflows/${id}/export`),
+  importWorkflow: (file: Record<string, unknown>) => req<{ workflow: Workflow }>('POST', '/workflows/import', file),
   createBot: (b: Pick<Bot, 'name' | 'avatarShape' | 'avatarColor' | 'mode'>) => req<{ bot: Bot }>('POST', '/bots', b),
   /** Ready-made agents: the list, one of them in full, and adding one to this account. */
   marketplaceAgents: () => req<{ agents: AgentTemplateSummary[]; categories: string[] }>('GET', '/marketplace/agents'),

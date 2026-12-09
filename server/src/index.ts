@@ -24,6 +24,7 @@ import { settleComputers, warmScreens } from './computer.js';
 import { checkLatest, updateApi } from './update.js';
 import { clientsApi } from './clients.js';
 import { registerHooks } from './routine-routes.js';
+import { initWorkflows } from './workflows.js';
 
 // One computer per account: give each its own screens, and move inherited leases into their block.
 void settleComputers().catch((e) => console.warn('[computer] settling failed', e));
@@ -78,6 +79,7 @@ attachVncRelay(server as unknown as Server);
 // CORBOT_NO_SCHEDULER=1 for extra dev/test servers sharing a database copy, so routines and triggers don't fire twice.
 if (process.env.CORBOT_NO_SCHEDULER !== '1') {
   initRoutines(enqueue);
+  initWorkflows(enqueue);
   void initTriggers(enqueue);
 initProactive(enqueue);
 } else console.log('[corbot] scheduler disabled (CORBOT_NO_SCHEDULER=1)');

@@ -4,6 +4,7 @@ import { api, type Workflow, type WorkflowTemplate } from '../../lib/api';
 import { useConfigUI } from '../../configStore';
 import { useT } from '../../i18n';
 import { Glyph } from './glyphs';
+import { WorkflowPanel } from './WorkflowPanel';
 import '../../styles/config.css';
 
 /** Full Workflows view in the main column: the chains a Bot runs, and the models to start from. */
@@ -13,6 +14,7 @@ export function WorkflowsView() {
   const [templates, setTemplates] = useState<WorkflowTemplate[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
 
   const load = () => api.workflows().then((r) => { setWorkflows(r.workflows); setTemplates(r.templates); });
   useEffect(() => {
@@ -48,7 +50,7 @@ export function WorkflowsView() {
                   <div className="wf-card__head">
                     <div className="wf-card__name">{w.name}</div>
                     <div className="wf-card__actions">
-                      <button type="button" className="wf-btn wf-btn--primary" disabled={busy} onClick={() => void run(() => api.runWorkflow(w.id))}>{t('Run now')}</button>
+                      <button type="button" className="wf-btn wf-btn--primary" disabled={busy} onClick={() => setOpen(w.id)}>{t('Open')}</button>
                       <button type="button" className="wf-btn" disabled={busy} onClick={() => void run(() => api.deleteWorkflow(w.id))}>{t('Delete')}</button>
                     </div>
                   </div>
@@ -79,6 +81,7 @@ export function WorkflowsView() {
           </section>
         </div>
       </div>
+      {open && <WorkflowPanel id={open} onClose={() => setOpen(null)} onChanged={() => { void load(); }} />}
     </main>
   );
 }

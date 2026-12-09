@@ -25,7 +25,7 @@ import { clientOf, clientSuggestion, createClientRow, deleteClientRow, signInLin
 import { getTemplate, listTemplates, templateCategories } from './marketplace.js';
 import { agentCount, createBot, UserError } from './bots.js';
 import { teachRecord, teachStart, teachStop } from './teach.js';
-import { TEMPLATES, createWorkflow, deleteWorkflow, listWorkflows, runWorkflow, type StepSpec } from './workflows.js';
+import { TEMPLATES, createWorkflow, deleteWorkflow, listWorkflows, runWorkflow, type StepSpec, exportWorkflow, getWorkflow, restoreVersion, retryRun, runsOf, stopRun, updateWorkflow, versionsOf } from './workflows.js';
 import { registerChat } from './chat.js';
 import { newConversation, registerThreads } from './threads.js';
 import { registerBotSettings } from './bot-settings.js';
@@ -545,20 +545,65 @@ api.get('/usage', (c) => {
 
 api.get('/workflows', (c) => c.json({ workflows: listWorkflows(c.get('user').id), templates: TEMPLATES }));
 
+api.get('/workflows/:id', (c) => {
+  const w = getWorkflow(c.get('user').id, c.req.param('id'));
+  return w ? c.json({ workflow: w }) : c.json({ error: 'not found' }, 404);
+});
+
+api.patch('/workflows/:id', async (c) => {
+  const p = await c.req.json().catch(() => ({}));
+  return updateWorkflow(c.get('user').id, c.req.param('id'), p) ? c.json({ workflow: getWorkflow(c.get('user').id, c.req.param('id')) }) : c.json({ error: 'not found' }, 404);
+});
+
+api.get('/workflows/:id/versions', (c) => {
+  const v = versionsOf(c.get('user').id, c.req.param('id'));
+  return v ? c.json({ versions: v }) : c.json({ error: 'not found' }, 404);
+});
+
+api.post('/workflows/:id/versions/:version/restore', (c) => {
+  return restoreVersion(c.get('user').id, c.req.param('id'), Number(c.req.param('version'))) ? c.json({ workflow: getWorkflow(c.get('user').id, c.req.param('id')) }) : c.json({ error: 'not found' }, 404);
+});
+
+api.get('/workflows/:id/export', (c) => {
+  const w = exportWorkflow(c.get('user').id, c.req.param('id'));
+  return w ? c.json({ workflow: w }) : c.json({ error: 'not found' }, 404);
+});
+
+api.post('/workflows/import', async (c) => {
+  const p: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  if (p.format !== 'corbot-workflow' || !Array.isArray(p.steps)) return c.json({ error: 'This is not a workflow file.' }, 400);
+  const id = createWorkflow(c.get('user').id, { name: String(p.name ?? 'Workflow'), description: String(p.description ?? ''), steps: p.steps as any, fields: p.fields as any, triggers: p.triggers as any });
+  return c.json({ workflow: getWorkflow(c.get('user').id, id) });
+});
+
+api.get('/workflows/:id/runs', (c) => {
+  const runs = runsOf(c.get('user').id, c.req.param('id'), Number(c.req.query('limit') ?? 20));
+  return runs ? c.json({ runs }) : c.json({ error: 'not found' }, 404);
+});
+
+api.post('/workflow-runs/:runId/stop', (c) => (stopRun(c.get('user').id, c.req.param('runId')) ? c.json({ ok: true }) : c.json({ error: 'not found' }, 404)));
+
+api.post('/workflow-runs/:runId/retry', (c) => {
+  const r = retryRun(c.get('user').id, c.req.param('runId'));
+  return r ? c.json(r) : c.json({ error: 'not found' }, 404);
+});
+
 api.post('/workflows', async (c) => {
-  const body = await c.req.json<{ templateId?: string; name?: string; description?: string; steps?: StepSpec[]; botId?: string }>().catch(() => ({} as any));
+  const body = await c.req.json<{ templateId?: string; name?: string; description?: string; steps?: StepSpec[]; botId?: string; fields?: unknown[]; triggers?: unknown[] }>().catch(() => ({} as any));
   const tpl = TEMPLATES.find((t) => t.id === body.templateId);
   const name = String(body.name ?? tpl?.name ?? '').trim();
   if (!name) return c.json({ error: 'A name is needed.' }, 400);
   const steps = (body.steps ?? tpl?.steps ?? []).filter((s: { prompt?: unknown }) => s && typeof s.prompt === 'string') as StepSpec[];
-  return c.json({ id: createWorkflow(c.get('user').id, { name, description: body.description ?? tpl?.description, steps, botId: body.botId }) });
+  return c.json({ id: createWorkflow(c.get('user').id, { name, description: body.description ?? tpl?.description, steps, botId: body.botId, fields: body.fields as any, triggers: body.triggers as any }) });
 });
 
 api.delete('/workflows/:id', (c) => (deleteWorkflow(c.get('user').id, c.req.param('id')) ? c.json({ ok: true }) : c.json({ error: 'not found' }, 404)));
 
-api.post('/workflows/:id/run', (c) => {
-  const out = runWorkflow(c.get('user').id, c.req.param('id'));
-  return out ? c.json(out) : c.json({ error: 'not found' }, 404);
+api.post('/workflows/:id/run', async (c) => {
+  const { answers } = await c.req.json<{ answers?: Record<string, unknown> }>().catch(() => ({ answers: undefined }));
+  const out = runWorkflow(c.get('user').id, c.req.param('id'), answers);
+  if (!out) return c.json({ error: 'not found' }, 404);
+  return 'error' in out ? c.json(out, 400) : c.json(out);
 });
 
 api.post('/bots/:id/primary', (c) => {

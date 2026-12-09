@@ -68,6 +68,41 @@ addColumn('routine_runs', 'reason', 'TEXT');
 addColumn('routine_runs', 'source', "TEXT NOT NULL DEFAULT 'schedule'");
 addColumn('routine_runs', 'row_seq', 'INTEGER');
 
+/** Workflows: the fields a run answers, how it can be started, and the versions it went through. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS workflow_fields (
+  workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'string',
+  required INTEGER NOT NULL DEFAULT 0,
+  default_value TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL,
+  PRIMARY KEY (workflow_id, name)
+);
+CREATE TABLE IF NOT EXISTS workflow_triggers (
+  workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  schedule TEXT,
+  timezone TEXT NOT NULL DEFAULT 'UTC',
+  event TEXT,
+  token TEXT,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (workflow_id, kind)
+);
+CREATE INDEX IF NOT EXISTS workflow_triggers_token ON workflow_triggers(token);
+CREATE TABLE IF NOT EXISTS workflow_versions (
+  workflow_id TEXT NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  snapshot TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (workflow_id, version)
+);
+`);
+addColumn('workflow_runs', 'source', "TEXT NOT NULL DEFAULT 'manual'");
+addColumn('workflow_runs', 'answers', "TEXT NOT NULL DEFAULT '{}'");
+addColumn('workflow_step_runs', 'position', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('workflow_step_runs', 'ended_at', 'INTEGER');
+
 /** The instructions a Bot was given, version by version, so a change can be taken back. */
 db.exec(`
 CREATE TABLE IF NOT EXISTS bot_instructions (

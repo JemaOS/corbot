@@ -7,6 +7,7 @@ import type { AuthVars } from './lib/auth.js';
 import { listRoutines, toRoutine } from './store.js';
 import { MIN_GAP_MIN, runHistory, runRoutine, scheduleProblem, scheduleRoutine, unscheduleRoutine } from './routines.js';
 import { deleteEventTrigger } from './triggers.js';
+import { runByToken } from './workflows.js';
 
 /** How many calls one webhook accepts in a minute. */
 const HOOK_RATE = 30;
@@ -97,6 +98,12 @@ export function registerHooks(app: Hono) {
 async function hook(c: Context) {
   {
     const token = c.req.param('token') ?? '';
+    // A workflow's address starts with wf_: it goes to the workflow, not to a routine.
+    if (token.startsWith('wf_')) {
+      if (limited(token)) return c.json({ status: 'ignored', reason: 'too many calls' }, 429);
+      const payload = await c.req.json<unknown>().catch(() => null);
+      return c.json(runByToken(token, payload ?? {}));
+    }
     const r = db.prepare('SELECT * FROM routines WHERE webhook_token=?').get(token) as any;
     if (!r) return c.json({ error: 'not found' }, 404);
     if (limited(token)) return c.json({ status: 'ignored', reason: 'too many calls' }, 429);
