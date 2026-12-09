@@ -57,6 +57,28 @@ CREATE TABLE IF NOT EXISTS routine_runs (
 CREATE INDEX IF NOT EXISTS routine_runs_bot_time ON routine_runs(bot_id, scheduled_for);
 `);
 
+/** Library folders: a placement map over the files on disk. Nothing here moves a file. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS library_folders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  bot_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  parent_id TEXT,
+  favorite INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS library_folders_user ON library_folders(user_id, bot_id);
+CREATE TABLE IF NOT EXISTS library_placements (
+  user_id TEXT NOT NULL,
+  file_key TEXT NOT NULL,
+  folder_id TEXT NOT NULL,
+  PRIMARY KEY (user_id, file_key)
+);
+CREATE INDEX IF NOT EXISTS library_placements_folder ON library_placements(folder_id);
+`);
+
 /** Reusable skills of one account. Adding one to a Bot copies it into that Bot's own skills. */
 db.exec(`
 CREATE TABLE IF NOT EXISTS skill_library (
