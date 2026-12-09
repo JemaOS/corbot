@@ -1,5 +1,4 @@
-import type { AgentTemplate, AgentTemplateSummary, Attachment, Bot, ComputerState, LiveState, Routine, Row, Toolkit, User } from '@shared/types';
-import type { Attachment, Bot, ComputerState, LiveState, Routine, Row, Task, Toolkit, User } from '@shared/types';
+import type { AgentTemplate, AgentTemplateSummary, Attachment, Bot, ComputerState, LiveState, Routine, Row, Toolkit, User, Task } from '@shared/types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
