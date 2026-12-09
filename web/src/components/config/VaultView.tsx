@@ -1,14 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavButton } from '../NavButton';
 import { Icon } from '../Icon';
 import { Modal } from '../modals/Modal';
 import { configApi, type VaultItem } from '../../lib/configApi';
 import { useConfigUI } from '../../configStore';
-import { useT } from '../../i18n';
+import { tx, useT } from '../../i18n';
+import { ChevronDown, CreditCard, KeyRound, Upload, UserRound } from 'lucide-react';
 import '../../styles/config.css';
 import { SideIcon } from './SideIcon';
 
-const EMPTY = { name: '', kind: 'login', username: '', secret: '', url: '', bots: [] as string[] };
+type Kind = 'login' | 'card' | 'contact' | 'api_key';
+
+/** The kinds of item, with the label of their tab. */
+const KINDS: [Kind, string][] = [
+  ['login', tx('Logins')],
+  ['card', tx('Cards')],
+  ['contact', tx('Contact info')],
+  ['api_key', tx('API keys')],
+];
+
+const EMPTY = { name: '', kind: 'login' as Kind, username: '', secret: '', url: '', bots: [] as string[] };
 
 /** Full Vault view in the main column: the secrets a Bot may use, and never sees. */
 export function VaultView() {
@@ -17,8 +28,11 @@ export function VaultView() {
   const [bots, setBots] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<'all' | Kind>('all');
+  const [menu, setMenu] = useState(false);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState(EMPTY);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const load = () => configApi.vault().then((r) => { setItems(r.items); setBots(r.bots); });
   useEffect(() => {
@@ -37,26 +51,75 @@ export function VaultView() {
   };
   const names = new Map(bots.map((b) => [b.id, b.name]));
   const toggleBot = (id: string) => setForm((f) => ({ ...f, bots: f.bots.includes(id) ? f.bots.filter((x) => x !== id) : [...f.bots, id] }));
+  const counts = useMemo(() => {
+    const out: Record<string, number> = { all: items?.length ?? 0 };
+    for (const [k] of KINDS) out[k] = (items ?? []).filter((i) => i.kind === k).length;
+    return out;
+  }, [items]);
+  const shown = (items ?? []).filter((i) => tab === 'all' || i.kind === tab);
+  const openNew = (kind: Kind) => { setForm({ ...EMPTY, kind }); setMenu(false); setCreating(true); };
+
+  /** A CSV file with name,kind,username,secret,url: one item per line. */
+  const importCsv = (file: File) => {
+    file.text().then((text) => {
+      const rows = text.split(/\r?\n/).filter((l) => l.trim()).slice(1);
+      return run(async () => {
+        for (const line of rows) {
+          const [name, kind, username, secret, url] = line.split(',').map((c) => c.trim());
+          if (name && secret) await configApi.createVaultItem({ name, kind: KINDS.some(([k]) => k === kind) ? kind : 'login', username: username ?? '', secret, url: url ?? '', bots: [] });
+        }
+      });
+    }).catch((e) => setError((e as Error).message));
+  };
 
   return (
     <main className="chat tasks-view">
       <header className="tasks-view__header">
         <NavButton />
         <div className="tasks-view__title">{t('Vault')}</div>
-        <button type="button" className="btn btn--secondary btn--sm" onClick={() => setCreating(true)}>{t('New item')}</button>
       </header>
       <div className="tasks-view__scroll">
         <div className="vt__inner">
-          <p className="vt__sub">{t('A Bot can type these into a page without ever seeing them.')}</p>
+          <div className="vt__head">
+            <div>
+              <h2 className="vt__title">{t('Saved items')}</h2>
+              <p className="vt__sub">{t('Each item is for the Bots you choose. A Bot types passwords, card numbers and codes into the page, so it never sees them. It reads API keys from a file, not from the chat.')}</p>
+            </div>
+            <div className="vt__new">
+              <button type="button" className="btn btn--primary btn--sm vt__new-btn" onClick={() => setMenu((v) => !v)} aria-expanded={menu} aria-haspopup="menu">
+                {t('New item')} <ChevronDown size={14} strokeWidth={2} aria-hidden />
+              </button>
+              {menu && (
+                <div className="vt__menu" role="menu">
+                  <button type="button" role="menuitem" onClick={() => openNew('login')}><KeyRound size={16} strokeWidth={1.7} aria-hidden />{t('Login')}</button>
+                  <button type="button" role="menuitem" onClick={() => openNew('card')}><CreditCard size={16} strokeWidth={1.7} aria-hidden />{t('Card')}</button>
+                  <button type="button" role="menuitem" onClick={() => openNew('contact')}><UserRound size={16} strokeWidth={1.7} aria-hidden />{t('Contact info')}</button>
+                  <button type="button" role="menuitem" onClick={() => openNew('api_key')}><KeyRound size={16} strokeWidth={1.7} aria-hidden />{t('API key')}</button>
+                  <button type="button" role="menuitem" className="vt__menu-sep" onClick={() => { setMenu(false); fileRef.current?.click(); }}><Upload size={16} strokeWidth={1.7} aria-hidden />{t('Import from CSV')}</button>
+                </div>
+              )}
+              <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) importCsv(f); e.currentTarget.value = ''; }} />
+            </div>
+          </div>
+
+          <div className="vt__tabs" role="tablist" aria-label={t('Saved items')}>
+            <button type="button" role="tab" aria-selected={tab === 'all'} className={tab === 'all' ? 'is-active' : ''} onClick={() => setTab('all')}>{t('All')} <span>{counts.all}</span></button>
+            {KINDS.map(([k, label]) => (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-active' : ''} onClick={() => setTab(k)}>{t(label)} <span>{counts[k]}</span></button>
+            ))}
+          </div>
+
           {error && <div className="card__error">{error}</div>}
           {items === null && !error && <div className="cfg-empty">{t('Loading…')}</div>}
-          {items && items.length === 0 && <div className="cfg-empty">{t('Nothing saved yet.')}</div>}
-          {items && items.length > 0 && (
+          {items && shown.length === 0 && !error && (
+            <div className="vt__empty">{t('Nothing saved yet. Add a login, a card, contact info or an API key with New item.')}</div>
+          )}
+          {shown.length > 0 && (
             <div className="vt-rows">
-              {items.map((it) => (
+              {shown.map((it) => (
                 <div key={it.id} className="vt-row">
                   <div className="vt-row__body">
-                    <div className="vt-row__name">{it.name} <span className="vt-chip">{it.kind === 'api_key' ? t('API keys') : t('Logins')}</span></div>
+                    <div className="vt-row__name">{it.name} <span className="vt-chip">{t(KINDS.find(([k]) => k === it.kind)?.[1] ?? 'Logins')}</span></div>
                     <div className="vt-row__meta">{[it.username, it.url].filter(Boolean).join(' · ')}</div>
                     <div className="vt-row__bots">{it.bots.map((id) => <span key={id} className="vt-chip">{names.get(id) ?? ''}</span>)}</div>
                   </div>
@@ -74,13 +137,12 @@ export function VaultView() {
             <button type="button" className="modal__close" onClick={() => setCreating(false)} aria-label={t('Close')}><Icon name="close" size={14} opacity={0.68} /></button>
           </div>
           <div className="vt-form">
-            <input className="text-input" placeholder={t('Name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label={t('Name')} />
-            <select className="text-input" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })} aria-label={t('New item')}>
-              <option value="login">{t('Logins')}</option>
-              <option value="api_key">{t('API keys')}</option>
+            <select className="text-input" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as Kind })} aria-label={t('New item')}>
+              {KINDS.map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}
             </select>
-            <input className="text-input" placeholder={t('Username')} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} aria-label={t('Username')} />
-            <input className="text-input" type="password" placeholder={t('Value')} value={form.secret} onChange={(e) => setForm({ ...form, secret: e.target.value })} aria-label={t('Value')} />
+            <input className="text-input" placeholder={t('Name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label={t('Name')} />
+            <input className="text-input" placeholder={form.kind === 'card' ? t('Card number') : form.kind === 'contact' ? t('Email or phone') : t('Username')} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} aria-label={t('Username')} />
+            <input className="text-input" type="password" placeholder={form.kind === 'card' ? t('Code') : t('Value')} value={form.secret} onChange={(e) => setForm({ ...form, secret: e.target.value })} aria-label={t('Value')} />
             <input className="text-input" placeholder={t('Website')} value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} aria-label={t('Website')} />
             <div className="vt-form__bots">
               <div className="section-label">{t('For these Bots')}</div>

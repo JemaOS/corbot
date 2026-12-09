@@ -212,7 +212,7 @@ configApi.post('/vault', async (c) => {
   if (!name || !secret) return c.json({ error: 'A name and a value are needed.' }, 400);
   const id = newId('vlt');
   db.prepare('INSERT INTO vault_items(id,user_id,name,kind,username,secret,url,bots,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
-    .run(id, userId, name, body.kind === 'api_key' ? 'api_key' : 'login', String(body.username ?? '').slice(0, 200), seal(secret), String(body.url ?? '').slice(0, 500), JSON.stringify((body.bots ?? []).slice(0, 50)), now(), now());
+    .run(id, userId, name, ['login', 'card', 'contact', 'api_key'].includes(String(body.kind)) ? String(body.kind) : 'login', String(body.username ?? '').slice(0, 200), seal(secret), String(body.url ?? '').slice(0, 500), JSON.stringify((body.bots ?? []).slice(0, 50)), now(), now());
   return c.json({ item: toVaultItem(db.prepare('SELECT * FROM vault_items WHERE id=?').get(id)) });
 });
 
