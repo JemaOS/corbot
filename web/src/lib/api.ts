@@ -1,4 +1,4 @@
-import type { Attachment, Bot, ComputerState, LiveState, Routine, Row, Toolkit, User } from '@shared/types';
+import type { Attachment, Bot, ComputerState, LiveState, Routine, Row, Task, Toolkit, User } from '@shared/types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -47,6 +47,7 @@ export const api = {
   update: () => req<{ ok: true }>('POST', '/update'),
 
   bots: () => req<{ bots: Bot[]; live: LiveState[] }>('GET', '/bots'),
+  tasks: () => req<{ tasks: Task[] }>('GET', '/tasks'),
   createBot: (b: Pick<Bot, 'name' | 'avatarShape' | 'avatarColor' | 'mode'>) => req<{ bot: Bot }>('POST', '/bots', b),
   markRead: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/read`),
   rows: (id: string) => req<{ generation: number; rows: Row[] }>('GET', `/bots/${id}/rows`),

@@ -15,6 +15,7 @@ import { CreateGroupModal } from './components/modals/CreateGroupModal';
 import { SearchModal } from './components/modals/SearchModal';
 import { ConfigLayer } from './components/config/ConfigLayer';
 import { TasksView } from './components/config/TasksView';
+import { ThreadsView } from './components/config/ThreadsView';
 import { useConfigUI } from './configStore';
 import { NARROW, OVERLAY_DETAILS, useKeyboardInset, useMediaQuery } from './lib/responsive';
 
@@ -74,7 +75,7 @@ function Shell() {
       <Sidebar />
       {/* Backdrops for the drawers; responsive.css shows them only at the widths where the sidebar or the details panel floats. */}
       {navOpen && <div className="app__backdrop app__backdrop--nav" onClick={() => useStore.setState({ navOpen: false })} aria-hidden />}
-      {view === 'tasks' ? <TasksView /> : <ChatView />}
+      {view === 'tasks' ? <TasksView /> : view === 'threads' ? <ThreadsView /> : <ChatView />}
       {detailsOpen && hasBot && view === 'chat' && <div className="app__backdrop app__backdrop--details" onClick={() => useStore.getState().set({ detailsOpen: false })} aria-hidden />}
       {detailsOpen && hasBot && view === 'chat' && <DetailsPanel />}
       {modal === 'create' && <CreateBotModal />}
