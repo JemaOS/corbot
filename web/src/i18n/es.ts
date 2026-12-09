@@ -670,6 +670,9 @@ const dict: Record<string, string> = {
   "Other": "Otros",
   "No file yet.": "Aún no hay archivos.",
   "Search the library": "Buscar en la biblioteca",
+  "Waiting for you": "Espera tu respuesta",
+  "and {n} more": "y {n} más",
+  "Deny": "Denegar",
 };
 
 export default dict;
