@@ -730,6 +730,10 @@ const dict: Record<string, string> = {
   "Value": "Valor",
   "For these Bots": "Para estes Bots",
   "A Bot can type these into a page without ever seeing them.": "Um Bot pode escrevê-los numa página sem nunca os ver.",
+  "Workflows": "Workflows",
+  "Start from a template": "Partir de um modelo",
+  "Last run": "Última execução",
+  "No workflow yet.": "Ainda não há workflows.",
 };
 
 export default dict;

@@ -6,6 +6,8 @@ import path from 'node:path';
 import type { Server } from 'node:http';
 import { env } from './env.js';
 import { api, purgeDeletedBots } from './routes.js';
+import { api } from './routes.js';
+import { closeStaleRuns } from './workflows.js';
 import { attachVncRelay } from './vnc.js';
 import { initRoutines } from './routines.js';
 import { initTriggers } from './triggers.js';
@@ -33,6 +35,7 @@ expireStaleApprovals();
 // Bots deleted long ago are gone for good: once at start, then every few hours.
 void purgeDeletedBots();
 setInterval(() => { void purgeDeletedBots(); }, 6 * 3600_000).unref();
+closeStaleRuns();
 
 const app = new Hono();
 app.get('/api/health', (c) => c.json({ ok: true, engine: 'hermes' }));

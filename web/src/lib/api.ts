@@ -53,6 +53,17 @@ export interface UsageReport {
   byBot: { botId: string; name: string | null; turns: number; total: number }[];
   daily: { days: string[]; providers: string[]; totals: number[]; byProvider: number[][] };
 }
+/** A workflow: a chain of steps a Bot runs one after the other. */
+export interface WorkflowStep { id: string; kind: string; botId: string | null; prompt: string }
+export interface Workflow {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: number;
+  steps: WorkflowStep[];
+  lastRun: { status: string; error: string | null; created_at: number } | null;
+}
+export interface WorkflowTemplate { id: string; name: string; description: string; steps: { kind: string; prompt: string }[] }
 
 export interface RoomMember { id: string; name: string; label: string; avatarShape: string; avatarColor: string }
 
@@ -73,6 +84,10 @@ export const api = {
   schedule: (from: number, to: number, botId?: string) => req<{ runs: ScheduleEntry[]; upcoming: ScheduleEntry[] }>('GET', `/schedule?from=${from}&to=${to}${botId ? `&botId=${encodeURIComponent(botId)}` : ''}`),
   tasks: () => req<{ tasks: Task[] }>('GET', '/tasks'),
   usage: (days: number, botId?: string) => req<UsageReport>('GET', `/usage?days=${days}${botId ? `&botId=${encodeURIComponent(botId)}` : ''}`),
+  workflows: () => req<{ workflows: Workflow[]; templates: WorkflowTemplate[] }>('GET', '/workflows'),
+  createWorkflow: (input: { templateId?: string; name?: string; description?: string; steps?: { kind: string; prompt: string }[]; botId?: string }) => req<{ id: string }>('POST', '/workflows', input),
+  deleteWorkflow: (id: string) => req<{ ok: true }>('DELETE', `/workflows/${id}`),
+  runWorkflow: (id: string) => req<{ runId: string }>('POST', `/workflows/${id}/run`),
   createBot: (b: Pick<Bot, 'name' | 'avatarShape' | 'avatarColor' | 'mode'>) => req<{ bot: Bot }>('POST', '/bots', b),
   /** Ready-made agents: the list, one of them in full, and adding one to this account. */
   marketplaceAgents: () => req<{ agents: AgentTemplateSummary[]; categories: string[] }>('GET', '/marketplace/agents'),
