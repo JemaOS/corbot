@@ -112,13 +112,14 @@ Today: chains of steps with templates, run on demand.
 
 ## 7. Routines and calendar
 
-- [ ] **P1·M** Rich schedules: hourly, daily, weekdays, weekly, monthly, interval, advanced, free cron,
-      once (then paused); a time zone per routine.
-- [ ] **P1·M** Policies: what to do when the Bot is busy (wait or skip), missed occurrences (skip or
-      run once), usage limit.
-- [ ] **P1·S** Run history: status, "ran late", failure reason, link to the message.
-- [ ] **P1·M** Inbound webhooks per routine: URL and secret, event type, filters, receipts (started or
-      ignored, with the reason); event data is marked as data, never as instructions.
+- [x] **P1·M** Rich schedules: hourly, daily, weekdays, weekly, monthly, every N minutes, free cron,
+      once (then paused); a time zone per routine; nothing runs more often than every three minutes.
+- [x] **P1·M** Policies: wait or skip when the Bot is busy, skip or run once for a missed occurrence,
+      an optional daily token limit.
+- [~] **P1·S** Run history is in (status, reason, source, "ran late"); the link to the message remains.
+- [x] **P1·M** Inbound webhooks per routine: its own address, an optional event type, receipts
+      (started or ignored, with the reason), rate limit; event data is marked as data, never as
+      instructions.
 - [ ] **P2·M** Quiet runs (no notification), a check script before a run, run in its own thread.
 - [ ] **P2·S** Calendar: create a routine from a slot; open the routine or the Bot.
 - [ ] **P3·M** Result destinations with delivery states and a resend button.
