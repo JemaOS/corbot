@@ -242,3 +242,14 @@
 .client-card__client { font-size: var(--text-xs); color: var(--color-text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .onboarding__actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+
+/* ---------- App page ---------- */
+.app-row-wrap { cursor: pointer; border-radius: var(--radius-md); }
+.app-row-wrap:hover { background: var(--color-bg-hover); }
+.app-page { padding: 4px 4px 16px; }
+.app-page__head { display: flex; align-items: center; gap: 14px; padding: 12px 0 16px; }
+.app-page__titles { flex: 1; min-width: 0; }
+.app-page__name { font-size: 17px; font-weight: 600; color: var(--color-text-primary); }
+.app-page__desc { margin-top: 2px; font-size: 13px; color: var(--color-text-secondary); }
+.app-page__cats { margin-top: 4px; font-size: 12px; color: var(--color-text-tertiary); }
+.app-page__bot { cursor: pointer; }

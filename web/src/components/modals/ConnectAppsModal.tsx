@@ -6,6 +6,7 @@ import { t, tx, useT } from '../../i18n';
 import { useStore } from '../../store';
 import { Icon } from '../Icon';
 import { Menu } from '../Menu';
+import { AppPage } from './AppPage';
 import { ToolkitLogo } from '../ToolkitLogo';
 import { Modal } from './Modal';
 
@@ -69,15 +70,19 @@ function AppRow({ app, onChanged }: { app: Toolkit; onChanged: () => void }) {
   );
 }
 
-function Grid({ apps, onChanged }: { apps: Toolkit[]; onChanged: () => void }) {
+function Grid({ apps, onChanged, onOpen }: { apps: Toolkit[]; onChanged: () => void; onOpen: (slug: string) => void }) {
   return (
     <div className="app-grid">
-      {apps.map((a) => <AppRow key={a.slug} app={a} onChanged={onChanged} />)}
+      {apps.map((a) => (
+        <div key={a.slug} className="app-row-wrap" onClick={() => onOpen(a.slug)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(a.slug); }}>
+          <AppRow app={a} onChanged={onChanged} />
+        </div>
+      ))}
     </div>
   );
 }
 
-function Section({ title, apps, onViewAll, onChanged }: { title: string; apps: Toolkit[]; onViewAll?: () => void; onChanged: () => void }) {
+function Section({ title, apps, onViewAll, onChanged, onOpen }: { title: string; apps: Toolkit[]; onViewAll?: () => void; onChanged: () => void; onOpen: (slug: string) => void }) {
   const t = useT();
   if (!apps.length) return null;
   return (
@@ -86,7 +91,7 @@ function Section({ title, apps, onViewAll, onChanged }: { title: string; apps: T
         <span className="apps-section__title">{title}</span>
         {onViewAll && <button type="button" className="link-btn link-btn--small" onClick={onViewAll}>{t('View all')}</button>}
       </div>
-      <Grid apps={apps} onChanged={onChanged} />
+      <Grid apps={apps} onChanged={onChanged} onOpen={onOpen} />
     </section>
   );
 }
@@ -98,6 +103,7 @@ export function ConnectAppsModal() {
   const primary = useStore((s) => s.bots.find((b) => b.isPrimary));
   const close = useCallback(() => setModal(null), [setModal]);
   const [view, setView] = useState<View>({ kind: 'all' });
+  const [page, setPage] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
   const [data, setData] = useState<AppsResponse | null>(null);
@@ -146,20 +152,21 @@ export function ConnectAppsModal() {
   const moreActive = activeCategory !== null && !PILLS.some((p) => p.category === activeCategory);
 
   let body: React.ReactNode;
-  if (error) body = <div className="apps-empty">{t('Couldn’t load apps. {error}', { error })}</div>;
+  if (page) body = <AppPage slug={page} onClose={() => setPage(null)} onChanged={refresh} />;
+  else if (error) body = <div className="apps-empty">{t('Couldn’t load apps. {error}', { error })}</div>;
   else if (!data && loading) body = <div className="apps-empty">{t('Loading apps…')}</div>;
-  else if (view.kind === 'connected') body = connectedApps.length ? <Section title={t('Connected')} apps={connectedApps} onChanged={refresh} /> : <div className="apps-empty">{t('No apps connected yet.')}</div>;
+  else if (view.kind === 'connected') body = connectedApps.length ? <Section title={t('Connected')} apps={connectedApps} onChanged={refresh} onOpen={setPage} /> : <div className="apps-empty">{t('No apps connected yet.')}</div>;
   else if (searching || view.kind === 'category') {
     body = apps.length ? (
-      <Section title={searching ? (activeCategory ? t('Results in {category}', { category: pillLabel(activeCategory) }) : t('Results')) : pillLabel(activeCategory!)} apps={apps} onChanged={refresh} />
+      <Section title={searching ? (activeCategory ? t('Results in {category}', { category: pillLabel(activeCategory) }) : t('Results')) : pillLabel(activeCategory!)} apps={apps} onChanged={refresh} onOpen={setPage} />
     ) : <div className="apps-empty">{t('No apps match “{query}”.', { query: debounced })}</div>;
   } else {
     body = (
       <>
-        <Section title={t('Picked for you')} apps={apps.slice(0, 6)} onChanged={refresh} />
+        <Section title={t('Picked for you')} apps={apps.slice(0, 6)} onChanged={refresh} onOpen={setPage} />
         {PILLS.map((p) => {
           const list = apps.filter((a) => a.categories.includes(p.category));
-          return <Section key={p.category} title={t(p.label)} apps={list.slice(0, 4)} onViewAll={list.length > 2 ? () => setView({ kind: 'category', category: p.category }) : undefined} onChanged={refresh} />;
+          return <Section key={p.category} title={t(p.label)} apps={list.slice(0, 4)} onViewAll={list.length > 2 ? () => setView({ kind: 'category', category: p.category }) : undefined} onChanged={refresh} onOpen={setPage} />;
         })}
       </>
     );

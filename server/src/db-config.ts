@@ -68,6 +68,26 @@ addColumn('routine_runs', 'reason', 'TEXT');
 addColumn('routine_runs', 'source', "TEXT NOT NULL DEFAULT 'schedule'");
 addColumn('routine_runs', 'row_seq', 'INTEGER');
 
+/** Which Bots may use a connected app, and the outside addresses that may call in with a signature. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS app_access (
+  user_id TEXT NOT NULL,
+  toolkit TEXT NOT NULL,
+  bot_id TEXT NOT NULL,
+  allowed INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (user_id, toolkit, bot_id)
+);
+CREATE TABLE IF NOT EXISTS webhook_endpoints (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  secret TEXT NOT NULL,
+  bot_id TEXT,
+  workflow_id TEXT,
+  created_at INTEGER NOT NULL
+);
+`);
+
 /** Workflows: the fields a run answers, how it can be started, and the versions it went through. */
 db.exec(`
 CREATE TABLE IF NOT EXISTS workflow_fields (

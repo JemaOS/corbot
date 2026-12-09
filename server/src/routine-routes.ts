@@ -8,6 +8,7 @@ import { listRoutines, toRoutine } from './store.js';
 import { MIN_GAP_MIN, runHistory, runRoutine, scheduleProblem, scheduleRoutine, unscheduleRoutine } from './routines.js';
 import { deleteEventTrigger } from './triggers.js';
 import { runByToken } from './workflows.js';
+import { receiveSigned } from './app-access.js';
 
 /** How many calls one webhook accepts in a minute. */
 const HOOK_RATE = 30;
@@ -87,6 +88,13 @@ export function registerRoutines(api: Hono<AuthVars>) {
 
 /** The public end a webhook calls. No account is needed: the token in the URL is the proof. */
 export function registerHooks(app: Hono) {
+  // A signed call: the signature over the moment and the exact bytes is the proof.
+  app.post('/hooks/signed/:id', async (c) => {
+    const raw = await c.req.text();
+    const r = receiveSigned(c.req.param('id') ?? '', c.req.header('x-corbot-timestamp') ?? null, c.req.header('x-corbot-signature') ?? null, raw);
+    return c.json(r.body, r.status as any);
+  });
+
   app.post('/hooks/:token', async (c) => {
     try { return await hook(c); } catch (e: any) {
       console.error('[hooks] call failed', e?.stack ?? e);

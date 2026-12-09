@@ -30,6 +30,7 @@ import { registerChat } from './chat.js';
 import { newConversation, registerThreads } from './threads.js';
 import { registerBotSettings } from './bot-settings.js';
 import { registerRoutines } from './routine-routes.js';
+import { accessRules, createHook, deleteHook, listHooks, setAccess } from './app-access.js';
 
 export const api = new Hono<AuthVars>();
 
@@ -892,6 +893,40 @@ api.get('/apps', async (c) => {
   const connectedApps = all.filter((t) => connected.has(t.slug)).map((t) => ({ ...t, connected: true }));
   return c.json({ apps: items.slice(0, Number(c.req.query('limit') ?? 120)), connected: [...connected], connectedApps, categories, total: items.length });
 });
+
+/** One app: what it is, whether it is connected, which Bots may use it, and what was always allowed. */
+api.get('/apps/:slug', async (c) => {
+  const user = c.get('user');
+  const slug = c.req.param('slug');
+  const [info, connected] = await Promise.all([toolkitInfo(slug).catch(() => undefined), connectedToolkits(user.id).catch(() => new Set<string>())]);
+  if (!info) return c.json({ error: 'not found' }, 404);
+  const rules = accessRules(user.id, slug);
+  const bots = listBots(user.id).filter((b) => b.kind !== 'room').map((b) => ({ id: b.id, name: b.name, allowed: rules.length ? !!rules.find((r) => r.botId === b.id)?.allowed : true }));
+  const policies = (db.prepare("SELECT tool, mode FROM policies WHERE user_id=? AND tool LIKE ?").all(user.id, `${slug.toUpperCase()}_%`) as any[]).map((p) => ({ tool: p.tool, mode: p.mode }));
+  return c.json({ app: { ...info, connected: connected.has(slug) }, bots, policies });
+});
+
+api.post('/apps/:slug/access', async (c) => {
+  const user = c.get('user');
+  const { botId, allowed }: { botId?: string; allowed?: boolean } = await c.req.json<{ botId?: string; allowed?: boolean }>().catch(() => ({}));
+  if (!botId || !ownBot(user.id, botId)) return c.json({ error: 'not found' }, 404);
+  // The first rule makes the app closed to every Bot that is not named in a rule.
+  const rules = accessRules(user.id, c.req.param('slug'));
+  if (!rules.length) for (const b of listBots(user.id)) if (b.kind !== 'room') setAccess(user.id, c.req.param('slug'), b.id, true);
+  setAccess(user.id, c.req.param('slug'), botId, !!allowed);
+  return c.json({ ok: true });
+});
+
+// ---------- signed webhooks ----------
+
+api.get('/webhooks', (c) => c.json({ webhooks: listHooks(c.get('user').id) }));
+api.post('/webhooks', async (c) => {
+  const user = c.get('user');
+  const p: { name?: string; botId?: string; workflowId?: string } = await c.req.json<{ name?: string; botId?: string; workflowId?: string }>().catch(() => ({}));
+  if (p.botId && !ownBot(user.id, p.botId)) return c.json({ error: 'not found' }, 404);
+  return c.json(createHook(user.id, p));
+});
+api.delete('/webhooks/:id', (c) => (deleteHook(c.get('user').id, c.req.param('id')) ? c.json({ ok: true }) : c.json({ error: 'not found' }, 404)));
 
 api.post('/apps/:slug/connect', async (c) => {
   const user = c.get('user');
