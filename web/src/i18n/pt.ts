@@ -782,6 +782,16 @@ const dict: Record<string, string> = {
   "Confirm delete": "Confirmar a eliminação",
   "Pinned": "Fixada",
   "New": "Novo",
+  "Archive": "Arquivar",
+  "Archived ({n})": "Arquivadas ({n})",
+  "Conversation actions": "Ações da conversa",
+  "Rename": "Mudar o nome",
+  "This Bot is working. Stop it or wait, then open the conversation.": "Este Bot está a trabalhar. Pare-o ou espere e depois abra a conversa.",
+  "This Bot is working. Stop it or wait, then start a conversation.": "Este Bot está a trabalhar. Pare-o ou espere e depois inicie uma conversa.",
+  "Bot actions": "Ações do Bot",
+  "Hidden ({n})": "Ocultos ({n})",
+  "Mark as read": "Marcar como lida",
+  "Show": "Mostrar",
 };
 
 export default dict;

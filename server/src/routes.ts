@@ -27,6 +27,7 @@ import { agentCount, createBot, UserError } from './bots.js';
 import { teachRecord, teachStart, teachStop } from './teach.js';
 import { TEMPLATES, createWorkflow, deleteWorkflow, listWorkflows, runWorkflow, type StepSpec } from './workflows.js';
 import { registerChat } from './chat.js';
+import { newConversation, registerThreads } from './threads.js';
 
 export const api = new Hono<AuthVars>();
 
@@ -195,8 +196,15 @@ const ownBot = (userId: string, id: string) => {
 };
 
 registerChat(api, ownBot);
+registerThreads(api, ownBot);
 
 api.get('/bots', (c) => c.json({ bots: listBots(c.get('user').id), live: allLive(c.get('user').id) }));
+
+/** Bots put out of sight: they keep working, they are only not in the list. */
+api.get('/bots/hidden', (c) => {
+  const rows = db.prepare('SELECT * FROM bots WHERE user_id=? AND COALESCE(hidden,0)=1 AND deleted_at IS NULL ORDER BY updated_at DESC').all(c.get('user').id) as any[];
+  return c.json({ bots: rows.map((r) => getBot(r.id)) });
+});
 
 api.post('/bots', async (c) => {
   const body = await c.req.json();
@@ -322,7 +330,7 @@ api.patch('/bots/:id', async (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   const p = await c.req.json();
-  const cols: Record<string, string> = { name: 'name', label: 'label', description: 'description', instructions: 'instructions', avatarShape: 'avatar_shape', avatarColor: 'avatar_color', mode: 'mode', effort: 'effort', pinned: 'pinned', voice: 'voice', voiceSpeed: 'voice_speed', voiceLanguage: 'voice_language' };
+  const cols: Record<string, string> = { name: 'name', label: 'label', description: 'description', instructions: 'instructions', avatarShape: 'avatar_shape', avatarColor: 'avatar_color', mode: 'mode', effort: 'effort', pinned: 'pinned', hidden: 'hidden', voice: 'voice', voiceSpeed: 'voice_speed', voiceLanguage: 'voice_language' };
   for (const [k, col] of Object.entries(cols)) {
     if (p[k] !== undefined) db.prepare(`UPDATE bots SET ${col}=?, updated_at=? WHERE id=?`).run(typeof p[k] === 'boolean' ? (p[k] ? 1 : 0) : p[k], now(), b.id);
   }
@@ -637,7 +645,7 @@ api.post('/bots/:id/fresh', (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   interrupt(b.id);
-  clearConversation(b.id);
+  newConversation(b.id);
   emitBot(b.id);
   return c.json({ ok: true });
 });

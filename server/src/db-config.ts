@@ -57,6 +57,20 @@ CREATE TABLE IF NOT EXISTS routine_runs (
 CREATE INDEX IF NOT EXISTS routine_runs_bot_time ON routine_runs(bot_id, scheduled_for);
 `);
 
+/** Threads: what is known about each conversation of a Bot, beyond its rows. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS threads (
+  bot_id TEXT NOT NULL,
+  generation INTEGER NOT NULL,
+  title TEXT,
+  archived_at INTEGER,
+  deleted_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (bot_id, generation)
+);
+`);
+
 /** Reactions and pins on the rows of a conversation. Both belong to one generation of that conversation. */
 db.exec(`
 CREATE TABLE IF NOT EXISTS row_reactions (
