@@ -30,6 +30,8 @@ export interface LibraryListing { status: 'ok' | 'asleep' | 'error'; path: strin
 export interface LibraryEntry { botId: string; botName: string; path: string; name: string; size: number; modifiedAt: number; kind: string }
 /** A reusable skill of the account, and the Bots it has been added to. */
 export interface LibrarySkill { id: string; name: string; description: string; body: string; createdAt: number; updatedAt: number; bots: string[] }
+/** A saved secret. The value itself never leaves the server. */
+export interface VaultItem { id: string; name: string; kind: string; username: string; url: string; bots: string[]; createdAt: number; updatedAt: number }
 
 export interface ComputerDetails {
   computer: ComputerState;
@@ -47,6 +49,9 @@ export const configApi = {
   importLibrarySkill: (url: string) => req<{ skill: LibrarySkill }>('POST', '/skills/library/import', { url }),
   deleteLibrarySkill: (id: string) => req<{ ok: true }>('DELETE', `/skills/library/${id}`),
   addLibrarySkill: (id: string, botId: string) => req<{ ok: true }>('POST', `/skills/library/${id}/add`, { botId }),
+  vault: () => req<{ items: VaultItem[]; bots: { id: string; name: string }[] }>('GET', '/vault'),
+  createVaultItem: (item: { name: string; kind: string; username: string; secret: string; url: string; bots: string[] }) => req<{ item: VaultItem }>('POST', '/vault', item),
+  deleteVaultItem: (id: string) => req<{ ok: true }>('DELETE', `/vault/${id}`),
   updateBot: (botId: string, p: BotPatch) => req<{ bot: Bot }>('PATCH', `/bots/${botId}`, p),
   deleteBot: (botId: string) => req<{ ok: true; undoForMs: number }>('DELETE', `/bots/${botId}`),
   undeleteBot: (botId: string) => req<{ bot: Bot }>('POST', `/bots/${botId}/undelete`),

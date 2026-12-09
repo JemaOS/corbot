@@ -721,6 +721,15 @@ const dict: Record<string, string> = {
   "Deleted Bot": "Bot eliminado",
   "No usage yet.": "Ainda sem utilização.",
   "What the Bots cost, as the engine reports it.": "O que os Bots consomem, segundo o motor.",
+  "Vault": "Cofre",
+  "Logins": "Acessos",
+  "API keys": "Chaves de API",
+  "New item": "Novo elemento",
+  "Nothing saved yet.": "Ainda nada guardado.",
+  "Username": "Nome de utilizador",
+  "Value": "Valor",
+  "For these Bots": "Para estes Bots",
+  "A Bot can type these into a page without ever seeing them.": "Um Bot pode escrevê-los numa página sem nunca os ver.",
 };
 
 export default dict;

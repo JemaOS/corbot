@@ -11,6 +11,8 @@ import { setCheckins } from '../proactive.js';
 import { createRoom, postToRoom } from './rooms.js';
 import { createBot } from '../bots.js';
 import { syncPersona } from '../engine.js';
+import { screens } from '../screens.js';
+import { openVault } from '../vault.js';
 import type { ActivityKind } from '../types.js';
 import { Cron } from 'croner';
 
@@ -187,6 +189,23 @@ const ALL_TOOLS: ToolDef[] = [
       try { await syncPersona(b.id); } catch { /* the next turn picks the new instructions up anyway */ }
       hub.emit(ctx.userId, { type: 'roster' });
       return { output: JSON.stringify({ ok: true, bot: next.name }), summary: `Updated ${next.name}` };
+    name: 'fill_secret',
+    description: 'Type a saved secret into the field that has the focus on your screen. You never see the value: name the saved item and say which field it is (username or password).',
+    parameters: obj({
+      item: { type: 'string', description: 'The saved item, by name' },
+      field: { type: 'string', description: '"username" or "password"' },
+    }, ['item', 'field']),
+    activity: 'on_its_computer',
+    label: 'Filling in a saved secret',
+    impl: async (a, ctx) => {
+      const row = db.prepare('SELECT * FROM vault_items WHERE user_id=? AND lower(name)=lower(?)').get(ctx.userId, String(a.item).trim()) as any;
+      if (!row) return { output: `Nothing is saved under "${a.item}".` };
+      const scr = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(ctx.botId) as any;
+      if (!scr) return { output: 'Your screen is not open, so nothing could be typed.' };
+      const value = String(a.field).toLowerCase() === 'username' ? String(row.username ?? '') : openVault(row.secret);
+      if (!value) return { output: 'That item has no value for this field.' };
+      await screens.input(scr.screen_id, { type: 'text', text: value });
+      return { output: 'Typed into the focused field. The value stays hidden from you.', summary: 'Filled in a saved secret' };
     },
   },
   {

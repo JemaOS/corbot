@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { env } from './env.js';
 import { emitBot, getBotRow, listBots, listRoutines, listTasks } from './store.js';
+import { seal } from './vault.js';
 import { computerState, readyScreen, resetBotScreen } from './computer.js';
 import { box } from './box.js';
 import { openTerminal } from './desk.js';
@@ -166,6 +167,35 @@ configApi.post('/skills/library/:id/add', async (c) => {
   if (!cur || !b) return c.json({ error: 'not found' }, 404);
   if (db.prepare('SELECT id FROM skills WHERE bot_id=? AND lower(name)=lower(?)').get(b.id, cur.name)) return c.json({ ok: true });
   db.prepare('INSERT INTO skills(id,bot_id,name,body,description,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(newId('skl'), b.id, cur.name, cur.body, cur.description ?? '', now(), now());
+// ---------- vault: secrets a Bot can use without ever seeing ----------
+
+const toVaultItem = (r: any) => ({
+  id: r.id, name: r.name, kind: r.kind, username: r.username ?? '', url: r.url ?? '',
+  bots: JSON.parse(r.bots ?? '[]') as string[], createdAt: r.created_at, updatedAt: r.updated_at,
+});
+
+configApi.get('/vault', (c) => {
+  const userId = c.get('user').id;
+  const rows = db.prepare('SELECT * FROM vault_items WHERE user_id=? ORDER BY name COLLATE NOCASE').all(userId) as any[];
+  return c.json({ items: rows.map(toVaultItem), bots: listBots(userId).map((b) => ({ id: b.id, name: b.name })) });
+});
+
+configApi.post('/vault', async (c) => {
+  const userId = c.get('user').id;
+  const body = await c.req.json<{ name?: string; kind?: string; username?: string; secret?: string; url?: string; bots?: string[] }>().catch(() => ({} as any));
+  const name = String(body.name ?? '').trim().slice(0, 80);
+  const secret = String(body.secret ?? '');
+  if (!name || !secret) return c.json({ error: 'A name and a value are needed.' }, 400);
+  const id = newId('vlt');
+  db.prepare('INSERT INTO vault_items(id,user_id,name,kind,username,secret,url,bots,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .run(id, userId, name, body.kind === 'api_key' ? 'api_key' : 'login', String(body.username ?? '').slice(0, 200), seal(secret), String(body.url ?? '').slice(0, 500), JSON.stringify((body.bots ?? []).slice(0, 50)), now(), now());
+  return c.json({ item: toVaultItem(db.prepare('SELECT * FROM vault_items WHERE id=?').get(id)) });
+});
+
+configApi.delete('/vault/:id', (c) => {
+  const r = db.prepare('SELECT * FROM vault_items WHERE id=? AND user_id=?').get(c.req.param('id'), c.get('user').id) as any;
+  if (!r) return c.json({ error: 'not found' }, 404);
+  db.prepare('DELETE FROM vault_items WHERE id=?').run(r.id);
   return c.json({ ok: true });
 });
 
