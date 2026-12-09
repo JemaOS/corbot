@@ -6,6 +6,7 @@ import { mcpToken, primaryBotId } from './engine.js';
 import { claimToolRow, enqueueBotMessage, markSilent, noteToolOutcome, requestApproval, turnDepth } from './agent/loop.js';
 import { policyFor, runComposioTool, toolMap, TOOLS, type ToolCtx } from './agent/tools.js';
 import { accessOf } from './bot-settings.js';
+import { isAllowed } from './app-access.js';
 
 /**
  * The app's tools, served to the Hermes engines over MCP (streamable HTTP, JSON answers only).
@@ -83,6 +84,11 @@ async function callTool(botId: string | null, rawName: string, args: any): Promi
     }
 
     const pol = policyFor(userId, name, args);
+    // The app may be closed to this Bot.
+    if (pol.toolkit && !isAllowed(botId, pol.toolkit)) {
+      noteToolOutcome(botId, rowSeq, { status: 'denied', summary: 'Not allowed' });
+      return text(`${DECLINED} The app ${pol.toolkit} is not available to you: the user limited it to other Bots.`);
+    }
     if (pol.decision === 'block') {
       noteToolOutcome(botId, rowSeq, { status: 'denied', summary: 'Not allowed' });
       return text(DECLINED);

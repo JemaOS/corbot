@@ -35,6 +35,19 @@ export function ApprovalCard({ body }: { body: Card<'approval'> }) {
   const pending = body.status === 'pending';
   const decide = (d: 'allow' | 'always' | 'deny') => run(d, () => api.approve(body.approvalId, d));
   const name = body.toolkit ? humanizeToolkit(body.toolkit) : prettyTool(body.tool);
+  // 1 allows once, 2 allows always, 3 refuses: the answer does not need the mouse.
+  useEffect(() => {
+    if (body.status !== 'pending') return;
+    const k = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      if (e.key === '1') decide('allow');
+      else if (e.key === '2') decide('always');
+      else if (e.key === '3') decide('deny');
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  });
   return (
     <div className={`card approval-card${pending ? '' : ' is-resolved'}`}>
       <div className="card__head">

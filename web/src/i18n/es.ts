@@ -884,6 +884,23 @@ const dict: Record<string, string> = {
   "Remove": "Quitar",
   "Type": "Tipo",
   "new_field": "nuevo_campo",
+  "Webhooks": "Webhooks",
+  "An outside service can start a Bot by calling an address, signed with a secret.": "Un servicio externo puede iniciar un Bot llamando a una dirección, firmada con un secreto.",
+  "New webhook": "Nuevo webhook",
+  "e.g. Stripe events": "p. ej. eventos de Stripe",
+  "It receives what the call sends, as data.": "Recibe lo que envía la llamada, como dato.",
+  "Choose a Bot": "Elige un Bot",
+  "Copy the secret now: it is shown once.": "Copia el secreto ahora: solo se muestra una vez.",
+  "Address": "Dirección",
+  "Secret": "Secreto",
+  "Existing webhooks": "Webhooks existentes",
+  "No webhook yet.": "Aún no hay webhooks.",
+  "No Bot": "Sin Bot",
+  "Sign the moment and the exact body: HMAC-SHA256 of \"<timestamp>.<body>\" with the secret, sent as X-Corbot-Signature, with the timestamp in X-Corbot-Timestamp.": "Firma el momento y el cuerpo exacto: HMAC-SHA256 de «<timestamp>.<body>» con el secreto, enviado en X-Corbot-Signature, con el momento en X-Corbot-Timestamp.",
+  "All apps": "Todas las aplicaciones",
+  "Which Bots may use it": "Qué Bots pueden usarla",
+  "Everything is allowed until you close it to a Bot.": "Todo está permitido hasta que se lo cierres a un Bot.",
+  "Bot": "Bot",
 };
 
 export default dict;

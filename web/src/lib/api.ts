@@ -164,6 +164,12 @@ export const api = {
   apps: (search = '', category = '') => req<AppsResponse>('GET', `/apps?search=${encodeURIComponent(search)}&category=${encodeURIComponent(category)}`),
   connect: (slug: string, botId?: string, seq?: number) => req<{ redirectUrl: string }>('POST', `/apps/${slug}/connect`, { botId, seq }),
   disconnect: (slug: string) => req<{ ok: true }>('DELETE', `/apps/${slug}`),
+  resetPolicy: (tool: string) => req<{ ok: true }>('DELETE', `/policies/${encodeURIComponent(tool)}`),
+  app: (slug: string) => req<{ app: Toolkit; bots: { id: string; name: string; allowed: boolean }[]; policies: { tool: string; mode: string }[] }>('GET', `/apps/${slug}`),
+  setAppAccess: (slug: string, botId: string, allowed: boolean) => req<{ ok: true }>('POST', `/apps/${slug}/access`, { botId, allowed }),
+  webhooks: () => req<{ webhooks: { id: string; name: string; botId: string | null; workflowId: string | null; createdAt: number }[] }>('GET', '/webhooks'),
+  createWebhook: (p: { name?: string; botId?: string }) => req<{ id: string; secret: string; url: string }>('POST', '/webhooks', p),
+  deleteWebhook: (id: string) => req<{ ok: true }>('DELETE', `/webhooks/${id}`),
 
   roomMembers: (id: string) => req<{ members: RoomMember[] }>('GET', `/rooms/${id}/members`),
   setRoomMembers: (id: string, botIds: string[]) => req<{ ok: true; members: string[] }>('PUT', `/rooms/${id}/members`, { botIds }),

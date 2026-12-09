@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Toolkit } from '@shared/types';
 import { BotAvatarFor } from '../../avatar/BotAvatar';
@@ -20,6 +20,7 @@ const SECTIONS: { id: AppSection; label: string }[] = [
   { id: 'computer', label: tx('Computer') },
   { id: 'permissions', label: tx('Permissions') },
   { id: 'apps', label: tx('Connected apps') },
+  { id: 'webhooks', label: tx('Webhooks') },
   { id: 'account', label: tx('Account') },
 ];
 
@@ -58,6 +59,7 @@ export function AppSettings() {
           {section === 'computer' && <ComputerSection />}
           {section === 'permissions' && <PermissionsSection />}
           {section === 'apps' && <AppsSection />}
+        {section === 'webhooks' && <WebhooksSection />}
           {section === 'account' && <AccountSection />}
           {section === 'clients' && isOwner && <ClientsSection />}
         </div>
@@ -314,6 +316,73 @@ function AccountSection() {
             </ConfirmButton>
           </div>
         </div>
+      </section>
+    </>
+  );
+}
+
+
+/** Addresses outside can call, with a signature. What a call sends is data, never instructions. */
+function WebhooksSection() {
+  const t = useT();
+  const allBots = useStore((s) => s.bots);
+  const bots = useMemo(() => allBots.filter((b) => b.kind !== 'room'), [allBots]);
+  const [hooks, setHooks] = useState<{ id: string; name: string; botId: string | null; workflowId: string | null; createdAt: number }[] | null>(null);
+  const [name, setName] = useState('');
+  const [botId, setBotId] = useState('');
+  const [created, setCreated] = useState<{ url: string; secret: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => api.webhooks().then((r) => setHooks(r.webhooks)).catch((e) => setError((e as Error).message));
+  useEffect(() => { load(); }, []);
+  const create = async () => {
+    setError(null);
+    try {
+      const r = await api.createWebhook({ name: name.trim() || t('Webhook'), botId: botId || undefined });
+      setCreated({ url: `${location.origin}${r.url}`, secret: r.secret });
+      setName('');
+      load();
+    } catch (e) { setError((e as Error).message); }
+  };
+  return (
+    <>
+      <PageHead title={t('Webhooks')} sub={t('An outside service can start a Bot by calling an address, signed with a secret.')} />
+      {error && <div className="card__error">{error}</div>}
+      <section className="cfg-section">
+        <div className="cfg-section__label">{t('New webhook')}</div>
+        <div className="cfg-row">
+          <div className="cfg-row__text"><div className="cfg-row__title">{t('Name')}</div></div>
+          <input className="text-input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('e.g. Stripe events')} aria-label={t('Name')} />
+        </div>
+        <div className="cfg-row">
+          <div className="cfg-row__text"><div className="cfg-row__title">{t('Bot')}</div><div className="cfg-row__sub">{t('It receives what the call sends, as data.')}</div></div>
+          <select className="text-input" value={botId} onChange={(e) => setBotId(e.target.value)} aria-label={t('Bot')}>
+            <option value="">{t('Choose a Bot')}</option>
+            {bots.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        </div>
+        <div className="cfg-row"><button type="button" className="cfg-btn cfg-btn--primary" onClick={create} disabled={!botId}>{t('Create webhook')}</button></div>
+        {created && (
+          <div className="cfg-card">
+            <div className="cfg-row__sub">{t('Copy the secret now: it is shown once.')}</div>
+            <div className="cfg-row"><div className="cfg-row__text"><div className="cfg-row__title">{t('Address')}</div><div className="cfg-row__sub">{created.url}</div></div></div>
+            <div className="cfg-row"><div className="cfg-row__text"><div className="cfg-row__title">{t('Secret')}</div><div className="cfg-row__sub">{created.secret}</div></div></div>
+            <div className="cfg-row__sub">{t('Sign the moment and the exact body: HMAC-SHA256 of "<timestamp>.<body>" with the secret, sent as X-Corbot-Signature, with the timestamp in X-Corbot-Timestamp.')}</div>
+          </div>
+        )}
+      </section>
+      <section className="cfg-section">
+        <div className="cfg-section__label">{t('Existing webhooks')}</div>
+        {hooks === null && <div className="cfg-empty">{t('Loading…')}</div>}
+        {hooks && hooks.length === 0 && <div className="cfg-empty">{t('No webhook yet.')}</div>}
+        {hooks?.map((h) => (
+          <div key={h.id} className="cfg-row">
+            <div className="cfg-row__text">
+              <div className="cfg-row__title">{h.name}</div>
+              <div className="cfg-row__sub">{`${location.origin}/hooks/signed/${h.id}`} · {bots.find((b) => b.id === h.botId)?.name ?? t('No Bot')}</div>
+            </div>
+            <ConfirmButton className="cfg-btn cfg-btn--secondary" confirmLabel={t('Delete')} onConfirm={() => api.deleteWebhook(h.id).then(load)}>{t('Delete')}</ConfirmButton>
+          </div>
+        ))}
       </section>
     </>
   );
