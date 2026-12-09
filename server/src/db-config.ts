@@ -18,6 +18,8 @@ addColumn('skills', 'description', "TEXT NOT NULL DEFAULT ''");
 addColumn('skills', 'updated_at', 'INTEGER');
 /** 1 once the Bot has said hello in its first, still empty conversation (see maybeWelcome in routes.ts). */
 addColumn('bots', 'welcomed', 'INTEGER NOT NULL DEFAULT 0');
+/** Set when a Bot is deleted: it leaves the list and gives its screen back, but can still be brought back for a while. */
+addColumn('bots', 'deleted_at', 'INTEGER');
 /** 'chat' = saved by the bot's remember tool, 'learned' = extracted by consolidation. */
 addColumn('memories', 'source', "TEXT NOT NULL DEFAULT 'chat'");
 

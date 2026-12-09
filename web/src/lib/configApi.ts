@@ -37,7 +37,8 @@ export type BotPatch = Partial<Pick<Bot, 'name' | 'label' | 'description' | 'ins
 export const configApi = {
   settings: (botId: string) => req<BotSettingsBundle>('GET', `/bots/${botId}/settings`),
   updateBot: (botId: string, p: BotPatch) => req<{ bot: Bot }>('PATCH', `/bots/${botId}`, p),
-  deleteBot: (botId: string) => req<{ ok: true }>('DELETE', `/bots/${botId}`),
+  deleteBot: (botId: string) => req<{ ok: true; undoForMs: number }>('DELETE', `/bots/${botId}`),
+  undeleteBot: (botId: string) => req<{ bot: Bot }>('POST', `/bots/${botId}/undelete`),
   makePrimary: (botId: string) => req<{ ok: true }>('POST', `/bots/${botId}/primary`),
   fresh: (botId: string) => req<{ ok: true }>('POST', `/bots/${botId}/fresh`),
 

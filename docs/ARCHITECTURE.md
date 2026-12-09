@@ -180,6 +180,9 @@ Ready-made agents (`marketplace.ts`): a catalog of templates that ships with the
 A template that breaks a limit or carries a bad schedule is dropped from the list with a warning, so a bad entry can never be installed and never stops the app from starting. Event routines cannot be templated: there is no schedule to copy. If any step of an install fails, the Bot is destroyed again, so the screen goes back and nothing half-built is left.
 
 The web app shows the catalog under Marketplace, with sections, a search and the Verified/Public filters (verified = shipped with the app, public = everything else).
+## Deleting a Bot
+
+`DELETE /api/bots/:id` erases nothing. The Bot leaves the list, its turn is interrupted, its routines are unscheduled, its gateway is parked (the engine home stays) and its screen goes back to the computer. Its conversation, its files and its browser profile stay where they are, so `POST /api/bots/:id/undelete` brings it back within 15 minutes, as long as a screen is free. The primary Bot cannot be deleted. A Bot still deleted after 30 days is destroyed for good (`purgeDeletedBots`, at start and every few hours).
 
 ## Scheduling
 
@@ -241,6 +244,7 @@ All under `/api`, JSON, and behind the session cookie except `/api/health`, `/ap
 | Auth | `GET /auth/me` · `GET /auth/google/start` · `GET /auth/google/callback` · `POST /auth/dev` · `POST /auth/owner` · `GET /auth/link/:token` · `POST /auth/logout` |
 | Bots | `GET /bots` · `POST /bots` · `PATCH /bots/:id` · `DELETE /bots/:id` · `POST /bots/:id/primary` · `POST /bots/:id/read` |
 | Marketplace | `GET /marketplace/agents` · `GET /marketplace/agents/:id` · `POST /marketplace/agents/:id/install` |
+| Bots | `GET /bots` · `POST /bots` · `PATCH /bots/:id` · `DELETE /bots/:id` · `POST /bots/:id/undelete` · `POST /bots/:id/primary` · `POST /bots/:id/read` |
 | Conversation | `GET /bots/:id/rows` · `POST /bots/:id/messages` · `POST /bots/:id/interrupt` · `POST /bots/:id/fresh` |
 | Cards | `POST /approvals/:id` · `POST /bots/:id/cards/:seq/answer` · `POST /bots/:id/cards/:seq/dismiss` |
 | Routines, tasks | `GET /bots/:id/routines` · `PATCH /routines/:id` · `POST /routines/:id/run` · `DELETE /routines/:id` · `GET /bots/:id/tasks` · `GET /tasks` |
