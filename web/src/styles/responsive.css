@@ -151,13 +151,16 @@ body { overscroll-behavior: none; }
     box-shadow: var(--shadow-modal), -1px 0 0 var(--color-border-tertiary);
   }
   .app__backdrop--details { display: block; z-index: 55; }
+  /* The details pane floats over the chat only: the sidebar stays usable while it is open. */
+  .sidebar:not(.is-collapsed) ~ .app__backdrop--details { left: calc(var(--sidebar-w) + var(--safe-l)); }
+  .sidebar.is-collapsed ~ .app__backdrop--details { left: calc(88px + var(--safe-l)); }
 }
 
 /* chat column too narrow for a centred pill beside the buttons: put the header in one row
    (menu button on phones) · bot pill · details + share */
 @media (max-width: 899.98px) {
   .chat__header { justify-content: space-between; gap: 8px; padding: 0 8px; }
-  .chat__pill-anchor { flex: 0 1 auto; max-width: none; margin: 0 auto; }
+  .chat__pill-anchor { flex: 0 1 auto; max-width: 100%; margin: 0 auto; }
   .chat__header-right { position: static; flex-shrink: 0; gap: 6px; }
 }
 
@@ -178,7 +181,8 @@ body { overscroll-behavior: none; }
   .app__backdrop--nav { display: block; z-index: 65; }
   .nav-btn { display: inline-flex; }
 
-  .share-btn { padding: 8px 12px; }
+  /* Sharing is not offered yet: on a phone the button would only take the room the Bot's name needs. */
+  .chat__header .share-btn { display: none; }
   .chat--empty .chat__header { justify-content: flex-start; }
 
   .transcript { padding-left: 10px; padding-right: 10px; }
@@ -392,3 +396,39 @@ body { overscroll-behavior: none; }
 @media (prefers-reduced-motion: reduce) {
   .sidebar, .app.is-nav-open .sidebar { transition: none; }
 }
+
+/* =====================================================================
+   touch screens: what a mouse reveals on hover must be there from the start,
+   and what a finger has to hit must be big enough
+   ===================================================================== */
+@media (hover: none), (pointer: coarse) {
+  .bubble__more, .reaction--add, .thread-tab__more, .lb-menu__button, .bot-row__more { opacity: 1; }
+}
+@media (pointer: coarse) {
+  .thread-tab { min-height: 40px; padding: 4px 4px 4px 12px; }
+  .thread-tab__label { line-height: 28px; min-height: 32px; }
+  .thread-tab__more { width: 32px; height: 32px; flex-shrink: 0; }
+  .thread-tab--new { width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .thread-tab__input { height: 32px; font-size: 16px; }
+  .bubble__more { width: 32px; height: 32px; }
+  .reaction { height: 32px; padding: 0 10px; }
+  .reaction--add { width: 32px; }
+  .reactions__picker button { width: 36px; height: 36px; }
+  .bot-row__more { width: 32px; height: 32px; }
+  .lb-menu__button { width: 32px; height: 32px; }
+  .lb__view { width: 40px; height: 40px; }
+  .lb-row__twist { width: 28px; height: 28px; }
+  .lb-row__label { min-height: 36px; }
+  .sc-item { min-height: 36px; padding: 6px 8px; }
+  .th-composer__input { font-size: 16px; min-height: 36px; }
+  .th-composer__pick { min-height: 36px; }
+  .th-composer__list button { min-height: 40px; }
+  .search-modal__field input { min-height: 36px; }
+  .pill-input input { min-height: 32px; }
+  .th__tabs button { min-height: 40px; padding: 8px 4px; }
+  .lb__view { flex-shrink: 0; }
+  input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; flex-shrink: 0; }
+}
+
+/* A list of sections must not squeeze its entries when the page is short: they keep their height and the list scrolls. */
+.app-settings__nav > *, .cfg-nav > * { flex-shrink: 0; }

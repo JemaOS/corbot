@@ -82,7 +82,7 @@
 .apps-section { display: flex; flex-direction: column; gap: 8px; }
 .apps-section__head { display: flex; align-items: center; justify-content: space-between; padding: 8px 0 6px; }
 .apps-section__title { font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; color: var(--color-ink); }
-.app-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+.app-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 8px; }
 .app-row { display: flex; align-items: center; gap: 12px; height: 64px; padding: 12px; border-radius: 16px; min-width: 0; }
 .app-row:hover { background: var(--color-bg-subtle); }
 .app-row__text { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
@@ -203,7 +203,7 @@
 
 /* ---------- client or personal: the choice at the top of the form ---------- */
 .onboarding__kind {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px;
   padding: 4px; border-radius: var(--radius-md); background: var(--color-bg-tertiary);
 }
 .onboarding__kind .seg {
@@ -244,7 +244,7 @@
 .onboarding__actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
 
 /* ---------- App page ---------- */
-.app-row-wrap { cursor: pointer; border-radius: var(--radius-md); }
+.app-row-wrap { cursor: pointer; border-radius: var(--radius-md); min-width: 0; }
 .app-row-wrap:hover { background: var(--color-bg-hover); }
 .app-page { padding: 4px 4px 16px; }
 .app-page__head { display: flex; align-items: center; gap: 14px; padding: 12px 0 16px; }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { BotAvatarFor } from '../avatar/BotAvatar';
 import { api } from '../lib/api';
 import { botVars } from '../lib/colors';
@@ -9,7 +9,7 @@ import { shortcut } from '../lib/keys';
 import { Composer } from './Composer';
 import { AttentionBar } from './AttentionBar';
 import { Icon } from './Icon';
-import { Menu } from './Menu';
+import { AnchoredMenu, anchorOf, type Anchor } from './AnchoredMenu';
 import { NavButton } from './NavButton';
 import { Transcript } from './Transcript';
 import type { Row } from '@shared/types';
@@ -22,7 +22,8 @@ export function ChatView() {
   const live = useStore((s) => (bot ? s.live[bot.id] : undefined));
   const detailsOpen = useStore((s) => s.detailsOpen);
   const set = useStore((s) => s.set);
-  const [menu, setMenu] = useState(false);
+  const [menuAt, setMenuAt] = useState<Anchor | null>(null);
+  const pillRef = useRef<HTMLButtonElement>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [reply, setReply] = useState<Row | null>(null);
@@ -57,23 +58,22 @@ export function ChatView() {
       <header className="chat__header">
         <NavButton />
         <span className="chat__pill-anchor">
-          <button type="button" className="chat__pill" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu}>
+          <button ref={pillRef} type="button" className="chat__pill" onClick={() => setMenuAt(menuAt ? null : pillRef.current ? anchorOf(pillRef.current) : null)} aria-haspopup="menu" aria-expanded={!!menuAt}>
             <BotAvatarFor bot={bot} size={24} />
             <span className="chat__pill-name">{displayName(bot)}</span>
           </button>
-          {menu && (
-            <Menu
-              align="center"
-              onClose={() => setMenu(false)}
-              items={[
-                { label: detailsOpen ? t('Hide details') : t('Show details'), hint: shortcut(',', { shift: true }), onSelect: () => set({ detailsOpen: !detailsOpen }) },
-                { label: t('Open computer'), onSelect: () => set({ viewerOpen: true, viewerMode: 'watch', viewerHint: null }) },
-                { label: t('New conversation'), onSelect: () => api.fresh(bot.id).then(() => flash(t('Started a new conversation'))).catch((e) => flash(e.message)) },
-                { label: t('Bot settings'), onSelect: () => useConfigUI.getState().openBotSettings(bot.id) },
-              ]}
-            />
-          )}
         </span>
+        {/* Drawn on the page itself: inside the header it would pass under the sidebar on a medium screen. */}
+        <AnchoredMenu
+          at={menuAt}
+          onClose={() => setMenuAt(null)}
+          items={[
+            { label: detailsOpen ? t('Hide details') : t('Show details'), hint: shortcut(',', { shift: true }), onSelect: () => set({ detailsOpen: !detailsOpen }) },
+            { label: t('Open computer'), onSelect: () => set({ viewerOpen: true, viewerMode: 'watch', viewerHint: null }) },
+            { label: t('New conversation'), onSelect: () => api.fresh(bot.id).then(() => flash(t('Started a new conversation'))).catch((e) => flash(e.message)) },
+            { label: t('Bot settings'), onSelect: () => useConfigUI.getState().openBotSettings(bot.id) },
+          ]}
+        />
         <div className="chat__header-right">
           <button type="button" className="icon-btn icon-btn--bordered" onClick={() => setSearching((v) => !v)} aria-label={t('Search this conversation')} aria-pressed={searching} title={t('Search this conversation')}>
             <Icon name="search" opacity={0.66} />

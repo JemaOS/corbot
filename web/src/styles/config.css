@@ -207,7 +207,7 @@
 .theme-tile.is-active .theme-tile__label { color: var(--color-text-primary); font-weight: 500; }
 
 @media (max-width: 760px) {
-  .cfg-grid { grid-template-columns: 1fr; }
+  .cfg-grid { grid-template-columns: minmax(0, 1fr); }
   .cfg-nav { width: 132px; }
   .app-settings__nav { width: 180px; }
 }
@@ -269,7 +269,7 @@
 /* ---------- Schedule ---------- */
 .sc__inner { max-width: 1100px; margin: 0 auto; padding: 20px 20px 40px; }
 .sc-grid { display: grid; gap: 8px; }
-.sc-grid--day { grid-template-columns: 1fr; }
+.sc-grid--day { grid-template-columns: minmax(0, 1fr); }
 .sc-grid--week { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .sc-grid--month { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .sc-day { min-height: 84px; padding: 8px; border-radius: var(--radius-sm); border: 0.5px solid var(--color-border-tertiary); background: var(--color-bg-pane); }
@@ -325,7 +325,7 @@
 .th-task:hover { background: var(--color-bg-hover); }
 .th-task__title { font-size: 13px; line-height: 18px; color: var(--color-text-primary); }
 .th-task__meta { font-size: 12px; line-height: 16px; color: var(--color-text-tertiary); }
-@media (max-width: 820px) { .th { grid-template-columns: 1fr; } }
+@media (max-width: 820px) { .th { grid-template-columns: minmax(0, 1fr); } .th__side, .th__main { min-width: 0; } }
 /* ---------- Usage ---------- */
 .us__inner { max-width: 900px; margin: 0 auto; padding: 20px 20px 40px; }
 .us__sub { margin: 0 0 18px; font-size: 13px; line-height: 19px; color: var(--color-text-secondary); }
@@ -548,7 +548,10 @@
 .mp-nav__group { margin-top: 14px; }
 .mp-nav__label { padding: 6px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-tertiary); }
 .mp__main { flex: 1; min-width: 0; }
-.mp-section__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.mp-section__head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 12px; }
+/* The filter of a section goes under its title when the column is narrow, and scrolls if it still does not fit. */
+.mp-section__head .segmented { max-width: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.mp-section__head .segmented button { flex-shrink: 0; white-space: nowrap; }
 .mp-section__title { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; color: var(--color-text-primary); }
 .mp-section__sub { margin: 4px 0 0; font-size: 13px; color: var(--color-text-secondary); }
 .mp-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 28px auto; padding: 26px 24px; max-width: 560px; border-radius: var(--radius-md); border: 0.5px solid var(--color-border-secondary); text-align: center; }
@@ -571,7 +574,11 @@
 .th-item.is-running .th-item__preview { color: var(--color-ink); }
 .th__sub { margin: -6px 0 18px; font-size: 13px; color: var(--color-text-secondary); }
 .th-composer { position: relative; display: flex; align-items: center; gap: 8px; max-width: 640px; margin: 0 auto 26px; padding: 8px 8px 8px 10px; border-radius: 16px; border: 0.5px solid var(--color-border-secondary); background: var(--color-bg-pane); }
-.th-composer__who { position: relative; }
+.th-composer__who { position: relative; min-width: 0; flex: 0 1 auto; max-width: 55%; }
+/* The Bot picker gives way to the field beside it: in a narrow column the field must stay usable. */
+.th-composer__pick { max-width: 100%; min-width: 0; }
+.th-composer__pick > span:not(.bot-avatar) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.th-composer__pick > span[aria-hidden] { flex-shrink: 0; }
 .th-composer__pick { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 10px; font-size: 13px; color: var(--color-text-primary); }
 .th-composer__pick:hover { background: var(--color-bg-hover); }
 .th-composer__list { position: absolute; left: 0; top: 34px; z-index: 30; min-width: 200px; padding: 4px; border-radius: var(--radius-md); border: 0.5px solid var(--color-border-secondary); background: var(--color-bg-pane); box-shadow: 0 10px 28px rgba(0, 0, 0, .3); }
@@ -609,7 +616,7 @@
 .us-table__sub { display: block; margin-top: 2px; font-size: 12px; color: var(--color-text-tertiary); }
 .us-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; font-size: 12px; color: var(--color-text-tertiary); }
 .us-foot__about { width: 100%; margin: 4px 0 0; font-size: 12px; line-height: 18px; color: var(--color-text-secondary); }
-@media (max-width: 900px) { .us__section--split { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .us__section--split { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------- Apps browser, as a page (the window keeps its own layout) ---------- */
 .apps-browser--page { display: block; min-width: 0; }
@@ -644,7 +651,7 @@
 .apps-browser--page .app-row__connected:hover .app-row__connected-label { display: none; }
 .apps-browser--page .apps-empty { padding: 24px 0; text-align: center; color: var(--color-text-tertiary); font-size: 13px; }
 @media (max-width: 720px) {
-  .apps-browser--page .app-grid { grid-template-columns: 1fr; }
+  .apps-browser--page .app-grid { grid-template-columns: minmax(0, 1fr); }
   .apps-browser--page .apps-modal__searchrow { max-width: none; }
 }
 
@@ -767,7 +774,7 @@
   .vt__head { flex-direction: column; gap: 12px; }
   .sc__bar { flex-direction: column; align-items: stretch; gap: 10px; }
   .sc-grid--week, .sc-grid--month { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ml__body { grid-template-columns: 1fr; }
+  .ml__body { grid-template-columns: minmax(0, 1fr); }
   .ml__folders { display: flex; flex-direction: row; gap: 4px; overflow-x: auto; border-right: 0; border-bottom: 0.5px solid var(--color-border-secondary); }
   .ml__folder { width: auto; flex-shrink: 0; }
 }
@@ -792,4 +799,4 @@
 .vt-bot:hover { background: var(--color-bg-hover); }
 .vt-bot.is-on { border-color: var(--color-ink); color: var(--color-ink); background: color-mix(in srgb, var(--color-ink) 8%, transparent); }
 .vt-form__hint { font-size: 12px; color: var(--color-text-tertiary); }
-@media (max-width: 560px) { .vt-form__kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vt-form__row { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .vt-form__kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vt-form__row { grid-template-columns: minmax(0, 1fr); } }

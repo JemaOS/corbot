@@ -132,27 +132,37 @@ export function registerMail(api: Hono<AuthVars>) {
     return ok;
   };
 
+  /** The folders of one account: the standard ones, then its own labels. */
+  const foldersOf = (userId: string, fresh: boolean) => remember(`folders:${userId}`, TTL.folders, fresh, async () => {
+    let custom: { id: string; label: string; query: string }[] = [];
+    try {
+      const r = await run(userId, 'GMAIL_LIST_LABELS', {});
+      const labels: any[] = Array.isArray(r.data) ? r.data : ((r.data as any)?.labels ?? []);
+      custom = labels.filter((l) => l?.type === 'user' && l?.id && l?.name).map((l) => {
+        const name = String(l.name);
+        // The provider looks a label up by its name, and a name with spaces, slashes or accents has to be quoted.
+        return { id: String(l.id), label: name, query: `label:"${name.replace(/["\\]/g, '')}"` };
+      });
+    } catch { /* the standard folders are enough */ }
+    return [...FOLDERS, ...custom];
+  });
+
   api.get('/mail/folders', async (c) => {
     const userId = c.get('user').id;
     if (!(await ready(userId))) return c.json(notConnected, 409);
     const fresh = c.req.query('fresh') === '1';
-    const custom = await remember(`folders:${userId}`, TTL.folders, fresh, async () => {
-      try {
-        const r = await run(userId, 'GMAIL_LIST_LABELS', {});
-        const labels: any[] = Array.isArray(r.data) ? r.data : ((r.data as any)?.labels ?? []);
-        return labels.filter((l) => l?.type === 'user' && l?.id && l?.name).map((l) => ({ id: String(l.id), label: String(l.name), query: `label:${String(l.name).replace(/\s+/g, '-')}` }));
-      } catch { return []; /* the standard folders are enough */ }
-    });
-    return c.json({ folders: [...FOLDERS, ...custom] });
+    return c.json({ folders: await foldersOf(userId, fresh) });
   });
 
   api.get('/mail/messages', async (c) => {
     const userId = c.get('user').id;
     if (!(await ready(userId))) return c.json(notConnected, 409);
-    const folder = FOLDERS.find((f) => f.id === c.req.query('folder')) ?? FOLDERS[0];
+    const fresh = c.req.query('fresh') === '1';
+    // A label of the account is a folder like any other: it must be looked up among them, or its messages would be the inbox's.
+    const folders = await foldersOf(userId, fresh);
+    const folder = folders.find((f) => f.id === c.req.query('folder')) ?? FOLDERS[0];
     const q = (c.req.query('q') ?? '').trim();
     const limit = Math.min(Math.max(Number(c.req.query('limit')) || 30, 1), 100);
-    const fresh = c.req.query('fresh') === '1';
     try {
       const messages = await remember(`list:${userId}:${folder.id}:${q}:${limit}`, TTL.list, fresh, async () => {
         const r = await run(userId, 'GMAIL_FETCH_EMAILS', { query: [folder.query, q].filter(Boolean).join(' '), max_results: limit, include_payload: true });
