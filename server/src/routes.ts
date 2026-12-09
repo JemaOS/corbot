@@ -892,7 +892,11 @@ api.get('/apps', async (c) => {
   if (search) items = items.filter((t) => t.name.toLowerCase().includes(search) || t.slug.includes(search) || t.description?.toLowerCase().includes(search));
   if (category) items = items.filter((t) => t.categories.some((x) => x.toLowerCase() === category.toLowerCase()));
   const categories = [...new Set(all.flatMap((t) => t.categories))].sort();
-  const connectedApps = all.filter((t) => connected.has(t.slug)).map((t) => ({ ...t, connected: true }));
+  const bots = listBots(user.id).filter((b) => b.kind !== 'room');
+  const connectedApps = all.filter((t) => connected.has(t.slug)).map((t) => {
+    const rules = accessRules(user.id, t.slug);
+    return { ...t, connected: true, closed: rules.length > 0 && !bots.some((b) => rules.find((r) => r.botId === b.id)?.allowed) };
+  });
   return c.json({ apps: items.slice(0, Number(c.req.query('limit') ?? 120)), connected: [...connected], connectedApps, categories, total: items.length });
 });
 

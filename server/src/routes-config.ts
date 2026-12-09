@@ -17,6 +17,7 @@ import { contextUse, listMemories } from './engine-memory.js';
 import { idleConfig, viewerCount } from './idle.js';
 import type { LibraryFile, Skill } from './types.js';
 import { LIB_ROOT, registerLibrary, safeRel } from './library.js';
+import { VERIFIED_SKILLS } from './marketplace/skills.js';
 
 /**
  * Bot settings, skills, library, computer controls and memory maintenance.
@@ -108,6 +109,7 @@ configApi.get('/skills/library', (c) => {
   }
   const skills = (db.prepare('SELECT * FROM skill_library WHERE user_id=? ORDER BY name COLLATE NOCASE').all(userId) as any[]).map((s) => ({
     ...toLibSkill(s),
+    source: s.source ?? 'manual',
     bots: used.get(String(s.name).trim().toLowerCase()) ?? [],
   }));
   return c.json({ skills, bots: bots.map((b) => ({ id: b.id, name: b.name })) });
@@ -120,6 +122,24 @@ configApi.post('/skills/library', async (c) => {
   const id = newId('lib');
   db.prepare('INSERT INTO skill_library(id,user_id,name,description,body,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(id, userId, s.name, s.description ?? '', s.body, now(), now());
   return c.json({ skill: toLibSkill(db.prepare('SELECT * FROM skill_library WHERE id=?').get(id)) });
+});
+
+/** The skills the app ships with, and the way to add one to the account's library. */
+configApi.get('/skills/verified', (c) => {
+  const userId = c.get('user').id;
+  const have = new Set((db.prepare('SELECT name FROM skill_library WHERE user_id=?').all(userId) as any[]).map((r) => String(r.name).trim().toLowerCase()));
+  return c.json({ skills: VERIFIED_SKILLS.map((s) => ({ ...s, added: have.has(s.name.toLowerCase()) })) });
+});
+
+configApi.post('/skills/verified/:id/add', (c) => {
+  const userId = c.get('user').id;
+  const v = VERIFIED_SKILLS.find((s) => s.id === c.req.param('id'));
+  if (!v) return c.json({ error: 'not found' }, 404);
+  const exists = db.prepare('SELECT 1 FROM skill_library WHERE user_id=? AND lower(name)=lower(?)').get(userId, v.name);
+  if (exists) return c.json({ ok: true });
+  const id = newId('lib');
+  db.prepare("INSERT INTO skill_library(id,user_id,name,description,body,source,created_at,updated_at) VALUES (?,?,?,?,?,'verified',?,?)").run(id, userId, v.name, v.description, v.body, now(), now());
+  return c.json({ ok: true, id });
 });
 
 /** A skill from a link: a SKILL.md on GitHub, read as it is written. */
@@ -139,7 +159,7 @@ configApi.post('/skills/library/import', async (c) => {
   const { name, description, body } = parseSkillDoc(text);
   if (!name || !body) return c.json({ error: 'That file has no name or no steps.' }, 400);
   const id = newId('lib');
-  db.prepare('INSERT INTO skill_library(id,user_id,name,description,body,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(id, userId, name.slice(0, 80), description.slice(0, 300), body.slice(0, 20_000), now(), now());
+  db.prepare("INSERT INTO skill_library(id,user_id,name,description,body,source,created_at,updated_at) VALUES (?,?,?,?,?,'github',?,?)").run(id, userId, name.slice(0, 80), description.slice(0, 300), body.slice(0, 20_000), now(), now());
   return c.json({ skill: toLibSkill(db.prepare('SELECT * FROM skill_library WHERE id=?').get(id)) });
 });
 

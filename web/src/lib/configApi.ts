@@ -65,6 +65,8 @@ export const configApi = {
   deleteLibraryFile: (botId: string, path: string) => req<{ ok: true; trashKey: string }>('DELETE', '/library/file', { botId, path }),
   restoreTrash: (botId: string, key: string) => req<{ ok: true }>('POST', '/library/trash/restore', { botId, key }),
   emptyTrash: (botId: string) => req<{ ok: true }>('DELETE', `/library/trash?botId=${encodeURIComponent(botId)}`),
+  verifiedSkills: () => req<{ skills: { id: string; name: string; description: string; body: string; added: boolean }[] }>('GET', '/skills/verified'),
+  addVerifiedSkill: (id: string) => req<{ ok: true }>('POST', `/skills/verified/${id}/add`),
   skillLibrary: () => req<{ skills: LibrarySkill[]; bots: { id: string; name: string }[] }>('GET', '/skills/library'),
   createLibrarySkill: (s: { name: string; description: string; body: string }) => req<{ skill: LibrarySkill }>('POST', '/skills/library', s),
   importLibrarySkill: (url: string) => req<{ skill: LibrarySkill }>('POST', '/skills/library/import', { url }),

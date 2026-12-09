@@ -904,6 +904,15 @@ const dict: Record<string, string> = {
   "Diagnostics": "Diagnostics",
   "Versions, what is running, how much there is, and the last lines of the logs. Keys and tokens are never in it.": "Les versions, ce qui tourne, ce qu’il y a, et les dernières lignes des journaux. Les clés et les jetons n’y sont jamais.",
   "Download it as a file, or copy it.": "Téléchargez-le en fichier, ou copiez-le.",
+  "A skill teaches a task to an agent. Add one below, or write your own.": "Une compétence apprend une tâche à un agent. Ajoutez-en une ci-dessous ou écrivez la vôtre.",
+  "Apps": "Applications",
+  "Import it": "L’importer",
+  "In your library": "Dans votre bibliothèque",
+  "Instructions that teach a task or a tool to an agent.": "Des instructions qui apprennent une tâche ou un outil à un agent.",
+  "Search, or paste a GitHub link": "Rechercher ou coller un lien GitHub",
+  "The services your Bots can act in for you.": "Les services dans lesquels vos Bots peuvent agir pour vous.",
+  "This looks like a link.": "Cela ressemble à un lien.",
+  "Your apps": "Vos applications",
 };
 
 export default dict;

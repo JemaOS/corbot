@@ -71,6 +71,15 @@ Today: one flat page of every Bot's files, type tabs, search by name or Bot, ope
 - [ ] **P2·M** Page rail (dashboard, workflows, tasks, calendar, usage, library, settings), pinnable.
 - [ ] **P3·L** Floating Bot dock above other applications.
 
+## Marketplace
+
+Apps, ready-made agents and skills are one place: the Marketplace has a section for each, and the
+connected apps are listed beside them.
+
+- [x] **P1·M** One page with three sections (apps, agents, skills), the connected apps beside them,
+      and a section for the skills the app ships with.
+- [ ] **P2·M** Publish a skill or an agent from one account to another.
+
 ## 5. Bots
 
 - [~] **P1·L** Settings have an Access section and autosaved instructions; the regrouping into

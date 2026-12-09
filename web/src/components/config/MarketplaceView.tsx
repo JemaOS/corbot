@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AgentTemplate, AgentTemplateSummary, Bot } from '@shared/types';
+import type { Toolkit } from '@shared/types';
 import { NavButton } from '../NavButton';
 import { Icon } from '../Icon';
 import { Modal } from '../modals/Modal';
 import { BotAvatar } from '../../avatar/BotAvatar';
 import { api } from '../../lib/api';
+import { configApi, type LibrarySkill } from '../../lib/configApi';
 import { useConfigUI } from '../../configStore';
 import { tn, tx, useT } from '../../i18n';
 import { useStore } from '../../store';
 import { Glyph } from './glyphs';
+import { ToolkitLogo } from '../ToolkitLogo';
+import { AppsBrowser } from './marketplace/AppsBrowser';
 import '../../styles/config.css';
 
 /** Section titles of the list: English sentences, translated where they are shown. */
@@ -24,6 +28,8 @@ const CATEGORY_LABEL: Record<string, string> = {
 };
 
 type Filter = 'all' | 'verified' | 'public';
+type Section = 'apps' | 'agents' | 'skills';
+type SkillFilter = 'all' | 'verified' | 'imported';
 
 function useCatalog() {
   const [data, setData] = useState<{ agents: AgentTemplateSummary[]; categories: string[] } | null>(null);
@@ -138,8 +144,8 @@ function AgentDialog({ id, onClose, onAdded }: { id: string; onClose: () => void
   );
 }
 
-/** Full Marketplace view in the main column (sidebar → Marketplace). */
-export function MarketplaceView() {
+/** Ready-made agents: the whole catalogue, or one flat list when a search or a filter is on. */
+function AgentsSection() {
   const t = useT();
   const catalog = useCatalog();
   const [query, setQuery] = useState('');
@@ -155,7 +161,6 @@ export function MarketplaceView() {
       if (!q) return true;
       return a.name.toLowerCase().includes(q) || a.description.toLowerCase().includes(q) || a.author.toLowerCase().includes(q);
     });
-    // A search or a filter shows one flat list; the whole catalog keeps its sections.
     if (q || filter !== 'all') return [{ title: t('Results'), items: matches }];
     const featured = matches.filter((a) => a.featured);
     const byCategory = (catalog?.categories ?? [])
@@ -173,35 +178,242 @@ export function MarketplaceView() {
   };
 
   return (
-    <main className="chat tasks-view">
-      <header className="tasks-view__header">
-        <NavButton />
-        <div className="tasks-view__title">{t('Marketplace')}</div>
-        <div className="segmented" role="tablist" aria-label={t('Marketplace')}>
+    <>
+      <div className="mp-section__head">
+        <div>
+          <h2 className="mp-section__title">{t('Agents')}</h2>
+          <p className="mp-section__sub">{t('Ready-made agents with their own instructions and skills.')}</p>
+        </div>
+        <div className="segmented" role="tablist" aria-label={t('Agents')}>
           {([['all', t('All')], ['verified', t('Verified')], ['public', t('Public')]] as [Filter, string][]).map(([f, label]) => (
             <button key={f} type="button" role="tab" aria-selected={filter === f} className={filter === f ? 'is-active' : ''} onClick={() => setFilter(f)}>{label}</button>
           ))}
         </div>
-      </header>
-      <div className="tasks-view__scroll">
-        <div className="mp__inner">
-          <p className="mp__sub">{t('Ready-made agents with their own instructions and skills.')}</p>
-          <input className="text-input mp__search" placeholder={t('Search')} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t('Search')} />
-          {catalog === null ? (
-            <div className="cfg-empty">{t('Loading…')}</div>
-          ) : sections.length === 0 ? (
-            <div className="cfg-empty">{t('No agent matches your search.')}</div>
-          ) : (
-            sections.map((s) => (
-              <section key={s.title} className="mp__section">
-                <div className="section-label">{s.title}</div>
-                <div className="mp-grid">{s.items.map((a) => <AgentCard key={a.id} agent={a} onAdd={setOpenId} />)}</div>
-              </section>
-            ))
-          )}
+      </div>
+      <input className="text-input mp__search" placeholder={t('Search')} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t('Search')} />
+      {catalog === null ? (
+        <div className="cfg-empty">{t('Loading…')}</div>
+      ) : sections.length === 0 ? (
+        <div className="cfg-empty">{t('No agent matches your search.')}</div>
+      ) : (
+        sections.map((s) => (
+          <section key={s.title} className="mp__section">
+            <div className="section-label">{s.title}</div>
+            <div className="mp-grid">{s.items.map((a) => <AgentCard key={a.id} agent={a} onAdd={setOpenId} />)}</div>
+          </section>
+        ))
+      )}
+      {openId && <AgentDialog id={openId} onClose={() => setOpenId(null)} onAdded={onAdded} />}
+    </>
+  );
+}
+
+interface VerifiedSkill { id: string; name: string; description: string; body: string; added: boolean }
+
+/** Skills: the account's own, the ones the app ships with, and the ones imported from a link. */
+function SkillsSection() {
+  const t = useT();
+  const [skills, setSkills] = useState<(LibrarySkill & { source?: string })[] | null>(null);
+  const [verified, setVerified] = useState<VerifiedSkill[] | null>(null);
+  const [bots, setBots] = useState<{ id: string; name: string }[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [target, setTarget] = useState('');
+  const [filter, setFilter] = useState<SkillFilter>('all');
+  const [creating, setCreating] = useState(false);
+  const [form, setForm] = useState({ name: '', description: '', body: '' });
+
+  const load = () => Promise.all([configApi.skillLibrary(), configApi.verifiedSkills()]).then(([lib, ver]) => {
+    setSkills(lib.skills); setBots(lib.bots); setVerified(ver.skills);
+    if (!target && lib.bots[0]) setTarget(lib.bots[0].id);
+  });
+  useEffect(() => { load().catch((e) => setError((e as Error).message)); }, []);
+
+  const run = async (job: () => Promise<unknown>) => {
+    setBusy(true); setError(null);
+    try { await job(); await load(); } catch (e) { setError((e as Error).message); }
+    setBusy(false);
+  };
+  const names = new Map(bots.map((b) => [b.id, b.name]));
+  const q = query.trim().toLowerCase();
+  const mine = (skills ?? []).filter((s) => (filter !== 'imported' || s.source === 'github') && (!q || s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q)));
+  const official = (verified ?? []).filter((s) => !q || s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q));
+  const toggle = (id: string) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  const looksLikeLink = /^https?:\/\//i.test(query.trim());
+
+  const row = (s: LibrarySkill) => (
+    <div key={s.id} className="sk-row">
+      <input type="checkbox" checked={picked.includes(s.id)} onChange={() => toggle(s.id)} aria-label={s.name} />
+      <div className="sk-row__body">
+        <div className="sk-row__name">{s.name}</div>
+        {s.description && <div className="sk-row__desc">{s.description}</div>}
+      </div>
+      <div className="sk-row__bots">{s.bots.map((id) => <span key={id} className="sk-chip">{names.get(id) ?? ''}</span>)}</div>
+      <button type="button" className="sk-btn" disabled={busy || !target} onClick={() => void run(() => configApi.addLibrarySkill(s.id, target))}>{t('Add to')}</button>
+    </div>
+  );
+
+  return (
+    <>
+      <div className="mp-section__head">
+        <div>
+          <h2 className="mp-section__title">{t('Skills')}</h2>
+          <p className="mp-section__sub">{t('Instructions that teach a task or a tool to an agent.')}</p>
+        </div>
+        <div className="segmented" role="tablist" aria-label={t('Skills')}>
+          {([['all', t('All')], ['verified', t('Verified')], ['imported', t('Imported')]] as [SkillFilter, string][]).map(([f, label]) => (
+            <button key={f} type="button" role="tab" aria-selected={filter === f} className={filter === f ? 'is-active' : ''} onClick={() => setFilter(f)}>{label}</button>
+          ))}
         </div>
       </div>
-      {openId && <AgentDialog id={openId} onClose={() => setOpenId(null)} onAdded={onAdded} />}
+      <div className="sk__bar">
+        <input className="text-input sk__search" placeholder={t('Search, or paste a GitHub link')} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t('Search, or paste a GitHub link')} />
+        <button type="button" className="btn btn--primary btn--sm" onClick={() => setCreating(true)}>{t('Create a skill')}</button>
+      </div>
+      {looksLikeLink && (
+        <div className="sk__bar">
+          <span className="cfg-row__sub">{t('This looks like a link.')}</span>
+          <button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={() => void run(() => configApi.importLibrarySkill(query.trim()).then(() => setQuery('')))}>{t('Import it')}</button>
+        </div>
+      )}
+      {error && <div className="card__error">{error}</div>}
+      {skills === null && !error && <div className="cfg-empty">{t('Loading…')}</div>}
+
+      {filter === 'verified' ? (
+        <section className="sk__section">
+          {official.length === 0 ? <div className="cfg-empty">{t('Nothing matches.')}</div> : official.map((s) => (
+            <div key={s.id} className="sk-row">
+              <div className="sk-row__body">
+                <div className="sk-row__name">{s.name}</div>
+                <div className="sk-row__desc">{s.description}</div>
+              </div>
+              {s.added ? <span className="cfg-badge">{t('In your library')}</span> : <button type="button" className="sk-btn" disabled={busy} onClick={() => void run(() => configApi.addVerifiedSkill(s.id))}>{t('Add')}</button>}
+            </div>
+          ))}
+        </section>
+      ) : (
+        <>
+          {skills && mine.length === 0 && (
+            <div className="mp-empty">
+              <span className="mp-empty__icon"><Glyph name="spark" size={20} /></span>
+              <div className="mp-empty__title">{t('No skill yet.')}</div>
+              <div className="mp-empty__sub">{t('A skill teaches a task to an agent. Add one below, or write your own.')}</div>
+            </div>
+          )}
+          {mine.filter((s) => s.bots.length === 0).length > 0 && (
+            <section className="sk__section">
+              <div className="section-label">{t('On no agent')} · {mine.filter((s) => s.bots.length === 0).length}</div>
+              {mine.filter((s) => s.bots.length === 0).map(row)}
+            </section>
+          )}
+          {mine.filter((s) => s.bots.length > 0).length > 0 && (
+            <section className="sk__section">
+              <div className="section-label">{t('Your skills')} · {mine.filter((s) => s.bots.length > 0).length}</div>
+              {mine.filter((s) => s.bots.length > 0).map(row)}
+            </section>
+          )}
+          {mine.length > 0 && (
+            <div className="sk__bar">
+              <label className="sk__pick">
+                <input type="checkbox" checked={mine.length > 0 && picked.length === mine.length} onChange={(e) => setPicked(e.target.checked ? mine.map((s) => s.id) : [])} />
+                {t('Select all')}
+              </label>
+              <button type="button" className="sk-btn" disabled={busy || picked.length === 0} onClick={() => void run(async () => { for (const id of picked) await configApi.deleteLibrarySkill(id); setPicked([]); })}>{t('Delete selected')}</button>
+              <select className="text-input sk__select" value={target} onChange={(e) => setTarget(e.target.value)} aria-label={t('Add to')}>
+                {bots.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </div>
+          )}
+        </>
+      )}
+      {creating && (
+        <Modal onClose={() => setCreating(false)} className="sk-modal" label={t('Create a skill')}>
+          <div className="modal__header">
+            <div className="modal__title">{t('Create a skill')}</div>
+            <button type="button" className="modal__close" onClick={() => setCreating(false)} aria-label={t('Close')}><Icon name="close" size={14} opacity={0.68} /></button>
+          </div>
+          <div className="sk-form">
+            <input className="text-input" placeholder={t('Name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label={t('Name')} />
+            <input className="text-input" placeholder={t('Description')} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} aria-label={t('Description')} />
+            <textarea className="text-input sk-form__body" placeholder={t('Steps')} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} aria-label={t('Steps')} rows={8} />
+          </div>
+          <div className="modal__footer">
+            <button type="button" className="btn btn--secondary btn--sm" onClick={() => setCreating(false)}>{t('Cancel')}</button>
+            <button type="button" className="btn btn--primary btn--sm" disabled={busy || !form.name.trim() || !form.body.trim()} onClick={() => void run(() => configApi.createLibrarySkill(form).then(() => { setCreating(false); setForm({ name: '', description: '', body: '' }); }))}>{t('Save')}</button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/** The connected apps, with the ones closed to every Bot marked. */
+function ConnectedApps({ onOpen }: { onOpen: (slug: string) => void }) {
+  const t = useT();
+  const version = useStore((s) => s.connectionsVersion);
+  const [apps, setApps] = useState<(Toolkit & { closed?: boolean })[]>([]);
+  useEffect(() => {
+    let alive = true;
+    api.apps().then((r) => { if (alive) setApps((r as { connectedApps?: (Toolkit & { closed?: boolean })[] }).connectedApps ?? []); }).catch(() => { if (alive) setApps([]); });
+    return () => { alive = false; };
+  }, [version]);
+  if (!apps.length) return null;
+  return (
+    <div className="mp-nav__group">
+      <div className="mp-nav__label">{t('Your apps')}</div>
+      {apps.map((a) => (
+        <button key={a.slug} type="button" className="mp-nav__item" onClick={() => onOpen(a.slug)}>
+          <ToolkitLogo name={a.name} logo={a.logo} size={18} radius={5} />
+          <span className="mp-nav__text">{a.name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The Marketplace: apps, ready-made agents and skills in one place. */
+export function MarketplaceView() {
+  const t = useT();
+  const [section, setSection] = useState<Section>('agents');
+  const view = useConfigUI((s) => s.view);
+  useEffect(() => { if (view === 'skills') setSection('skills'); }, [view]);
+
+  return (
+    <main className="chat tasks-view mp">
+      <header className="tasks-view__header">
+        <NavButton />
+        <div className="tasks-view__title">{t('Marketplace')}</div>
+      </header>
+      <div className="mp__body">
+        <nav className="mp-nav" aria-label={t('Marketplace')}>
+          {([['apps', t('Apps'), 'store'], ['agents', t('Agents'), 'spark'], ['skills', t('Skills'), 'puzzle']] as [Section, string, 'store' | 'spark' | 'puzzle'][]).map(([id, label, glyph]) => (
+            <button key={id} type="button" className={`mp-nav__item${section === id ? ' is-active' : ''}`} onClick={() => setSection(id)} aria-current={section === id || undefined}>
+              <Glyph name={glyph} size={16} />
+              <span className="mp-nav__text">{label}</span>
+            </button>
+          ))}
+          <ConnectedApps onOpen={() => setSection('apps')} />
+        </nav>
+        <div className="tasks-view__scroll mp__main">
+          <div className="mp__inner">
+            {section === 'apps' && (
+              <>
+                <div className="mp-section__head">
+                  <div>
+                    <h2 className="mp-section__title">{t('Apps')}</h2>
+                    <p className="mp-section__sub">{t('The services your Bots can act in for you.')}</p>
+                  </div>
+                </div>
+                <AppsBrowser />
+              </>
+            )}
+            {section === 'agents' && <AgentsSection />}
+            {section === 'skills' && <SkillsSection />}
+          </div>
+        </div>
+      </div>
     </main>
   );
 }

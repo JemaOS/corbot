@@ -17,6 +17,8 @@ function addColumn(table: string, col: string, ddl: string) {
   }
 }
 
+addColumn('skill_library', 'source', "TEXT NOT NULL DEFAULT 'manual'");
+
 addColumn('skills', 'description', "TEXT NOT NULL DEFAULT ''");
 addColumn('skills', 'updated_at', 'INTEGER');
 /** Set when a Bot is deleted: it leaves the list and gives its screen back, but can still be brought back for a while. */

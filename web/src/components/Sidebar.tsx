@@ -4,7 +4,6 @@ import { TasksIsland } from './config/TasksView';
 import { MarketplaceIsland } from './config/MarketplaceView';
 import { LibraryIsland } from './config/LibraryView';
 import { ScheduleIsland } from './config/ScheduleView';
-import { SkillsIsland } from './config/SkillsView';
 import { ThreadsIsland } from './config/ThreadsView';
 import { UsageIsland } from './config/UsageView';
 import { VaultIsland } from './config/VaultView';
@@ -176,7 +175,6 @@ export function Sidebar() {
         <MarketplaceIsland />
         <LibraryIsland />
         <ScheduleIsland />
-        <SkillsIsland />
         <ThreadsIsland />
         <UsageIsland />
         <VaultIsland />

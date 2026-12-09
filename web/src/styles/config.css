@@ -536,3 +536,22 @@
 
 /* ---------- Diagnostics ---------- */
 .cfg-pre { margin: 10px 0 0; max-height: 420px; overflow: auto; padding: 10px 12px; border-radius: var(--radius-md); border: 0.5px solid var(--color-border-secondary); background: var(--color-bg-tertiary); font-family: var(--font-mono-stack); font-size: 11px; line-height: 16px; white-space: pre-wrap; word-break: break-word; color: var(--color-text-secondary); }
+
+/* ---------- Marketplace: sections ---------- */
+.mp__body { display: flex; flex: 1; min-height: 0; }
+.mp-nav { width: 208px; flex-shrink: 0; padding: 12px 8px; border-right: 0.5px solid var(--color-border-secondary); overflow-y: auto; }
+.mp-nav__item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; border-radius: var(--radius-md); text-align: left; font-size: 13px; color: var(--color-text-secondary); }
+.mp-nav__item:hover { background: var(--color-bg-hover); color: var(--color-text-primary); }
+.mp-nav__item.is-active { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
+.mp-nav__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-nav__group { margin-top: 14px; }
+.mp-nav__label { padding: 6px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-tertiary); }
+.mp__main { flex: 1; min-width: 0; }
+.mp-section__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.mp-section__title { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; color: var(--color-text-primary); }
+.mp-section__sub { margin: 4px 0 0; font-size: 13px; color: var(--color-text-secondary); }
+.mp-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 28px auto; padding: 26px 24px; max-width: 560px; border-radius: var(--radius-md); border: 0.5px solid var(--color-border-secondary); text-align: center; }
+.mp-empty__icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; background: var(--color-bg-tertiary); color: var(--color-text-secondary); }
+.mp-empty__title { font-size: 14px; font-weight: 500; color: var(--color-text-primary); }
+.mp-empty__sub { font-size: 13px; color: var(--color-text-secondary); }
+.apps-browser { display: flex; flex-direction: column; min-height: 0; }

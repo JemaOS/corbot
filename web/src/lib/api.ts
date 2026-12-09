@@ -33,7 +33,7 @@ export type ScreenInput =
 export interface Client { id: string; kind: 'client' | 'personal'; name: string; project: string; website: string; notes: string; createdAt: number }
 export interface ClientSummary extends Client { email: string; bots: number; openTasks: number; lastActivity: number }
 
-export interface AppsResponse { apps: Toolkit[]; connected: string[]; categories: string[]; total: number }
+export interface AppsResponse { apps: Toolkit[]; connected: string[]; connectedApps?: (Toolkit & { closed?: boolean })[]; categories: string[]; total: number }
 
 /** One line of the calendar: a run that already happened, or a run the schedule promises. */
 export interface ScheduleEntry {
