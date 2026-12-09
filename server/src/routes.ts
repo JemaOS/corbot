@@ -25,7 +25,6 @@ import { clientOf, clientSuggestion, createClientRow, deleteClientRow, signInLin
 import { getTemplate, listTemplates, templateCategories } from './marketplace.js';
 import { agentCount, createBot, UserError } from './bots.js';
 import { teachRecord, teachStart, teachStop } from './teach.js';
-import { screensFor, stopComputer } from './computer.js';
 import { TEMPLATES, createWorkflow, deleteWorkflow, listWorkflows, runWorkflow, type StepSpec } from './workflows.js';
 
 export const api = new Hono<AuthVars>();
@@ -524,6 +523,8 @@ api.get('/usage', (c) => {
       byProvider: byProvider.map((p) => dayList.map((d) => daily.get(d)!.parts.get(p.provider) ?? 0)),
     },
   });
+});
+
 // ---------- workflows ----------
 
 api.get('/workflows', (c) => c.json({ workflows: listWorkflows(c.get('user').id), templates: TEMPLATES }));

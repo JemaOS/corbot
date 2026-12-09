@@ -60,9 +60,6 @@ CREATE INDEX IF NOT EXISTS routine_runs_bot_time ON routine_runs(bot_id, schedul
 /** Reusable skills of one account. Adding one to a Bot copies it into that Bot's own skills. */
 db.exec(`
 CREATE TABLE IF NOT EXISTS skill_library (
-/** Workflows: a chain of steps a Bot runs one after the other, and what each run did. */
-db.exec(`
-CREATE TABLE IF NOT EXISTS workflows (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
   name TEXT NOT NULL,
@@ -106,6 +103,15 @@ CREATE TABLE IF NOT EXISTS vault_items (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS vault_items_user ON vault_items(user_id);
+`);
+
+/** Workflows: a chain of steps a Bot runs one after the other, and what each run did. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS workflows (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS workflow_steps (

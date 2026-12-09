@@ -6,7 +6,6 @@ import path from 'node:path';
 import type { Server } from 'node:http';
 import { env } from './env.js';
 import { api, purgeDeletedBots } from './routes.js';
-import { api } from './routes.js';
 import { closeStaleRuns } from './workflows.js';
 import { attachVncRelay } from './vnc.js';
 import { initRoutines } from './routines.js';
