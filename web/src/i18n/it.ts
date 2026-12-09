@@ -901,6 +901,9 @@ const dict: Record<string, string> = {
   "Which Bots may use it": "Quali Bot possono usarla",
   "Everything is allowed until you close it to a Bot.": "Tutto è consentito finché non lo chiudi a un Bot.",
   "Bot": "Bot",
+  "Diagnostics": "Diagnostica",
+  "Versions, what is running, how much there is, and the last lines of the logs. Keys and tokens are never in it.": "Le versioni, ciò che gira, quanto c’è e le ultime righe dei registri. Chiavi e token non ci sono mai.",
+  "Download it as a file, or copy it.": "Scaricalo come file o copialo.",
 };
 
 export default dict;

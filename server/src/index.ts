@@ -25,8 +25,10 @@ import { checkLatest, updateApi } from './update.js';
 import { clientsApi } from './clients.js';
 import { registerHooks } from './routine-routes.js';
 import { initWorkflows } from './workflows.js';
+import { maskConsole } from './lib/mask.js';
 
 // One computer per account: give each its own screens, and move inherited leases into their block.
+maskConsole();
 void settleComputers().catch((e) => console.warn('[computer] settling failed', e));
 
 initSubagents();

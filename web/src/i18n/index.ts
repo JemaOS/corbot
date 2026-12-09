@@ -49,14 +49,25 @@ function initial(): Lang {
 
 interface LangState { lang: Lang; setLang: (lang: Lang) => void }
 
+/** Languages written from right to left. */
+const RTL = new Set(['ar', 'he', 'fa', 'ur']);
+
+/** Points the page the way the language is written. Called at start and whenever the language changes. */
+function applyDirection(lang: Lang) {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = RTL.has(lang) ? 'rtl' : 'ltr';
+}
+
 export const useLang = create<LangState>((set) => ({
   lang: initial(),
   setLang: (lang) => {
     try { localStorage.setItem(STORE_KEY, lang); } catch { /* storage is off */ }
-    document.documentElement.lang = lang;
+    applyDirection(lang);
     set({ lang });
   },
 }));
+
+if (typeof document !== 'undefined') applyDirection(useLang.getState().lang);
 
 if (typeof document !== 'undefined') document.documentElement.lang = useLang.getState().lang;
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { useT } from '../i18n';
 
-type Version = { current: string; latest: string | null; updateAvailable: boolean; url: string | null; updating: boolean };
+type Version = { current: string; latest: string | null; updateAvailable: boolean; heldBack?: boolean; rollout?: number | null; url: string | null; updating: boolean };
 
 /**
  * A strip at the top of the app when a newer Corbot is published: it says which version, links to

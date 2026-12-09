@@ -53,10 +53,13 @@ for (const lang of LANGS) {
   const extra = Object.keys(dict).filter((k) => !keys.has(k));
   const wrongVars = Object.keys(dict).filter((k) => keys.has(k) && vars(k) !== vars(dict[k]));
   const empty = Object.keys(dict).filter((k) => !String(dict[k]).trim());
-  console.log(`${lang}: ${Object.keys(dict).length} translated, ${missing.length} missing, ${extra.length} unused, ${wrongVars.length} with different {values}, ${empty.length} empty`);
+  // A translation much longer than the English sentence may no longer fit its button or its row.
+  const long = Object.keys(dict).filter((k) => keys.has(k) && String(dict[k]).length > Math.max(40, Math.round(k.length * 1.8)));
+  console.log(`${lang}: ${Object.keys(dict).length} translated, ${missing.length} missing, ${extra.length} unused, ${wrongVars.length} with different {values}, ${empty.length} empty, ${long.length} that may not fit`);
   for (const k of missing.slice(0, 15)) console.log(`   missing: ${JSON.stringify(k)}  (${keys.get(k)})`);
   for (const k of wrongVars.slice(0, 15)) console.log(`   values differ: ${JSON.stringify(k)} -> ${JSON.stringify(dict[k])}`);
   for (const k of extra.slice(0, 8)) console.log(`   unused: ${JSON.stringify(k)}`);
+  for (const k of long.slice(0, 12)) console.log(`   may not fit: ${JSON.stringify(k)} -> ${JSON.stringify(dict[k])}`);
   bad += missing.length + wrongVars.length + empty.length + extra.length;
 }
 process.exit(bad ? 1 : 0);

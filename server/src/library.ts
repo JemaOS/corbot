@@ -12,7 +12,7 @@ import type { AuthVars } from './lib/auth.js';
  * that already exist under the Bot's library root.
  */
 
-export const LIB_ROOT = '/root/corbot/files';
+export const LIB_ROOT = process.env.CORBOT_LIBRARY_ROOT ?? '/root/corbot/files';
 const TRASH = '.trash';
 export const FOLDER_LIMIT = 500;
 export const FOLDER_DEPTH = 5;

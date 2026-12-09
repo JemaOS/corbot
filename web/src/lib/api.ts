@@ -167,6 +167,7 @@ export const api = {
   resetPolicy: (tool: string) => req<{ ok: true }>('DELETE', `/policies/${encodeURIComponent(tool)}`),
   app: (slug: string) => req<{ app: Toolkit; bots: { id: string; name: string; allowed: boolean }[]; policies: { tool: string; mode: string }[] }>('GET', `/apps/${slug}`),
   setAppAccess: (slug: string, botId: string, allowed: boolean) => req<{ ok: true }>('POST', `/apps/${slug}/access`, { botId, allowed }),
+  diagnostics: () => req<Record<string, unknown>>('GET', '/diagnostics'),
   webhooks: () => req<{ webhooks: { id: string; name: string; botId: string | null; workflowId: string | null; createdAt: number }[] }>('GET', '/webhooks'),
   createWebhook: (p: { name?: string; botId?: string }) => req<{ id: string; secret: string; url: string }>('POST', '/webhooks', p),
   deleteWebhook: (id: string) => req<{ ok: true }>('DELETE', `/webhooks/${id}`),

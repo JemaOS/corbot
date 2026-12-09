@@ -92,7 +92,7 @@ async function xSearch(a: any): Promise<string> {
 }
 
 /** Where each bot's Library lives on the shared computer. */
-export const LIBRARY_ROOT = '/root/corbot/files';
+export const LIBRARY_ROOT = process.env.CORBOT_LIBRARY_ROOT ?? '/root/corbot/files';
 
 const ALL_TOOLS: ToolDef[] = [
   {

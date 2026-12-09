@@ -31,6 +31,7 @@ import { newConversation, registerThreads } from './threads.js';
 import { registerBotSettings } from './bot-settings.js';
 import { registerRoutines } from './routine-routes.js';
 import { accessRules, createHook, deleteHook, listHooks, setAccess } from './app-access.js';
+import { registerDiagnostics } from './diagnostics.js';
 
 export const api = new Hono<AuthVars>();
 
@@ -202,6 +203,7 @@ registerChat(api, ownBot);
 registerThreads(api, ownBot);
 registerBotSettings(api, ownBot);
 registerRoutines(api);
+registerDiagnostics(api);
 
 api.get('/bots', (c) => c.json({ bots: listBots(c.get('user').id), live: allLive(c.get('user').id) }));
 

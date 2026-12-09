@@ -11,7 +11,10 @@ function hasColumn(table: string, col: string): boolean {
 }
 
 function addColumn(table: string, col: string, ddl: string) {
-  if (!hasColumn(table, col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+  // A table that is created later in this file (or in db.ts) simply has nothing to add yet.
+  if (!hasColumn(table, col)) {
+    try { db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`); } catch { /* no such table yet */ }
+  }
 }
 
 addColumn('skills', 'description', "TEXT NOT NULL DEFAULT ''");
@@ -118,10 +121,6 @@ CREATE TABLE IF NOT EXISTS workflow_versions (
   PRIMARY KEY (workflow_id, version)
 );
 `);
-addColumn('workflow_runs', 'source', "TEXT NOT NULL DEFAULT 'manual'");
-addColumn('workflow_runs', 'answers', "TEXT NOT NULL DEFAULT '{}'");
-addColumn('workflow_step_runs', 'position', 'INTEGER NOT NULL DEFAULT 0');
-addColumn('workflow_step_runs', 'ended_at', 'INTEGER');
 
 /** The instructions a Bot was given, version by version, so a change can be taken back. */
 db.exec(`
@@ -274,6 +273,12 @@ CREATE TABLE IF NOT EXISTS workflow_step_runs (
   output TEXT,
   created_at INTEGER NOT NULL
 );
+
 `);
+
+addColumn('workflow_runs', 'source', "TEXT NOT NULL DEFAULT 'manual'");
+addColumn('workflow_runs', 'answers', "TEXT NOT NULL DEFAULT '{}'");
+addColumn('workflow_step_runs', 'position', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('workflow_step_runs', 'ended_at', 'INTEGER');
 
 export const configSchemaReady = true;

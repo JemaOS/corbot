@@ -21,6 +21,7 @@ const SECTIONS: { id: AppSection; label: string }[] = [
   { id: 'permissions', label: tx('Permissions') },
   { id: 'apps', label: tx('Connected apps') },
   { id: 'webhooks', label: tx('Webhooks') },
+  { id: 'diagnostics', label: tx('Diagnostics') },
   { id: 'account', label: tx('Account') },
 ];
 
@@ -60,6 +61,7 @@ export function AppSettings() {
           {section === 'permissions' && <PermissionsSection />}
           {section === 'apps' && <AppsSection />}
         {section === 'webhooks' && <WebhooksSection />}
+        {section === 'diagnostics' && <DiagnosticsSection />}
           {section === 'account' && <AccountSection />}
           {section === 'clients' && isOwner && <ClientsSection />}
         </div>
@@ -383,6 +385,33 @@ function WebhooksSection() {
             <ConfirmButton className="cfg-btn cfg-btn--secondary" confirmLabel={t('Delete')} onConfirm={() => api.deleteWebhook(h.id).then(load)}>{t('Delete')}</ConfirmButton>
           </div>
         ))}
+      </section>
+    </>
+  );
+}
+
+
+/** One file that says how this install is doing, for when something has to be looked at. */
+function DiagnosticsSection() {
+  const t = useT();
+  const [data, setData] = useState<Record<string, unknown> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const load = () => { setError(null); api.diagnostics().then(setData).catch((e) => setError((e as Error).message)); };
+  useEffect(() => { load(); }, []);
+  const text = data ? JSON.stringify(data, null, 2) : '';
+  return (
+    <>
+      <PageHead title={t('Diagnostics')} sub={t('Versions, what is running, how much there is, and the last lines of the logs. Keys and tokens are never in it.')} />
+      {error && <div className="card__error">{error}</div>}
+      <section className="cfg-section">
+        <div className="cfg-row">
+          <div className="cfg-row__text"><div className="cfg-row__title">{t('Export')}</div><div className="cfg-row__sub">{t('Download it as a file, or copy it.')}</div></div>
+          <button type="button" className="cfg-btn cfg-btn--secondary" onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = `corbot-diagnostics-${new Date().toISOString().slice(0, 10)}.json`; a.click(); }} disabled={!data}>{t('Download')}</button>
+          <button type="button" className="cfg-btn cfg-btn--secondary" onClick={() => { navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => undefined); }} disabled={!data}>{copied ? t('Copied') : t('Copy')}</button>
+          <button type="button" className="cfg-btn cfg-btn--secondary" onClick={load}>{t('Refresh')}</button>
+        </div>
+        {data && <pre className="cfg-pre">{text.slice(0, 20000)}</pre>}
       </section>
     </>
   );
