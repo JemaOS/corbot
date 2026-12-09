@@ -10,7 +10,7 @@ import { closeGate, createSession, destroySession, hasGate, hasGateFromHeader, i
 import { allLive, appendRow, clearConversation, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, toRoutine, updateRow } from './store.js';
 import { enqueue, interrupt, resolveApproval } from './agent/loop.js';
 import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, suspendComputer } from './computer.js';
-import { assignEngine, provisionEngine, removeEngine, syncPersona } from './engine.js';
+import { assignEngine, engineInfo, provisionEngine, removeEngine, syncPersona } from './engine.js';
 import { deleteMemory, listMemories, memoryBot } from './engine-memory.js';
 import { screens, INPUT_KEYS, type ScreenInput } from './screens.js';
 import { catalog, composioOn, connectedToolkits, deleteConnection, disconnect, googleProfile, startConnect, startGoogleLogin, toolkitInfo } from './composio.js';
@@ -388,9 +388,27 @@ api.post('/bots/:id/read', (c) => {
 
 // ---------- conversation ----------
 
-api.get('/bots/:id/rows', (c) => {
+/**
+ * The first time a Bot's conversation is opened, it says hello: who it is, and which three tasks the
+ * user wants to start with. Once only, only while the conversation is still empty, and only when its
+ * engine can answer, so an empty chat never fills with an error instead of a welcome.
+ */
+const WELCOME = 'You were just added and this is your first conversation with the user. Write a short welcome in the language of the user: say who you are in one sentence, then ask which three tasks they would like to start with. Do not call any tool, do not use your computer or screen, and do not mention this notice.';
+
+async function maybeWelcome(b: { id: string; kind?: string; is_primary?: number; generation: number }) {
+  if (b.kind === 'room' || b.is_primary) return;
+  if (db.prepare('SELECT 1 FROM rows WHERE bot_id=? AND generation=? LIMIT 1').get(b.id, b.generation)) return;
+  const info = await engineInfo(b.id).catch(() => null);
+  if (!info || info.status !== 'ready' || !info.model) return;
+  // Two opens at once must not greet twice: the second one changes nothing.
+  if (db.prepare('UPDATE bots SET welcomed=1 WHERE id=? AND COALESCE(welcomed,0)=0').run(b.id).changes !== 1) return;
+  enqueue(b.id, { type: 'system', text: WELCOME });
+}
+
+api.get('/bots/:id/rows', async (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
+  await maybeWelcome(b);
   const beforeSeq = c.req.query('beforeSeq') ? Number(c.req.query('beforeSeq')) : undefined;
   return c.json({ generation: b.generation, rows: listRows(b.id, { beforeSeq, limit: Number(c.req.query('limit') ?? 200) }) });
 });

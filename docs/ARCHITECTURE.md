@@ -51,6 +51,8 @@ Something enqueues a trigger for a Bot (`enqueue` in `agent/loop.ts`): a user me
 
 If the user took control of the screen and handed it back (`POST /api/bots/:id/handback`), the next turn starts with a note telling the Bot to look at its screen again.
 
+The first time a Bot's conversation is opened while it is still empty, it gets one system notice asking it to say hello and to ask which three tasks to start with (`maybeWelcome` in `routes.ts`). It fires once, and waits until the Bot's engine can answer, so a Bot without a model stays quiet.
+
 ## Engines
 
 Every Bot is run by a Hermes gateway. The column `bots.engine` says which kind.
