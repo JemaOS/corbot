@@ -171,6 +171,10 @@ The model's own history is Hermes' business; the app keeps only what it shows. M
 - **Group chats** are a Bot row with `kind='room'` and a member list; a room has no agent of its own. A user message goes to the @mentioned members, or to all of them (3 at most). Each gets the recent group messages and answers with `post_to_group`, or calls `stay_silent`.
 - For work inside one task, Hermes' own delegation is used.
 
+## Deleting a Bot
+
+`DELETE /api/bots/:id` erases nothing. The Bot leaves the list, its turn is interrupted, its routines are unscheduled, its gateway is parked (the engine home stays) and its screen goes back to the computer. Its conversation, its files and its browser profile stay where they are, so `POST /api/bots/:id/undelete` brings it back within 15 minutes, as long as a screen is free. The primary Bot cannot be deleted. A Bot still deleted after 30 days is destroyed for good (`purgeDeletedBots`, at start and every few hours).
+
 ## Scheduling
 
 - **Cron routines** (`routines.ts`): croner jobs, one per enabled routine, in the routine's timezone.
@@ -229,7 +233,7 @@ All under `/api`, JSON, and behind the session cookie except `/api/health`, `/ap
 |---|---|
 | Health, events | `GET /health` · `GET /events` (SSE) |
 | Auth | `GET /auth/me` · `GET /auth/google/start` · `GET /auth/google/callback` · `POST /auth/dev` · `POST /auth/owner` · `GET /auth/link/:token` · `POST /auth/logout` |
-| Bots | `GET /bots` · `POST /bots` · `PATCH /bots/:id` · `DELETE /bots/:id` · `POST /bots/:id/primary` · `POST /bots/:id/read` |
+| Bots | `GET /bots` · `POST /bots` · `PATCH /bots/:id` · `DELETE /bots/:id` · `POST /bots/:id/undelete` · `POST /bots/:id/primary` · `POST /bots/:id/read` |
 | Conversation | `GET /bots/:id/rows` · `POST /bots/:id/messages` · `POST /bots/:id/interrupt` · `POST /bots/:id/fresh` |
 | Cards | `POST /approvals/:id` · `POST /bots/:id/cards/:seq/answer` · `POST /bots/:id/cards/:seq/dismiss` |
 | Routines, tasks | `GET /bots/:id/routines` · `PATCH /routines/:id` · `POST /routines/:id/run` · `DELETE /routines/:id` · `GET /bots/:id/tasks` · `GET /tasks` |

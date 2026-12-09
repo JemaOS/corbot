@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Server } from 'node:http';
 import { env } from './env.js';
-import { api } from './routes.js';
+import { api, purgeDeletedBots } from './routes.js';
 import { attachVncRelay } from './vnc.js';
 import { initRoutines } from './routines.js';
 import { initTriggers } from './triggers.js';
@@ -30,6 +30,9 @@ initSubagents();
 initRooms();
 // Approvals wait in memory; whatever was still open when the last process stopped can no longer be answered.
 expireStaleApprovals();
+// Bots deleted long ago are gone for good: once at start, then every few hours.
+void purgeDeletedBots();
+setInterval(() => { void purgeDeletedBots(); }, 6 * 3600_000).unref();
 
 const app = new Hono();
 app.get('/api/health', (c) => c.json({ ok: true, engine: 'hermes' }));

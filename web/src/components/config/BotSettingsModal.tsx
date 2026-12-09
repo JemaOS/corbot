@@ -198,17 +198,22 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
           <div className="cfg-row">
             <div className="cfg-row__text">
               <div className="cfg-row__title">{t('Delete {name}', { name: bot.name })}</div>
-              <div className="cfg-row__sub">{bot.isPrimary ? t('Make another Bot primary first.') : t('Removes its chat, memories, skills and routines for good.')}</div>
+              <div className="cfg-row__sub">{bot.isPrimary ? t('Make another Bot primary first.') : t('Removes its chat, memories, skills and routines. You can undo right after.')}</div>
             </div>
             <ConfirmButton
               disabled={bot.isPrimary}
               confirmLabel={t('Delete {name}', { name: bot.name })}
               onConfirm={async () => {
                 try {
-                  await configApi.deleteBot(bot.id);
+                  const { undoForMs } = await configApi.deleteBot(bot.id);
                   onClose();
                   const st = useStore.getState();
-                  st.set({ bots: st.bots.filter((b) => b.id !== bot.id) });
+                  const rest = st.bots.filter((b) => b.id !== bot.id);
+                  st.set({
+                    bots: rest,
+                    deletedBot: { id: bot.id, name: bot.name, until: Date.now() + Math.min(undoForMs, 60_000) },
+                    selectedBotId: st.selectedBotId === bot.id ? (rest.find((b) => b.isPrimary)?.id ?? rest[0]?.id ?? null) : st.selectedBotId,
+                  });
                   st.loadBots().catch(() => {});
                 } catch (e) { flash((e as Error).message, 'error'); }
               }}

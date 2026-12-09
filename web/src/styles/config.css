@@ -214,3 +214,8 @@
 
 /* knob contrasts with the "on" track (matters for black bots in dark mode) */
 .toggle.is-on .toggle__knob { background: var(--bot-on-action, #FFFFFF); }
+
+/* ---------- undo after deleting a Bot ---------- */
+.undo-bar { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100vw - 32px)); padding: 8px 8px 8px 16px; border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font-size: 13px; line-height: 18px; box-shadow: var(--shadow-popover); }
+.undo-bar__btn { flex: none; padding: 5px 12px; border-radius: var(--radius-full); background: var(--color-bg-active-solid); color: var(--color-text-primary); font-size: 13px; font-weight: 500; line-height: 18px; }
+.undo-bar__error { color: var(--color-warn-text); }

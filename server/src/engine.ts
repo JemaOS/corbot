@@ -448,12 +448,21 @@ export async function removeEngine(botId: string): Promise<void> {
   if (path.resolve(home).startsWith(path.resolve(env.enginesDir) + path.sep)) fs.rmSync(home, { recursive: true, force: true });
 }
 
+/** Put a Bot's engine to sleep without losing anything: its gateway stops, its home stays for an undo. */
+export async function parkEngine(botId: string): Promise<void> {
+  if (engineKind(botId) !== 'managed') return;
+  await starting.get(botId)?.catch(() => {});
+  await stopGateway(botId);
+  failures.delete(botId);
+  optionsCache.delete(botId);
+}
+
 /** On server start: give older bots an engine, then bring the managed gateways up. */
 export function initEngines() {
   fs.mkdirSync(env.enginesDir, { recursive: true });
-  const bots = db.prepare("SELECT id, is_primary FROM bots WHERE engine IS NULL AND COALESCE(kind,'agent') <> 'room' AND COALESCE(hidden,0)=0 ORDER BY is_primary DESC, created_at ASC").all() as any[];
+  const bots = db.prepare("SELECT id, is_primary FROM bots WHERE engine IS NULL AND COALESCE(kind,'agent') <> 'room' AND COALESCE(hidden,0)=0 AND deleted_at IS NULL ORDER BY is_primary DESC, created_at ASC").all() as any[];
   for (const b of bots) assignEngine(b.id);
-  for (const b of db.prepare("SELECT id FROM bots WHERE engine='managed'").all() as any[]) provisionEngine(b.id);
+  for (const b of db.prepare("SELECT id FROM bots WHERE engine='managed' AND deleted_at IS NULL").all() as any[]) provisionEngine(b.id);
 }
 
 // ---------- what the settings panel shows ----------
