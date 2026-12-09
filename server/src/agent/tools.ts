@@ -9,6 +9,8 @@ import { scheduleRoutine, unscheduleRoutine } from '../routines.js';
 import { createEventRoutine, deleteEventTrigger, describeEvent, listTriggerTypes } from '../triggers.js';
 import { setCheckins } from '../proactive.js';
 import { createRoom, postToRoom } from './rooms.js';
+import { createBot } from '../bots.js';
+import { syncPersona } from '../engine.js';
 import type { ActivityKind } from '../types.js';
 import { Cron } from 'croner';
 
@@ -118,6 +120,73 @@ const ALL_TOOLS: ToolDef[] = [
     impl: async (a) => {
       const r = await xSearch(a);
       return { output: r, summary: 'Searched X' };
+    },
+  },
+  {
+    name: 'create_bot',
+    description: 'Create a new Bot for the user. It gets its own screen on the computer and starts with your model. Give it a short name and what it is for; if you already know its first task, pass it too and it is handed over at once.',
+    parameters: obj({
+      name: { type: 'string', description: 'Short name, for example "Veille" or "Paul"' },
+      purpose: { type: 'string', description: 'What this Bot is for, in one or two sentences. It becomes its instructions.' },
+      first_task: { type: 'string', description: 'Optional: what the new Bot should do first, in its own words.' },
+    }, ['name', 'purpose']),
+    activity: 'working',
+    label: 'Creating a Bot',
+    impl: async (a, ctx) => {
+      try {
+        const bot = createBot(ctx.userId, { name: String(a.name), description: String(a.purpose), instructions: String(a.purpose), mode: 'teammate' });
+        if (a.first_task) ctx.enqueueBotMessage(ctx.botId, bot.id, String(a.first_task), ctx.depth + 1);
+        return { output: JSON.stringify({ ok: true, bot: { id: bot.id, name: bot.name }, first_task_sent: !!a.first_task }), summary: `Created ${bot.name}` };
+      } catch (e: any) {
+        return { output: `Could not create the Bot: ${e?.message ?? e}` };
+      }
+    },
+  },
+  {
+    name: 'read_bot',
+    description: 'Read how a Bot is set up: its name, what it is for, its routines and its skills.',
+    parameters: obj({ name: { type: 'string', description: 'The Bot as it is called' } }, ['name']),
+    activity: 'working',
+    label: 'Reading a Bot',
+    impl: async (a, ctx) => {
+      const b = botByName(ctx.userId, String(a.name));
+      if (!b) return { output: `No Bot is called "${a.name}".` };
+      const skills = db.prepare('SELECT name, description FROM skills WHERE bot_id=?').all(b.id);
+      return {
+        output: JSON.stringify({
+          name: b.name,
+          description: b.description,
+          instructions: b.instructions,
+          routines: listRoutines(b.id).map((r) => ({ name: r.name, schedule: r.schedule, enabled: r.enabled })),
+          skills,
+        }),
+        summary: `Read ${b.name}`,
+      };
+    },
+  },
+  {
+    name: 'update_bot',
+    description: 'Change what a Bot is for: its name, its short description or its instructions.',
+    parameters: obj({
+      name: { type: 'string', description: 'The Bot as it is called now' },
+      new_name: { type: 'string' },
+      description: { type: 'string' },
+      instructions: { type: 'string' },
+    }, ['name']),
+    activity: 'working',
+    label: 'Updating a Bot',
+    impl: async (a, ctx) => {
+      const b = botByName(ctx.userId, String(a.name));
+      if (!b) return { output: `No Bot is called "${a.name}".` };
+      const next = {
+        name: a.new_name ? String(a.new_name).trim().slice(0, 60) || b.name : b.name,
+        description: a.description !== undefined ? String(a.description).slice(0, 2000) : b.description,
+        instructions: a.instructions !== undefined ? String(a.instructions).slice(0, 20_000) : b.instructions,
+      };
+      db.prepare('UPDATE bots SET name=?, description=?, instructions=?, updated_at=? WHERE id=?').run(next.name, next.description, next.instructions, now(), b.id);
+      try { await syncPersona(b.id); } catch { /* the next turn picks the new instructions up anyway */ }
+      hub.emit(ctx.userId, { type: 'roster' });
+      return { output: JSON.stringify({ ok: true, bot: next.name }), summary: `Updated ${next.name}` };
     },
   },
   {
