@@ -12,6 +12,7 @@ import { CardRow } from './cards/Cards';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import { Menu } from './Menu';
+import { ThreadTabs } from './ThreadTabs';
 
 type Item =
   | { kind: 'divider'; key: string; ts: number }
@@ -371,6 +372,7 @@ export function Transcript({ bot, rows, live, loaded, onReply, focusSeq, searchi
 
   return (
     <div className="transcript-wrap">
+    <ThreadTabs bot={bot} />
     {searching && (
       <div className="chat-search">
         <input className="text-input chat-search__input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Search this conversation')} aria-label={t('Search this conversation')} autoFocus />
