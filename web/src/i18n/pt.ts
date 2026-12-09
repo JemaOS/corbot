@@ -673,6 +673,12 @@ const dict: Record<string, string> = {
   "Waiting for you": "Espera a tua resposta",
   "and {n} more": "e mais {n}",
   "Deny": "Recusar",
+  "Schedule": "Agendamento",
+  "Day": "Dia",
+  "Week": "Semana",
+  "Month": "Mês",
+  "Next runs": "Próximas execuções",
+  "Nothing is scheduled.": "Não há nada agendado.",
 };
 
 export default dict;

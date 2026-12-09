@@ -22,7 +22,7 @@ import { activityFor, appToolName, humanizeSlug, policyFor } from './tools.js';
 
 export type Trigger =
   | { type: 'user'; text: string }
-  | { type: 'routine'; routineId: string; name: string; prompt: string }
+  | { type: 'routine'; routineId: string; runId?: string; name: string; prompt: string }
   | { type: 'bot'; fromBotId: string; fromName: string; text: string; depth: number }
   | { type: 'system'; text: string };
 
@@ -348,6 +348,7 @@ async function runTurn(botId: string, trigger: Trigger) {
   const outputsSeen = new Set<string>();
   let steps = 0;
   let failed = false;
+  let failure: string | null = null;
 
   try {
     // The screen first: the engine's browser and computer tools point at it.
@@ -482,6 +483,7 @@ async function runTurn(botId: string, trigger: Trigger) {
     }
   } catch (e: any) {
     failed = true;
+    failure = String(e?.message ?? e).slice(0, 300);
     const stopped = ctrl.signal.aborted;
     closeMessage();
     appendRow(botId, 'notice', { type: 'notice', text: stopped ? 'Stopped.' : `Something went wrong: ${e?.message ?? e}`, tone: stopped ? 'info' : 'error' });
@@ -493,6 +495,14 @@ async function runTurn(botId: string, trigger: Trigger) {
       const row = getRow(botId, ref.seq);
       if (row?.body.type !== 'tool-call' || (row.body.status !== 'running' && row.body.status !== 'awaiting-approval')) continue;
       patchToolRow(botId, ref.seq, failed ? { status: 'error', summary: ctrl.signal.aborted ? 'Stopped' : 'Did not finish' } : { status: 'done' });
+    }
+    // A routine run is closed here, so the calendar can show how it ended.
+    if (trigger.type === 'routine' && trigger.runId) {
+      try {
+        db.prepare('UPDATE routine_runs SET status=?, error=?, updated_at=? WHERE id=?').run(failed ? 'failed' : 'succeeded', failure, now(), trigger.runId);
+      } catch (e: any) {
+        console.warn('[routines] could not close this run', e?.message ?? e);
+      }
     }
     if (aborts.get(botId) === ctrl) aborts.delete(botId);
     if (turns.get(botId) === turn) turns.delete(botId);

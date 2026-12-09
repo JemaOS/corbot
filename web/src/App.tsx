@@ -18,6 +18,7 @@ import { ConfigLayer } from './components/config/ConfigLayer';
 import { TasksView } from './components/config/TasksView';
 import { MarketplaceView } from './components/config/MarketplaceView';
 import { LibraryView } from './components/config/LibraryView';
+import { ScheduleView } from './components/config/ScheduleView';
 import { useConfigUI } from './configStore';
 import { NARROW, OVERLAY_DETAILS, useKeyboardInset, useMediaQuery } from './lib/responsive';
 
@@ -79,6 +80,7 @@ function Shell() {
       {navOpen && <div className="app__backdrop app__backdrop--nav" onClick={() => useStore.setState({ navOpen: false })} aria-hidden />}
       {view === 'tasks' ? <TasksView /> : view === 'marketplace' ? <MarketplaceView /> : <ChatView />}
       {view === 'tasks' ? <TasksView /> : view === 'library' ? <LibraryView /> : <ChatView />}
+      {view === 'tasks' ? <TasksView /> : view === 'schedule' ? <ScheduleView /> : <ChatView />}
       {detailsOpen && hasBot && view === 'chat' && <div className="app__backdrop app__backdrop--details" onClick={() => useStore.getState().set({ detailsOpen: false })} aria-hidden />}
       {detailsOpen && hasBot && view === 'chat' && <DetailsPanel />}
       {modal === 'create' && <CreateBotModal />}

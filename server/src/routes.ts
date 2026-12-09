@@ -1,6 +1,7 @@
 import { BODY_ORDER } from './eye.js';
 import crypto from 'node:crypto';
 import { Hono } from 'hono';
+import { Cron } from 'croner';
 import { streamSSE } from 'hono/streaming';
 import { db, now } from './db.js';
 import { env } from './env.js';
@@ -431,6 +432,40 @@ api.delete('/account', async (c) => {
   destroySession(c);
   closeGate(c);
   return c.json({ ok: true });
+});
+
+// ---------- schedule ----------
+
+/** The calendar: what already ran in the window, and what the routines will run in it. */
+api.get('/schedule', (c) => {
+  const user = c.get('user');
+  const now = Date.now();
+  const from = Number(c.req.query('from')) || now - 7 * 86_400_000;
+  const to = Number(c.req.query('to')) || now + 30 * 86_400_000;
+  const botId = c.req.query('botId');
+  const bots = listBots(user.id).filter((b) => !botId || b.id === botId);
+  const runs: any[] = [];
+  const upcoming: any[] = [];
+
+  for (const b of bots) {
+    for (const r of db.prepare('SELECT * FROM routine_runs WHERE bot_id=? AND scheduled_for>=? AND scheduled_for<=? ORDER BY scheduled_for').all(b.id, from, to) as any[]) {
+      runs.push({ id: r.id, routineId: r.routine_id, botId: b.id, botName: b.name, at: r.scheduled_for, status: r.status, error: r.error });
+    }
+    for (const r of listRoutines(b.id)) {
+      // An event routine has no hour to show: it waits for something in a connected app.
+      if (!r.enabled || r.schedule.startsWith('event:')) continue;
+      try {
+        for (const d of new Cron(r.schedule, { paused: true, timezone: r.timezone || 'UTC' }).nextRuns(200, new Date(Math.max(from, now)))) {
+          const at = d.getTime();
+          if (at > to) break;
+          upcoming.push({ id: `${r.id}@${at}`, routineId: r.id, name: r.name, botId: b.id, botName: b.name, at, schedule: r.schedule, description: r.description });
+        }
+      } catch { /* a bad schedule shows nowhere */ }
+    }
+  }
+  runs.sort((a, b) => a.at - b.at);
+  upcoming.sort((a, b) => a.at - b.at);
+  return c.json({ runs, upcoming });
 });
 
 api.post('/bots/:id/primary', (c) => {

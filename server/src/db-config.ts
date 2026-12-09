@@ -42,4 +42,19 @@ CREATE TABLE IF NOT EXISTS compactions (
 );
 `);
 
+/** Every time a routine ran, and how it ended. The calendar shows the past from here, the future from the schedule. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS routine_runs (
+  id TEXT PRIMARY KEY,
+  routine_id TEXT NOT NULL,
+  bot_id TEXT NOT NULL,
+  scheduled_for INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  error TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS routine_runs_bot_time ON routine_runs(bot_id, scheduled_for);
+`);
+
 export const configSchemaReady = true;
