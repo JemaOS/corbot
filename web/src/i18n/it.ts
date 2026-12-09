@@ -770,6 +770,18 @@ const dict: Record<string, string> = {
   "That Bot no longer exists.": "Questo Bot non esiste più.",
   "{n} file": "{n} file",
   "{n} folder": "{n} cartella",
+  "Search this conversation": "Cerca in questa conversazione",
+  "Cancel reply": "Annulla la risposta",
+  "{emoji} {n}": "{emoji} {n}",
+  "Add a reaction": "Aggiungi una reazione",
+  "Message actions": "Azioni del messaggio",
+  "Reply": "Rispondi",
+  "Unpin": "Rimuovi dal fissati",
+  "Pin": "Fissa",
+  "Mark as unread": "Segna come non letto",
+  "Confirm delete": "Conferma l’eliminazione",
+  "Pinned": "Fissato",
+  "New": "Nuovo",
 };
 
 export default dict;

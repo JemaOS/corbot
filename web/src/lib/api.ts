@@ -1,4 +1,6 @@
-import type { AgentTemplate, AgentTemplateSummary, Attachment, Bot, ComputerState, LiveState, Routine, Row, Toolkit, User, Task } from '@shared/types';
+import type { AgentTemplate, AgentTemplateSummary, Attachment, Bot, ComputerState, LiveState, Routine, Row, Toolkit, User, Task, RowReaction } from '@shared/types';
+
+export interface RowMeta { reactions: RowReaction[]; pinned: boolean }
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -95,7 +97,15 @@ export const api = {
   installMarketplaceAgent: (id: string, name?: string) => req<{ bot: Bot; skills: number; routines: number }>('POST', `/marketplace/agents/${id}/install`, name ? { name } : {}),
   markRead: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/read`),
   rows: (id: string) => req<{ generation: number; rows: Row[] }>('GET', `/bots/${id}/rows`),
-  send: (id: string, text: string, attachments: Attachment[] = []) => req<{ row: Row }>('POST', `/bots/${id}/messages`, { text, attachments }),
+  send: (id: string, text: string, attachments: Attachment[] = [], quoteSeq?: number) => req<{ row: Row }>('POST', `/bots/${id}/messages`, { text, attachments, quoteSeq }),
+  rowMeta: (id: string) => req<{ meta: Record<number, RowMeta> }>('GET', `/bots/${id}/rows-meta`),
+  react: (id: string, seq: number, emoji: string) => req<{ reactions: RowReaction[] }>('POST', `/bots/${id}/rows/${seq}/reactions`, { emoji }),
+  pin: (id: string, seq: number) => req<{ ok: true }>('POST', `/bots/${id}/rows/${seq}/pin`),
+  unpin: (id: string, seq: number) => req<{ ok: true }>('DELETE', `/bots/${id}/rows/${seq}/pin`),
+  deleteRow: (id: string, seq: number) => req<{ ok: true }>('DELETE', `/bots/${id}/rows/${seq}`),
+  markUnread: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/unread`),
+  searchRows: (id: string, q: string) => req<{ results: { seq: number; createdAt: number; role: string; snippet: string }[] }>('GET', `/bots/${id}/rows/search?q=${encodeURIComponent(q)}`),
+  searchAll: (q: string) => req<{ results: { botId: string; botName: string; seq: number; createdAt: number; role: string; snippet: string }[] }>('GET', `/search?q=${encodeURIComponent(q)}`),
   /** Put one file on the bot's computer, for the next message. */
   async attach(id: string, file: File, signal?: AbortSignal): Promise<Attachment> {
     const res = await fetch(`/api/bots/${id}/attachments?name=${encodeURIComponent(file.name || 'file')}`, {

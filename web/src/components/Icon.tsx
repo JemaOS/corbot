@@ -7,7 +7,7 @@ export type IconName =
   // inline extras not in the icon font export
   | 'arrow_up' | 'stop' | 'more' | 'monitor' | 'refresh' | 'menu'
   // inline outline glyphs
-  | 'eye' | 'pointer' | 'expand' | 'shrink';
+  | 'eye' | 'pointer' | 'expand' | 'shrink' | 'pin';
 
 const INLINE: Partial<Record<IconName, string>> = {
   menu: 'M4 6.5a1 1 0 0 1 1-1h14a1 1 0 1 1 0 2H5a1 1 0 0 1-1-1Zm0 5.5a1 1 0 0 1 1-1h14a1 1 0 1 1 0 2H5a1 1 0 0 1-1-1Zm1 4.5a1 1 0 1 0 0 2h14a1 1 0 1 0 0-2H5Z',
@@ -24,6 +24,7 @@ const OUTLINE: Partial<Record<IconName, string>> = {
   pointer: 'M5.4 4.6 10.9 19.4 13.2 13.2 19.4 10.9 5.4 4.6Z',
   expand: 'M14.5 4.5h5v5 M19.5 4.5l-5.8 5.8 M9.5 19.5h-5v-5 M4.5 19.5l5.8-5.8',
   shrink: 'M19.5 9.7h-5.2V4.5 M14.3 9.7l5.4-5.4 M4.5 14.3h5.2v5.2 M9.7 14.3l-5.4 5.4',
+  pin: 'M9 4h6 M12 4v6 M7.5 10h9l1 4h-3.5v6h-4v-6H6.5l1-4Z',
 };
 
 interface Props { name: IconName; size?: number; opacity?: number; className?: string; style?: CSSProperties; color?: string }

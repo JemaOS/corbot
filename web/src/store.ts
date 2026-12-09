@@ -1,11 +1,13 @@
 import { create } from 'zustand';
-import type { Bot, ComputerState, LiveState, Routine, Row, ServerEvent, User } from '@shared/types';
+import type { Bot, ComputerState, LiveState, Routine, Row, RowReaction, ServerEvent, User } from '@shared/types';
 import { api, type Client } from './lib/api';
 import { OVERLAY_DETAILS } from './lib/responsive';
 
 export type ModalKind = 'create' | 'search' | 'apps' | 'group' | null;
 
 interface Transcript { generation: number; bySeq: Record<number, Row>; loaded: boolean }
+/** What a row carries besides its text: the reactions on it and whether it is pinned. */
+export interface RowMeta { reactions: RowReaction[]; pinned: boolean }
 
 interface State {
   user: User | null;
@@ -24,6 +26,10 @@ interface State {
   live: Record<string, LiveState>;
   selectedBotId: string | null;
   transcripts: Record<string, Transcript>;
+  /** Reactions and pins, per Bot and row. */
+  rowMeta: Record<string, Record<number, RowMeta>>;
+  /** The last row the person saw per Bot: everything after it is shown as new. */
+  lastSeen: Record<string, number>;
   routines: Record<string, Routine[]>;
   computer: ComputerState | null;
   /** Bumped on every `connections` event so open views can refetch. */
@@ -51,6 +57,9 @@ interface State {
   loadBots(): Promise<void>;
   selectBot(id: string): void;
   loadRows(id: string): Promise<void>;
+  loadRowMeta(id: string): Promise<void>;
+  setRowMeta(botId: string, seq: number, meta: RowMeta): void;
+  seeUpTo(botId: string, seq: number): void;
   loadRoutines(id: string): Promise<void>;
   loadComputer(): Promise<void>;
   upsertRows(botId: string, generation: number, rows: Row[]): void;
@@ -62,8 +71,10 @@ interface State {
 const LS_SELECTED = 'corbot.selectedBot';
 const LS_DETAILS = 'corbot.detailsOpen';
 const LS_SIDEBAR = 'corbot.sidebarCollapsed';
+const LS_SEEN = 'corbot.lastSeen';
 const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
+const lsJson = <T,>(k: string, fallback: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? fallback; } catch { return fallback; } };
 
 export const useStore = create<State>((set, get) => ({
   user: null,
@@ -80,6 +91,8 @@ export const useStore = create<State>((set, get) => ({
   live: {},
   selectedBotId: lsGet(LS_SELECTED),
   transcripts: {},
+  rowMeta: {},
+  lastSeen: lsJson<Record<string, number>>(LS_SEEN, {}),
   routines: {},
   computer: null,
   connectionsVersion: 0,
@@ -143,9 +156,27 @@ export const useStore = create<State>((set, get) => ({
       for (const r of Object.values(prev.bySeq)) if (!bySeq[r.seq] || bySeq[r.seq].updatedSeq < r.updatedSeq) bySeq[r.seq] = r;
     }
     set((s) => ({ transcripts: { ...s.transcripts, [id]: { generation, bySeq, loaded: true } } }));
+    get().loadRowMeta(id).catch(console.error);
     if (import.meta.env.DEV && new URLSearchParams(location.search).has('fixtures')) {
       import('./dev/fixtures').then((m) => m.injectFixtures());
     }
+  },
+
+  async loadRowMeta(id) {
+    const { meta } = await api.rowMeta(id);
+    set((s) => ({ rowMeta: { ...s.rowMeta, [id]: meta } }));
+  },
+
+  setRowMeta(botId, seq, meta) {
+    set((s) => ({ rowMeta: { ...s.rowMeta, [botId]: { ...(s.rowMeta[botId] ?? {}), [seq]: meta } } }));
+  },
+
+  seeUpTo(botId, seq) {
+    const cur = get().lastSeen[botId] ?? 0;
+    if (seq <= cur) return;
+    const next = { ...get().lastSeen, [botId]: seq };
+    set({ lastSeen: next });
+    lsSet(LS_SEEN, JSON.stringify(next));
   },
 
   async loadRoutines(id) {
@@ -184,6 +215,15 @@ export const useStore = create<State>((set, get) => ({
       case 'cleared':
         set((st) => ({ transcripts: { ...st.transcripts, [ev.botId]: { generation: ev.generation, bySeq: {}, loaded: true } } }));
         return;
+      case 'row-meta': {
+        const meta = { reactions: ev.reactions, pinned: ev.pinned };
+        if (ev.reactions.length === 0 && !ev.pinned) {
+          const cur = { ...(s.rowMeta[ev.botId] ?? {}) };
+          delete cur[ev.seq];
+          set({ rowMeta: { ...s.rowMeta, [ev.botId]: cur } });
+        } else s.setRowMeta(ev.botId, ev.seq, meta);
+        return;
+      }
       case 'live':
         set((st) => ({ live: { ...st.live, [ev.state.botId]: ev.state } }));
         return;

@@ -26,6 +26,7 @@ import { getTemplate, listTemplates, templateCategories } from './marketplace.js
 import { agentCount, createBot, UserError } from './bots.js';
 import { teachRecord, teachStart, teachStop } from './teach.js';
 import { TEMPLATES, createWorkflow, deleteWorkflow, listWorkflows, runWorkflow, type StepSpec } from './workflows.js';
+import { registerChat } from './chat.js';
 
 export const api = new Hono<AuthVars>();
 
@@ -192,6 +193,8 @@ const ownBot = (userId: string, id: string) => {
   const b = getBotRow(id);
   return b && b.user_id === userId && !b.deleted_at ? b : null;
 };
+
+registerChat(api, ownBot);
 
 api.get('/bots', (c) => c.json({ bots: listBots(c.get('user').id), live: allLive(c.get('user').id) }));
 
@@ -592,13 +595,17 @@ api.get('/bots/:id/rows', async (c) => {
 api.post('/bots/:id/messages', async (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
-  const body = await c.req.json<{ text?: string; attachments?: unknown }>();
+  const body = await c.req.json<{ text?: string; attachments?: unknown; quoteSeq?: number }>();
   const text = (body.text ?? '').trim();
   const attachments = checkAttachments(b.id, body.attachments);
   if (!text && !attachments.length) return c.json({ error: 'empty' }, 400);
-  const row = appendRow(b.id, 'message', { type: 'message', role: 'user', text, ...(attachments.length ? { attachments } : {}) });
+  // A reply keeps a short piece of the message it answers, so the conversation still reads well later.
+  const quoted = body.quoteSeq ? getRow(b.id, Number(body.quoteSeq)) : null;
+  const qb = quoted?.body as any;
+  const quote = quoted && qb?.type === 'message' && qb.text && !qb.deleted ? { seq: quoted.seq, text: String(qb.text).slice(0, 300) } : undefined;
+  const row = appendRow(b.id, 'message', { type: 'message', role: 'user', text, ...(attachments.length ? { attachments } : {}), ...(quote ? { quote } : {}) });
   // The bot reads the person's words, then where the files they added are.
-  const forBot = [text, attachmentNote(b.id, attachments)].filter(Boolean).join('\n\n');
+  const forBot = [quote ? `> ${quote.text.replace(/\n/g, '\n> ')}` : '', text, attachmentNote(b.id, attachments)].filter(Boolean).join('\n\n');
   // Group chats dispatch to their member Bots instead of running their own loop.
   if (b.kind === 'room') dispatchRoomMessage(b.id, forBot, enqueue);
   // Any pending question card is answered by a free-text message.

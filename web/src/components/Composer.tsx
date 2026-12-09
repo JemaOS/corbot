@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Attachment, Bot } from '@shared/types';
+import type { Attachment, Bot, MessageBody, Row } from '@shared/types';
 import { api } from '../lib/api';
 import { displayName, useStore } from '../store';
 import { Icon } from './Icon';
@@ -10,7 +10,10 @@ import { useT } from '../i18n';
 import { fileSize } from '../lib/files';
 
 const MAX_H = 200;
-const drafts = new Map<string, string>();
+const DRAFT_KEY = 'corbot.drafts';
+const drafts = new Map<string, string>(loadDrafts());
+function loadDrafts(): [string, string][] { try { return Object.entries(JSON.parse(localStorage.getItem(DRAFT_KEY) ?? '{}')) as [string, string][]; } catch { return []; } }
+function saveDrafts() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(Object.fromEntries(drafts))); } catch { /* storage is off */ } }
 const MAX_FILES = 10;
 const MAX_BYTES = 500 * 1024 * 1024;
 
@@ -18,7 +21,7 @@ const MAX_BYTES = 500 * 1024 * 1024;
 interface Pending { id: number; botId: string; name: string; size: number; state: 'uploading' | 'ready' | 'failed'; attachment?: Attachment; abort: AbortController }
 let nextPending = 0;
 
-export function Composer({ bot, running }: { bot: Bot; running: boolean }) {
+export function Composer({ bot, running, reply, onCancelReply }: { bot: Bot; running: boolean; reply?: Row | null; onCancelReply?: () => void }) {
   const t = useT();
   const [text, setText] = useState(() => drafts.get(bot.id) ?? '');
   const [sending, setSending] = useState(false);
@@ -39,7 +42,7 @@ export function Composer({ bot, running }: { bot: Bot; running: boolean }) {
     if (picked.length > room) setError(t('You can add up to {n} files to a message.', { n: MAX_FILES }));
     for (const file of picked.slice(0, Math.max(0, room))) {
       if (file.size > MAX_BYTES) { setError(t('{name} is too big (the limit is 500 MB).', { name: file.name })); continue; }
-      const p: Pending = { id: ++nextPending, botId: bot.id, name: file.name || 'file', size: file.size, state: 'uploading', abort: new AbortController() };
+      const p: Pending & { file?: File } = { id: ++nextPending, botId: bot.id, name: file.name || 'file', size: file.size, state: 'uploading', abort: new AbortController(), file };
       setFiles((cur) => [...cur, p]);
       api.attach(bot.id, file, p.abort.signal).then(
         (attachment) => setFiles((cur) => cur.map((f) => (f.id === p.id ? { ...f, state: 'ready', attachment, name: attachment.name } : f))),
@@ -52,11 +55,22 @@ export function Composer({ bot, running }: { bot: Bot; running: boolean }) {
     }
   };
   const removeFile = (p: Pending) => { p.abort.abort(); setFiles((cur) => cur.filter((f) => f.id !== p.id)); };
+  /** A file that failed to upload is kept as a File, so it can be sent again. */
+  const retryFile = (p: Pending) => {
+    const file = (p as Pending & { file?: File }).file;
+    if (!file) { removeFile(p); return; }
+    setFiles((cur) => cur.map((f) => (f.id === p.id ? { ...f, state: 'uploading', abort: new AbortController() } : f)));
+    const abort = new AbortController();
+    api.attach(bot.id, file, abort.signal).then(
+      (attachment) => setFiles((cur) => cur.map((f) => (f.id === p.id ? { ...f, state: 'ready', attachment, name: attachment.name, abort } : f))),
+      (e) => { if (!abort.signal.aborted) { setFiles((cur) => cur.map((f) => (f.id === p.id ? { ...f, state: 'failed', abort } : f))); setError(`${p.name}: ${(e as Error).message || t('The file could not be added')}`); } },
+    );
+  };
   const setModal = useStore((s) => s.setModal);
 
   // Per-bot drafts.
   useEffect(() => { setText(drafts.get(bot.id) ?? ''); setError(null); ref.current?.focus(); }, [bot.id]);
-  useEffect(() => { drafts.set(bot.id, text); }, [bot.id, text]);
+  useEffect(() => { if (text) drafts.set(bot.id, text); else drafts.delete(bot.id); saveDrafts(); }, [bot.id, text]);
 
   // Auto-grow.
   useLayoutEffect(() => {
@@ -79,10 +93,12 @@ export function Composer({ bot, running }: { bot: Bot; running: boolean }) {
     if ((!msg && !ready.length) || sending || uploading) return;
     setSending(true); setError(null);
     try {
-      await api.send(bot.id, msg, ready.map((f) => f.attachment!));
+      await api.send(bot.id, msg, ready.map((f) => f.attachment!), reply?.seq);
       setFiles((cur) => cur.filter((f) => f.botId !== bot.id));
       setText('');
       drafts.delete(bot.id);
+      saveDrafts();
+      onCancelReply?.();
     } catch (e) {
       setError((e as Error).message || t('Message failed to send'));
     } finally {
@@ -124,6 +140,12 @@ export function Composer({ bot, running }: { bot: Bot; running: boolean }) {
         onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); addFiles(e.dataTransfer.files); } setDragging(false); }}
       >
         <input ref={picker} type="file" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; ref.current?.focus(); }} />
+        {reply && (
+          <div className="composer__reply">
+            <span className="composer__reply-text">{(reply.body as MessageBody).text.slice(0, 140)}</span>
+            <button type="button" className="file-chip__x" onClick={onCancelReply} aria-label={t('Cancel reply')}><Icon name="close" size={10} opacity={0.72} /></button>
+          </div>
+        )}
         {mine.length > 0 && (
           <ul className="composer__files">
             {mine.map((f) => (
@@ -131,6 +153,7 @@ export function Composer({ bot, running }: { bot: Bot; running: boolean }) {
                 <Icon name="file" size={14} opacity={0.56} />
                 <span className="file-chip__name">{f.name}</span>
                 <span className="file-chip__meta">{f.state === 'uploading' ? t('Adding…') : f.state === 'failed' ? t('Not added') : fileSize(f.size)}</span>
+                {f.state === 'failed' && <button type="button" className="link-btn file-chip__retry" onClick={() => retryFile(f)}>{t('Retry')}</button>}
                 <button type="button" className="file-chip__x" onClick={() => removeFile(f)} aria-label={t('Remove {name}', { name: f.name })}>
                   <Icon name="close" size={10} opacity={0.72} />
                 </button>
