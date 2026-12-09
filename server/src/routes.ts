@@ -32,6 +32,8 @@ import { registerBotSettings } from './bot-settings.js';
 import { registerRoutines } from './routine-routes.js';
 import { accessRules, createHook, deleteHook, listHooks, setAccess } from './app-access.js';
 import { registerDiagnostics } from './diagnostics.js';
+import { threadsPage } from './threads-page.js';
+import { priceOf, turnCost } from './prices.js';
 
 export const api = new Hono<AuthVars>();
 
@@ -501,48 +503,66 @@ api.get('/usage', (c) => {
     : db.prepare('SELECT * FROM turn_usage WHERE user_id=? AND created_at>=? ORDER BY created_at ASC').all(user.id, since)) as any[];
 
   const names = new Map(listBots(user.id).map((b) => [b.id, b.name] as const));
-  const providers = new Map<string, { provider: string; turns: number; input: number; output: number; total: number }>();
-  const models = new Map<string, { model: string; provider: string | null; turns: number; total: number }>();
-  const bots = new Map<string, { botId: string; name: string | null; turns: number; total: number }>();
-  const daily = new Map<string, { turns: number; total: number; parts: Map<string, number> }>();
-  let input = 0, output = 0, total = 0, duration = 0;
+  type Agg = { turns: number; input: number; output: number; total: number; cost: number };
+  const blank = (): Agg => ({ turns: 0, input: 0, output: 0, total: 0, cost: 0 });
+  const add = (a: Agg, r: any, cost: number) => { a.turns++; a.input += r.input_tokens; a.output += r.output_tokens; a.total += r.total_tokens; a.cost += cost; };
+  const providers = new Map<string, Agg & { provider: string }>();
+  const models = new Map<string, Agg & { model: string; provider: string | null }>();
+  const bots = new Map<string, Agg & { botId: string; name: string | null }>();
+  const daily = new Map<string, Agg & { day: string; parts: Map<string, number> }>();
+  const totals = blank();
+  let duration = 0, unknownPrice = 0;
 
   for (const r of rows) {
     const p = String(r.provider ?? '');
     const m = String(r.model ?? '');
-    input += r.input_tokens; output += r.output_tokens; total += r.total_tokens; duration += r.duration_ms;
-    const pv = providers.get(p) ?? { provider: p, turns: 0, input: 0, output: 0, total: 0 };
-    pv.turns++; pv.input += r.input_tokens; pv.output += r.output_tokens; pv.total += r.total_tokens;
+    const cost = turnCost(r.model, r.input_tokens, r.output_tokens);
+    if (!priceOf(r.model).known) unknownPrice++;
+    add(totals, r, cost);
+    duration += r.duration_ms;
+    const pv = providers.get(p) ?? { ...blank(), provider: p };
+    add(pv, r, cost);
     providers.set(p, pv);
-    const mv = models.get(`${p}|${m}`) ?? { model: m, provider: r.provider ?? null, turns: 0, total: 0 };
-    mv.turns++; mv.total += r.total_tokens;
+    const mv = models.get(`${p}|${m}`) ?? { ...blank(), model: m, provider: r.provider ?? null };
+    add(mv, r, cost);
     models.set(`${p}|${m}`, mv);
-    const bv = bots.get(r.bot_id) ?? { botId: r.bot_id, name: names.get(r.bot_id) ?? null, turns: 0, total: 0 };
-    bv.turns++; bv.total += r.total_tokens;
+    const bv = bots.get(r.bot_id) ?? { ...blank(), botId: r.bot_id, name: names.get(r.bot_id) ?? null };
+    add(bv, r, cost);
     bots.set(r.bot_id, bv);
     const day = new Date(r.created_at).toISOString().slice(0, 10);
-    const dv = daily.get(day) ?? { turns: 0, total: 0, parts: new Map<string, number>() };
-    dv.turns++; dv.total += r.total_tokens;
-    dv.parts.set(p, (dv.parts.get(p) ?? 0) + r.total_tokens);
+    const dv = daily.get(day) ?? { ...blank(), day, parts: new Map() };
+    add(dv, r, cost);
+    dv.parts.set(p, (dv.parts.get(p) ?? 0) + cost);
     daily.set(day, dv);
   }
 
-  const byProvider = [...providers.values()].sort((a, b) => b.total - a.total);
+  const byProvider = [...providers.values()].sort((a, b) => b.cost - a.cost);
   const dayList = [...daily.keys()].sort();
+  const first = rows.length ? rows[0].created_at : null;
+  const last = rows.length ? rows[rows.length - 1].created_at : null;
   return c.json({
     days,
-    totals: { turns: rows.length, input, output, total, durationMs: duration },
+    currency: 'USD',
+    /** The prices are list prices: this is an estimate, not an invoice. */
+    estimate: true,
+    unknownPriceTurns: unknownPrice,
+    collectedSince: first,
+    updatedAt: last,
+    totals: { ...totals, durationMs: duration },
     byProvider,
-    byModel: [...models.values()].sort((a, b) => b.total - a.total).slice(0, 20),
-    byBot: [...bots.values()].sort((a, b) => b.total - a.total),
+    byModel: [...models.values()].sort((a, b) => b.cost - a.cost).slice(0, 20),
+    byBot: [...bots.values()].sort((a, b) => b.cost - a.cost),
+    byDay: dayList.map((d) => { const v = daily.get(d)!; return { day: d, turns: v.turns, total: v.total, cost: v.cost }; }),
     daily: {
       days: dayList,
       providers: byProvider.map((p) => p.provider),
-      totals: dayList.map((d) => daily.get(d)!.total),
+      totals: dayList.map((d) => daily.get(d)!.cost),
       byProvider: byProvider.map((p) => dayList.map((d) => daily.get(d)!.parts.get(p.provider) ?? 0)),
     },
   });
 });
+
+api.get('/threads', (c) => c.json(threadsPage(c.get('user').id)));
 
 // ---------- workflows ----------
 

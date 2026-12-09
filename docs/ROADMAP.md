@@ -50,6 +50,10 @@ Today: one flat page of every Bot's files, type tabs, search by name or Bot, ope
 
 ## 3. Threads and the queue
 
+Done in this pass: the Threads page lists every conversation with its role, its last words and what
+it owes; tabs for all and unread; the items waiting for the person and the agents at work; a
+composer that starts a conversation with the Bot of your choice.
+
 - [~] **P1·M** Thread tabs are in, with an "archived" group in the menu; reordering and a draft
       tab remain.
 - [~] **P1·S** A thread is titled from its first message; titles written by the model remain.
@@ -164,6 +168,11 @@ Today: connected apps through one aggregator; no chat integrations.
 - [ ] **P2·S** Audit log (sign-ins, role changes, access changes).
 - [ ] **P3·M** Account deletion with a delay and a cancel window.
 - [ ] **P3·L** Company sign-in (OIDC).
+
+## Usage
+
+Done in this pass: the estimated cost in US dollars, per provider, per model, per Bot and per day;
+the daily chart; the totals; the breakdown table; and a note on where the estimates come from.
 
 ## 11. Platform
 
