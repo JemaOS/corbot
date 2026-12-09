@@ -189,6 +189,9 @@ const ALL_TOOLS: ToolDef[] = [
       try { await syncPersona(b.id); } catch { /* the next turn picks the new instructions up anyway */ }
       hub.emit(ctx.userId, { type: 'roster' });
       return { output: JSON.stringify({ ok: true, bot: next.name }), summary: `Updated ${next.name}` };
+    },
+  },
+  {
     name: 'fill_secret',
     description: 'Type a saved secret into the field that has the focus on your screen. You never see the value: name the saved item and say which field it is (username or password).',
     parameters: obj({

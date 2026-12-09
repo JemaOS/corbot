@@ -167,6 +167,9 @@ configApi.post('/skills/library/:id/add', async (c) => {
   if (!cur || !b) return c.json({ error: 'not found' }, 404);
   if (db.prepare('SELECT id FROM skills WHERE bot_id=? AND lower(name)=lower(?)').get(b.id, cur.name)) return c.json({ ok: true });
   db.prepare('INSERT INTO skills(id,bot_id,name,body,description,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(newId('skl'), b.id, cur.name, cur.body, cur.description ?? '', now(), now());
+  return c.json({ ok: true });
+});
+
 // ---------- vault: secrets a Bot can use without ever seeing ----------
 
 const toVaultItem = (r: any) => ({

@@ -86,6 +86,8 @@ CREATE TABLE IF NOT EXISTS turn_usage (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS turn_usage_user_created ON turn_usage(user_id, created_at);
+`);
+
 /** Secrets of one account. The value is sealed; nothing here is ever sent back to a client. */
 db.exec(`
 CREATE TABLE IF NOT EXISTS vault_items (
