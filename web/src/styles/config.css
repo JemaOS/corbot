@@ -239,3 +239,18 @@
 .undo-bar { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100vw - 32px)); padding: 8px 8px 8px 16px; border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font-size: 13px; line-height: 18px; box-shadow: var(--shadow-popover); }
 .undo-bar__btn { flex: none; padding: 5px 12px; border-radius: var(--radius-full); background: var(--color-bg-active-solid); color: var(--color-text-primary); font-size: 13px; font-weight: 500; line-height: 18px; }
 .undo-bar__error { color: var(--color-warn-text); }
+/* ---------- Library ---------- */
+.lb__inner { max-width: 1100px; margin: 0 auto; padding: 20px 20px 40px; }
+.lb__search { width: 100%; margin-bottom: 12px; }
+.lb__tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 22px; }
+.lb__tab { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: var(--radius-full); font-size: 13px; line-height: 18px; color: var(--color-text-secondary); }
+.lb__tab:hover { color: var(--color-text-primary); }
+.lb__tab.is-active { background: var(--color-bg-tertiary); color: var(--color-ink); }
+.lb__count { font-size: 11px; color: var(--color-text-tertiary); }
+.lb__section { margin-bottom: 26px; }
+.lb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.lb-card { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: var(--radius-md); border: 0.5px solid var(--color-border-secondary); background: var(--color-bg-pane); text-decoration: none; }
+.lb-card:hover { background: var(--color-bg-hover); }
+.lb-card__kind { align-self: flex-start; padding: 2px 6px; border-radius: 5px; background: var(--color-bg-tertiary); font-family: var(--font-mono-stack); font-size: 10px; font-weight: 600; color: var(--color-text-secondary); }
+.lb-card__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; line-height: 18px; color: var(--color-text-primary); }
+.lb-card__meta { font-size: 12px; line-height: 16px; color: var(--color-text-tertiary); }

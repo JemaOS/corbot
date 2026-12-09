@@ -662,6 +662,14 @@ const dict: Record<string, string> = {
   "Add this agent": "Adicionar este agente",
   "No agent matches your search.": "Nenhum agente corresponde à pesquisa.",
   "Data and analysis": "Dados e análise",
+  "All files": "Todos os ficheiros",
+  "Images": "Imagens",
+  "Documents": "Documentos",
+  "Spreadsheets": "Folhas de cálculo",
+  "Audio and video": "Áudio e vídeo",
+  "Other": "Outros",
+  "No file yet.": "Ainda não há ficheiros.",
+  "Search the library": "Pesquisar na biblioteca",
 };
 
 export default dict;

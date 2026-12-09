@@ -2,6 +2,7 @@ import { memo, useCallback, useState } from 'react';
 import { useConfigUI } from '../configStore';
 import { TasksIsland } from './config/TasksView';
 import { MarketplaceIsland } from './config/MarketplaceView';
+import { LibraryIsland } from './config/LibraryView';
 import type { Bot } from '@shared/types';
 import { BotAvatarFor } from '../avatar/BotAvatar';
 import { displayName, useStore } from '../store';
@@ -94,6 +95,7 @@ export function Sidebar() {
         {!collapsed && <ClientCard />}
         <TasksIsland />
         <MarketplaceIsland />
+        <LibraryIsland />
         {primary && (
           <div className="pinned">
             <button type="button" className={`pinned__tile${selectedBotId === primary.id ? ' is-selected' : ''}`} onClick={() => selectBot(primary.id)} title={displayName(primary)}>
