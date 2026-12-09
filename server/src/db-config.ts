@@ -16,6 +16,8 @@ function addColumn(table: string, col: string, ddl: string) {
 
 addColumn('skills', 'description', "TEXT NOT NULL DEFAULT ''");
 addColumn('skills', 'updated_at', 'INTEGER');
+/** 1 once the Bot has said hello in its first, still empty conversation (see maybeWelcome in routes.ts). */
+addColumn('bots', 'welcomed', 'INTEGER NOT NULL DEFAULT 0');
 /** 'chat' = saved by the bot's remember tool, 'learned' = extracted by consolidation. */
 addColumn('memories', 'source', "TEXT NOT NULL DEFAULT 'chat'");
 

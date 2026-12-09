@@ -1,4 +1,4 @@
-import type { Attachment, Bot, ComputerState, LiveState, Routine, Row, Toolkit, User } from '@shared/types';
+import type { AgentTemplate, AgentTemplateSummary, Attachment, Bot, ComputerState, LiveState, Routine, Row, Toolkit, User } from '@shared/types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -48,6 +48,10 @@ export const api = {
 
   bots: () => req<{ bots: Bot[]; live: LiveState[] }>('GET', '/bots'),
   createBot: (b: Pick<Bot, 'name' | 'avatarShape' | 'avatarColor' | 'mode'>) => req<{ bot: Bot }>('POST', '/bots', b),
+  /** Ready-made agents: the list, one of them in full, and adding one to this account. */
+  marketplaceAgents: () => req<{ agents: AgentTemplateSummary[]; categories: string[] }>('GET', '/marketplace/agents'),
+  marketplaceAgent: (id: string) => req<{ agent: AgentTemplate }>('GET', `/marketplace/agents/${id}`),
+  installMarketplaceAgent: (id: string, name?: string) => req<{ bot: Bot; skills: number; routines: number }>('POST', `/marketplace/agents/${id}/install`, name ? { name } : {}),
   markRead: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/read`),
   rows: (id: string) => req<{ generation: number; rows: Row[] }>('GET', `/bots/${id}/rows`),
   send: (id: string, text: string, attachments: Attachment[] = []) => req<{ row: Row }>('POST', `/bots/${id}/messages`, { text, attachments }),
