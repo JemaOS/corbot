@@ -1,4 +1,4 @@
-import { memo, useCallback, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { useConfigUI } from '../configStore';
 import { TasksIsland } from './config/TasksView';
 import { MarketplaceIsland } from './config/MarketplaceView';
@@ -14,6 +14,7 @@ import { BotAvatarFor } from '../avatar/BotAvatar';
 import { displayName, useStore } from '../store';
 import { ClientCard } from './ClientCard';
 import { api } from '../lib/api';
+import { configApi } from '../lib/configApi';
 import { t, useT } from '../i18n';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
@@ -33,21 +34,78 @@ function previewFor(bot: Bot, running: boolean, awaiting: string | null) {
 
 const BotRow = memo(function BotRow({ bot, selected, running, awaiting, onSelect }: { bot: Bot; selected: boolean; running: boolean; awaiting: string | null; onSelect: (id: string) => void }) {
   const t = useT();
+  const [menu, setMenu] = useState(false);
+  const patch = async (p: Record<string, unknown>) => { await api.updateBot(bot.id, p).catch(() => {}); await useStore.getState().loadBots(); };
+  const remove = async () => {
+    try {
+      const { undoForMs } = await configApi.deleteBot(bot.id);
+      const st = useStore.getState();
+      const rest = st.bots.filter((b) => b.id !== bot.id);
+      st.set({ bots: rest, deletedBot: { id: bot.id, name: bot.name, until: Date.now() + Math.min(undoForMs, 60_000) }, selectedBotId: st.selectedBotId === bot.id ? (rest.find((b) => b.isPrimary)?.id ?? rest[0]?.id ?? null) : st.selectedBotId });
+      st.loadBots().catch(() => {});
+    } catch { /* the Bot stays */ }
+  };
   return (
-    <button type="button" className={`bot-row${selected ? ' is-selected' : ''}`} onClick={() => onSelect(bot.id)} aria-current={selected || undefined}>
-      <span className="bot-row__avatar">
-        <BotAvatarFor bot={bot} size={36} />
-        {(running || awaiting || bot.unread > 0) && (
-          <span className={`status-dot ${awaiting ? 'is-attention' : running ? 'is-working' : 'is-unread'}`} aria-label={awaiting ? t('Needs attention') : running ? t('Working') : t('Unread activity')} />
-        )}
-      </span>
-      <span className="bot-row__text">
-        <span className="bot-row__name">{displayName(bot)}</span>
-        <span className="bot-row__preview">{previewFor(bot, running, awaiting)}</span>
-      </span>
-    </button>
+    <div className={`bot-row${selected ? ' is-selected' : ''}`}>
+      <button type="button" className="bot-row__main" onClick={() => onSelect(bot.id)} aria-current={selected || undefined}>
+        <span className="bot-row__avatar">
+          <BotAvatarFor bot={bot} size={36} />
+          {(running || awaiting || bot.unread > 0) && (
+            <span className={`status-dot ${awaiting ? 'is-attention' : running ? 'is-working' : 'is-unread'}`} aria-label={awaiting ? t('Needs attention') : running ? t('Working') : t('Unread activity')} />
+          )}
+        </span>
+        <span className="bot-row__text">
+          <span className="bot-row__name">{displayName(bot)}</span>
+          <span className="bot-row__preview">{previewFor(bot, running, awaiting)}</span>
+        </span>
+      </button>
+      <button type="button" className="bot-row__more" onClick={() => setMenu(true)} aria-label={t('Bot actions')} aria-haspopup="menu" aria-expanded={menu}>
+        <Icon name="more" size={13} opacity={0.6} />
+      </button>
+      {menu && (
+        <Menu
+          onClose={() => setMenu(false)}
+          items={[
+            { label: t('New conversation'), onSelect: () => { void useStore.getState().startThread(bot.id); onSelect(bot.id); } },
+            { label: bot.pinned ? t('Unpin') : t('Pin'), onSelect: () => patch({ pinned: !bot.pinned }) },
+            { label: bot.unread > 0 ? t('Mark as read') : t('Mark as unread'), onSelect: () => (bot.unread > 0 ? api.markRead(bot.id) : api.markUnread(bot.id)).catch(() => {}) },
+            { label: t('Bot settings'), onSelect: () => useConfigUI.getState().openBotSettings(bot.id) },
+            { label: t('Hide'), onSelect: () => patch({ hidden: true }) },
+            ...(bot.isPrimary ? [] : [{ label: t('Delete'), danger: true, onSelect: remove }]),
+          ]}
+        />
+      )}
+    </div>
   );
 });
+
+/** Bots put out of sight, with the way back. */
+function HiddenBots() {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [bots, setBots] = useState<Bot[]>([]);
+  const load = () => { api.hiddenBots().then((r) => setBots(r.bots)).catch(() => setBots([])); };
+  useEffect(() => { load(); }, []);
+  if (!bots.length) return null;
+  return (
+    <div className="bot-hidden">
+      <button type="button" className="bot-hidden__toggle" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        {t('Hidden ({n})', { n: bots.length })}
+      </button>
+      {open && bots.map((b) => (
+        <div key={b.id} className="bot-row is-hidden">
+          <button type="button" className="bot-row__main" onClick={() => useStore.getState().selectBot(b.id)}>
+            <span className="bot-row__avatar"><BotAvatarFor bot={b} size={28} /></span>
+            <span className="bot-row__text"><span className="bot-row__name">{displayName(b)}</span></span>
+          </button>
+          <button type="button" className="link-btn" onClick={async () => { await api.updateBot(b.id, { hidden: false }).catch(() => {}); load(); await useStore.getState().loadBots(); }}>
+            {t('Show')}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function Sidebar() {
   const t = useT();
@@ -70,6 +128,20 @@ export function Sidebar() {
 
   const primary = bots.find((b) => b.isPrimary);
   const others = bots.filter((b) => !b.isPrimary).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+  // Bots that want something come first, then the unread ones, then the pinned ones, then the rest.
+  const groups = (() => {
+    const by = (f: (b: Bot) => boolean) => others.filter(f);
+    const waiting = by((b) => !!live[b.id]?.awaiting?.reason);
+    const unread = by((b) => !live[b.id]?.awaiting?.reason && b.unread > 0);
+    const pinned = by((b) => !live[b.id]?.awaiting?.reason && b.unread === 0 && b.pinned);
+    const rest = by((b) => !live[b.id]?.awaiting?.reason && b.unread === 0 && !b.pinned);
+    return [
+      { label: 'Waiting for you', bots: waiting },
+      { label: 'Unread', bots: unread },
+      { label: 'Pinned', bots: pinned },
+      { label: 'Bots', bots: rest },
+    ].filter((g) => g.bots.length > 0);
+  })();
 
   return (
     <aside className={`sidebar${collapsed ? ' is-collapsed' : ''}`}>
@@ -120,15 +192,23 @@ export function Sidebar() {
           </div>
         )}
         <div className="bot-list">
-          {others.map((b) =>
-            collapsed ? (
+          {collapsed ? (
+            others.map((b) => (
               <button key={b.id} type="button" className={`bot-rail-item${selectedBotId === b.id ? ' is-selected' : ''}`} onClick={() => selectBot(b.id)} title={displayName(b)}>
                 <BotAvatarFor bot={b} size={36} />
               </button>
-            ) : (
-              <BotRow key={b.id} bot={b} selected={selectedBotId === b.id} running={!!live[b.id]?.isRunning} awaiting={live[b.id]?.awaiting?.reason ?? null} onSelect={selectBot} />
-            ),
+            ))
+          ) : (
+            groups.map((g) => (
+              <div key={g.label} className="bot-group">
+                <div className="bot-group__label">{t(g.label)}</div>
+                {g.bots.map((b) => (
+                  <BotRow key={b.id} bot={b} selected={selectedBotId === b.id} running={!!live[b.id]?.isRunning} awaiting={live[b.id]?.awaiting?.reason ?? null} onSelect={selectBot} />
+                ))}
+              </div>
+            ))
           )}
+          {!collapsed && <HiddenBots />}
           {!collapsed && others.length === 0 && (
             <button type="button" className="bot-list__empty" onClick={() => setModal('create')}>
               <span className="bot-list__empty-plus"><Icon name="plus" size={14} opacity={0.66} /></span>

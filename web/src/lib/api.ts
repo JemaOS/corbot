@@ -1,6 +1,8 @@
 import type { AgentTemplate, AgentTemplateSummary, Attachment, Bot, ComputerState, LiveState, Routine, Row, Toolkit, User, Task, RowReaction } from '@shared/types';
 
 export interface RowMeta { reactions: RowReaction[]; pinned: boolean }
+/** One conversation of a Bot: a generation of its rows, with what is known about it. */
+export interface Thread { generation: number; title: string; createdAt: number; updatedAt: number; messages: number; archived: boolean; deleted: boolean; current: boolean }
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -83,6 +85,8 @@ export const api = {
   update: () => req<{ ok: true }>('POST', '/update'),
 
   bots: () => req<{ bots: Bot[]; live: LiveState[] }>('GET', '/bots'),
+  hiddenBots: () => req<{ bots: Bot[] }>('GET', '/bots/hidden'),
+  updateBot: (id: string, p: Record<string, unknown>) => req<{ bot: Bot }>('PATCH', `/bots/${id}`, p),
   schedule: (from: number, to: number, botId?: string) => req<{ runs: ScheduleEntry[]; upcoming: ScheduleEntry[] }>('GET', `/schedule?from=${from}&to=${to}${botId ? `&botId=${encodeURIComponent(botId)}` : ''}`),
   tasks: () => req<{ tasks: Task[] }>('GET', '/tasks'),
   usage: (days: number, botId?: string) => req<UsageReport>('GET', `/usage?days=${days}${botId ? `&botId=${encodeURIComponent(botId)}` : ''}`),
@@ -120,6 +124,10 @@ export const api = {
   },
   interrupt: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/interrupt`),
   fresh: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/fresh`),
+  threads: (id: string, deleted = false) => req<{ current: number; threads: Thread[] }>('GET', `/bots/${id}/threads${deleted ? '?deleted=1' : ''}`),
+  newThread: (id: string) => req<{ generation: number }>('POST', `/bots/${id}/threads`),
+  selectThread: (id: string, gen: number) => req<{ generation: number }>('POST', `/bots/${id}/threads/${gen}/select`),
+  patchThread: (id: string, gen: number, p: { title?: string; archived?: boolean; deleted?: boolean }) => req<{ current: number; threads: Thread[] }>('PATCH', `/bots/${id}/threads/${gen}`, p),
   /** Teaching a task: the person shows it on the Bot's screen, then stops. */
   teachStart: (id: string) => req<{ ok: true; steps: number }>('POST', `/bots/${id}/teach/start`),
   teachStop: (id: string) => req<{ ok: true; steps: number }>('POST', `/bots/${id}/teach/stop`),

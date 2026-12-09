@@ -24,7 +24,7 @@ const same = (a: Loc, b: Loc) => JSON.stringify(a) === JSON.stringify(b);
 /** Full Library view in the main column (sidebar → Library): every file of every Bot, with folders. */
 export function LibraryView() {
   const t = useT();
-  const bots = useStore((s) => s.bots ?? []);
+  const bots = useStore((s) => s.bots);
   const [state, setState] = useState<LibState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loc, setLoc] = useState<Loc>({ kind: 'all' });

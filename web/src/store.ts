@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Bot, ComputerState, LiveState, Routine, Row, RowReaction, ServerEvent, User } from '@shared/types';
-import { api, type Client } from './lib/api';
+import { api, type Client, type Thread } from './lib/api';
 import { OVERLAY_DETAILS } from './lib/responsive';
 
 export type ModalKind = 'create' | 'search' | 'apps' | 'group' | null;
@@ -26,6 +26,8 @@ interface State {
   live: Record<string, LiveState>;
   selectedBotId: string | null;
   transcripts: Record<string, Transcript>;
+  /** The conversations of each Bot, newest generation first. */
+  threads: Record<string, Thread[]>;
   /** Reactions and pins, per Bot and row. */
   rowMeta: Record<string, Record<number, RowMeta>>;
   /** The last row the person saw per Bot: everything after it is shown as new. */
@@ -58,6 +60,9 @@ interface State {
   selectBot(id: string): void;
   loadRows(id: string): Promise<void>;
   loadRowMeta(id: string): Promise<void>;
+  loadThreads(id: string): Promise<void>;
+  openThread(id: string, generation: number): Promise<void>;
+  startThread(id: string): Promise<void>;
   setRowMeta(botId: string, seq: number, meta: RowMeta): void;
   seeUpTo(botId: string, seq: number): void;
   loadRoutines(id: string): Promise<void>;
@@ -91,6 +96,7 @@ export const useStore = create<State>((set, get) => ({
   live: {},
   selectedBotId: lsGet(LS_SELECTED),
   transcripts: {},
+  threads: {},
   rowMeta: {},
   lastSeen: lsJson<Record<string, number>>(LS_SEEN, {}),
   routines: {},
@@ -141,6 +147,7 @@ export const useStore = create<State>((set, get) => ({
     lsSet(LS_SELECTED, id);
     const t = get().transcripts[id];
     if (!t?.loaded) get().loadRows(id).catch(console.error);
+    get().loadThreads(id).catch(console.error);
     get().loadRoutines(id).catch(console.error);
     const bot = get().bots.find((b) => b.id === id);
     if (bot?.unread) api.markRead(id).catch(() => {});
@@ -179,6 +186,24 @@ export const useStore = create<State>((set, get) => ({
     lsSet(LS_SEEN, JSON.stringify(next));
   },
 
+  async loadThreads(id) {
+    const { threads } = await api.threads(id);
+    set((s) => ({ threads: { ...s.threads, [id]: threads } }));
+  },
+
+  /** Opens another conversation of the same Bot: the server moves the Bot, the view follows. */
+  async openThread(id, generation) {
+    await api.selectThread(id, generation);
+    set((s) => ({ transcripts: { ...s.transcripts, [id]: { generation, bySeq: {}, loaded: false } } }));
+    await get().loadRows(id);
+    await get().loadThreads(id);
+  },
+
+  async startThread(id) {
+    await api.newThread(id);
+    await get().loadThreads(id);
+  },
+
   async loadRoutines(id) {
     const { routines } = await api.routines(id);
     set((s) => ({ routines: { ...s.routines, [id]: routines } }));
@@ -214,6 +239,7 @@ export const useStore = create<State>((set, get) => ({
         return;
       case 'cleared':
         set((st) => ({ transcripts: { ...st.transcripts, [ev.botId]: { generation: ev.generation, bySeq: {}, loaded: true } } }));
+        get().loadThreads(ev.botId).catch(console.error);
         return;
       case 'row-meta': {
         const meta = { reactions: ev.reactions, pinned: ev.pinned };

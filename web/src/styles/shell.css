@@ -76,3 +76,19 @@
 .update-banner__text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .update-banner__error { color: var(--color-danger-text); font-size: var(--text-xs); }
 .update-banner__actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+/* ---------- Sidebar: groups, per-Bot menu, hidden Bots ---------- */
+.bot-row { position: relative; display: flex; align-items: center; }
+.bot-row__main { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 6px 8px; border-radius: var(--radius-md); text-align: left; }
+.bot-row__main:hover { background: var(--color-bg-hover); }
+.bot-row.is-selected .bot-row__main { background: var(--color-bg-tertiary); }
+.bot-row__more { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-right: 4px; border-radius: 6px; color: var(--color-text-tertiary); opacity: 0; flex-shrink: 0; }
+.bot-row:hover .bot-row__more, .bot-row__more[aria-expanded="true"] { opacity: 1; }
+.bot-row__more:hover { background: var(--color-bg-hover); color: var(--color-text-primary); }
+.bot-group { margin-bottom: 8px; }
+.bot-group__label { padding: 6px 12px 2px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-tertiary); }
+.bot-hidden { margin-top: 6px; }
+.bot-hidden__toggle { width: 100%; padding: 6px 12px; text-align: left; font-size: 12px; color: var(--color-text-tertiary); }
+.bot-hidden__toggle:hover { color: var(--color-text-secondary); }
+.bot-row.is-hidden { opacity: .7; }
+.bot-row.is-hidden .link-btn { margin-right: 10px; font-size: 12px; }

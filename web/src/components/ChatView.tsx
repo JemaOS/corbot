@@ -12,6 +12,7 @@ import { Icon } from './Icon';
 import { Menu } from './Menu';
 import { NavButton } from './NavButton';
 import { Transcript } from './Transcript';
+import { ThreadTabs } from './ThreadTabs';
 import type { Row } from '@shared/types';
 import { VoiceCallBar } from './VoiceCallBar';
 
@@ -55,7 +56,10 @@ export function ChatView() {
       <AttentionBar bot={bot} />
       <Composer bot={bot} running={!!live?.isRunning} reply={reply} onCancelReply={() => setReply(null)} />
       <header className="chat__header">
-        <NavButton />
+        <div className="chat__header-left">
+          <NavButton />
+          <ThreadTabs bot={bot} />
+        </div>
         <span className="chat__pill-anchor">
           <button type="button" className="chat__pill" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu}>
             <BotAvatarFor bot={bot} size={24} />

@@ -50,11 +50,11 @@ Today: one flat page of every Bot's files, type tabs, search by name or Bot, ope
 
 ## 3. Threads and the queue
 
-- [ ] **P1·M** Thread tabs in the header (main, side threads, draft), reorderable, with an
-      "archived" group in the menu.
-- [ ] **P1·S** Titles written by the model, with a loading shimmer until the title is ready.
-- [ ] **P1·M** Rename, archive and restore, delete with undo, branch from here, run in a new thread,
-      load older messages, unread badges.
+- [~] **P1·M** Thread tabs are in, with an "archived" group in the menu; reordering and a draft
+      tab remain.
+- [~] **P1·S** A thread is titled from its first message; titles written by the model remain.
+- [~] **P1·M** Rename, archive and restore are in; delete has no undo yet, and branch from here,
+      run in a new thread, older messages and unread badges remain.
 - [ ] **P1·L** Visible queue above the composer: reorder by drag or keyboard, edit, remove, steer or
       send now, reasons for waiting, survives a restart.
 - [ ] **P2·M** "While the agent is working" mode: steer the running turn or queue, per Bot with a
@@ -62,9 +62,10 @@ Today: one flat page of every Bot's files, type tabs, search by name or Bot, ope
 
 ## 4. Sidebar and navigation
 
-- [ ] **P1·L** Groups: pinned, "waiting for you", unread, folders (three levels), hidden Bots.
-- [ ] **P1·M** Menu per Bot: new thread, pin, mark read or unread, mute, edit, duplicate, move, hide
-      and restore, delete with undo.
+- [~] **P1·L** Groups are in (waiting for you, unread, pinned, the rest) with a place for hidden
+      Bots; folders three levels deep remain.
+- [~] **P1·M** Menu per Bot: new conversation, pin, read or unread, settings, hide and restore,
+      delete with undo are in; mute, duplicate and move remain.
 - [ ] **P2·M** Tabs (All, Unread, one per folder) with counts.
 - [ ] **P2·M** Drag to reorder; order by manual, recent or unread.
 - [ ] **P2·M** Page rail (dashboard, workflows, tasks, calendar, usage, library, settings), pinnable.
