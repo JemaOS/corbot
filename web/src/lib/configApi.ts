@@ -91,7 +91,12 @@ export const configApi = {
   deleteSkill: (id: string) => req<{ ok: true }>('DELETE', `/skills/${id}`),
 
   setRoutine: (id: string, enabled: boolean) => req<{ routine: Routine }>('PATCH', `/routines/${id}`, { enabled }),
-  runRoutine: (id: string) => req<{ ok: true }>('POST', `/routines/${id}/run`),
+  routine: (id: string) => req<{ routine: Routine }>('GET', `/routines/${id}`),
+  runRoutine: (id: string) => req<{ ok: true; started: boolean; reason?: string }>('POST', `/routines/${id}/run`),
+  editRoutine: (id: string, p: Record<string, unknown>) => req<{ routine: Routine }>('PATCH', `/routines/${id}/edit`, p),
+  routineRuns: (id: string) => req<{ runs: { id: string; at: number; startedAt: number; late: boolean; status: string; reason: string | null; error: string | null; source: string; rowSeq: number | null }[] }>('GET', `/routines/${id}/runs`),
+  createWebhook: (id: string, event?: string) => req<{ url: string; event: string | null }>('POST', `/routines/${id}/webhook`, { event }),
+  deleteWebhook: (id: string) => req<{ ok: true }>('DELETE', `/routines/${id}/webhook`),
   deleteRoutine: (id: string) => req<{ ok: true }>('DELETE', `/routines/${id}`),
 
   tasks: () => req<{ tasks: Task[] }>('GET', '/tasks'),

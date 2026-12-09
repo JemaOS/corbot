@@ -177,6 +177,17 @@ export interface LiveState {
 export interface Routine {
   id: string; botId: string; name: string; prompt: string; schedule: string; timezone: string;
   enabled: boolean; nextRunAt: number | null; lastRunAt: number | null; description: string;
+  /** A routine that runs once: the moment it runs at, and nothing after. */
+  onceAt: number | null;
+  /** What happens when the Bot is already busy: wait for its turn, or skip this occurrence. */
+  busyPolicy: 'wait' | 'skip';
+  /** What happens to an occurrence that passed while the server was off: skip it, or run it once. */
+  missedPolicy: 'skip' | 'run_once';
+  /** The most tokens the Bot may use in a day before this routine is skipped. Null: no limit. */
+  maxDailyTokens: number | null;
+  /** Set when a webhook can start this routine; the URL is built from it. */
+  hasWebhook: boolean;
+  webhookEvent: string | null;
 }
 
 export interface Task { id: string; botId: string; title: string; state: 'working' | 'needs_input' | 'done'; note: string; updatedAt: number }

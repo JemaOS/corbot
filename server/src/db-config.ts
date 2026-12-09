@@ -57,6 +57,17 @@ CREATE TABLE IF NOT EXISTS routine_runs (
 CREATE INDEX IF NOT EXISTS routine_runs_bot_time ON routine_runs(bot_id, scheduled_for);
 `);
 
+addColumn('routines', 'once_at', 'INTEGER');
+addColumn('routines', 'busy_policy', "TEXT NOT NULL DEFAULT 'wait'");
+addColumn('routines', 'missed_policy', "TEXT NOT NULL DEFAULT 'skip'");
+addColumn('routines', 'max_daily_tokens', 'INTEGER');
+addColumn('routines', 'webhook_token', 'TEXT');
+addColumn('routines', 'webhook_event', 'TEXT');
+addColumn('routine_runs', 'started_at', 'INTEGER');
+addColumn('routine_runs', 'reason', 'TEXT');
+addColumn('routine_runs', 'source', "TEXT NOT NULL DEFAULT 'schedule'");
+addColumn('routine_runs', 'row_seq', 'INTEGER');
+
 /** The instructions a Bot was given, version by version, so a change can be taken back. */
 db.exec(`
 CREATE TABLE IF NOT EXISTS bot_instructions (
