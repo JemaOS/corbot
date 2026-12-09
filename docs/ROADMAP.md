@@ -9,20 +9,20 @@ Status: [ ] todo · [~] in progress · [x] done
 
 Today: one flat page of every Bot's files, type tabs, search by name or Bot, open and download.
 
-- [ ] **P1·M** Side tree: All files, Recent, Out of folder, Favourites, Trash; an Agents section and a
+- [x] **P1·M** Side tree: All files, Recent, Out of folder, Favourites, Trash; an Agents section and a
       Workflows section, each with counts; collapsed state remembered.
-- [ ] **P1·L** Folders as placement only (nothing moves on disk): create, rename, delete, move,
+- [x] **P1·L** Folders as placement only (nothing moves on disk): create, rename, delete, move,
       place, restore; five levels, 500 folders, 20 000 placements; optimistic writes with rollback.
-- [ ] **P1·M** Views: mosaic (large pictures and file cards with a type badge and a provenance line),
+- [x] **P1·M** Views: mosaic (large pictures and file cards with a type badge and a provenance line),
       grid, list grouped by day (size · conversation · Bot · folder · date).
-- [ ] **P1·M** Folder tiles showing the three newest files, owner and a menu.
-- [ ] **P1·S** Type filters with counts, sort (newest, largest, name), search on file name or
+- [x] **P1·M** Folder tiles showing the three newest files, owner and a menu.
+- [x] **P1·S** Type filters with counts, sort (newest, largest, name), search on file name or
       conversation title.
-- [ ] **P1·M** Built-in viewer (markdown, text, image, PDF, audio, video, spreadsheet, document) and
+- [x] **P1·M** Built-in viewer (markdown, text, image, PDF, audio, video, spreadsheet, document) and
       a gallery for pictures; open externally, reveal, download.
-- [ ] **P1·M** Multi-selection (click, Ctrl, Shift, rubber band) with an action bar: download, move,
+- [x] **P1·M** Multi-selection (click, Ctrl, Shift, rubber band) with an action bar: download, move,
       delete; toasts with undo.
-- [ ] **P1·L** Drag and drop for files and folders, including "out of folder" and a new-folder target;
+- [~] **P1·L** Drag and drop for files and folders, including "out of folder" and a new-folder target;
       the drag chip explains a refusal; undo after every move.
 - [ ] **P2·M** Where files come from: attachments, files an agent produced, workflow outputs; an agent
       tool to file its own outputs.
