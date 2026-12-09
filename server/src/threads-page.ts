@@ -1,0 +1,52 @@
+import { db } from './db.js';
+import './db-config.js';
+import { allLive, listBots } from './store.js';
+import { roomMembers } from './agent/rooms.js';
+
+/**
+ * What the Threads page shows: every conversation with its last words and what it owes, the items
+ * waiting for the person, and what is running right now.
+ */
+
+export function threadsPage(userId: string) {
+  const bots = listBots(userId);
+  const live = new Map(allLive(userId).map((l) => [l.botId, l]));
+  const names = new Map(bots.map((b) => [b.id, b.name]));
+
+  const threads = bots.map((b) => {
+    const l = live.get(b.id);
+    const members = b.kind === 'room' ? roomMembers(b.id).map((m: any) => ({ id: m.id, name: names.get(m.id) ?? m.name ?? '' })).slice(0, 4) : [];
+    return {
+      botId: b.id, name: b.name, label: b.label ?? '', mode: b.mode, kind: b.kind ?? 'agent',
+      avatarShape: b.avatarShape, avatarColor: b.avatarColor,
+      unread: b.unread ?? 0, lastActivityAt: b.lastActivityAt ?? 0, preview: b.lastPreview ?? '',
+      running: !!l?.isRunning, steps: l?.steps ?? 0, activity: l?.activity?.detail ?? null,
+      awaiting: l?.awaiting ? { reason: l.awaiting.reason, since: l.awaiting.since } : null,
+      members,
+    };
+  }).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+
+  // What waits for the person: a task that needs an answer, and a card that is still pending.
+  const toHandle: { id: string; botId: string; botName: string; kind: 'task' | 'card'; title: string; note: string; since: number }[] = [];
+  for (const t of db.prepare("SELECT * FROM tasks WHERE state='needs_input' ORDER BY updated_at DESC LIMIT 50").all() as any[]) {
+    const b = bots.find((x) => x.id === t.bot_id);
+    if (b) toHandle.push({ id: `task:${t.id}`, botId: t.bot_id, botName: b.name, kind: 'task', title: t.title, note: t.note ?? '', since: t.updated_at });
+  }
+  for (const b of bots) {
+    const l = live.get(b.id);
+    if (!l?.awaiting) continue;
+    const row = db.prepare("SELECT seq, body, created_at FROM rows WHERE bot_id=? AND generation=? AND kind='card' ORDER BY seq DESC LIMIT 6").all(b.id, b.generation) as any[];
+    for (const r of row) {
+      let body: any;
+      try { body = JSON.parse(r.body); } catch { continue; }
+      if (body.status && body.status !== 'pending') continue;
+      toHandle.push({ id: `card:${b.id}:${r.seq}`, botId: b.id, botName: b.name, kind: 'card', title: String(body.title ?? 'A question'), note: String(body.detail ?? ''), since: r.created_at });
+      break;
+    }
+  }
+  toHandle.sort((a, b) => b.since - a.since);
+
+  const inProgress = threads.filter((t) => t.running).map((t) => ({ botId: t.botId, botName: t.name, detail: t.activity ?? '', steps: t.steps, since: live.get(t.botId)?.startedAt ?? 0 }));
+
+  return { threads, toHandle, inProgress };
+}

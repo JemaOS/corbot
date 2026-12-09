@@ -49,13 +49,26 @@ export interface ScheduleEntry {
 }
 
 /** What the Bots cost over a period, as the engine reported it. */
+type UsageAgg = { turns: number; input: number; output: number; total: number; cost: number };
 export interface UsageReport {
   days: number;
-  totals: { turns: number; input: number; output: number; total: number; durationMs: number };
-  byProvider: { provider: string; turns: number; input: number; output: number; total: number }[];
-  byModel: { model: string; provider: string | null; turns: number; total: number }[];
-  byBot: { botId: string; name: string | null; turns: number; total: number }[];
+  currency: string;
+  estimate: boolean;
+  unknownPriceTurns: number;
+  collectedSince: number | null;
+  updatedAt: number | null;
+  totals: UsageAgg & { durationMs: number };
+  byProvider: (UsageAgg & { provider: string })[];
+  byModel: (UsageAgg & { model: string; provider: string | null })[];
+  byBot: (UsageAgg & { botId: string; name: string | null })[];
+  byDay: { day: string; turns: number; total: number; cost: number }[];
   daily: { days: string[]; providers: string[]; totals: number[]; byProvider: number[][] };
+}
+/** What the Threads page shows: the conversations, what waits for the person, what is running. */
+export interface ThreadsPage {
+  threads: { botId: string; name: string; label: string; mode: string; kind: string; avatarShape: string; avatarColor: string; unread: number; lastActivityAt: number; preview: string; running: boolean; steps: number; activity: string | null; awaiting: { reason: string; since: number } | null; members: { id: string; name: string }[] }[];
+  toHandle: { id: string; botId: string; botName: string; kind: 'task' | 'card'; title: string; note: string; since: number }[];
+  inProgress: { botId: string; botName: string; detail: string; steps: number; since: number }[];
 }
 /** A workflow: a chain of steps a Bot runs one after the other. */
 export interface WorkflowStep { id: string; kind: string; botId: string | null; prompt: string }
@@ -97,6 +110,7 @@ export const api = {
   schedule: (from: number, to: number, botId?: string) => req<{ runs: ScheduleEntry[]; upcoming: ScheduleEntry[]; routines: Routine[] }>('GET', `/schedule?from=${from}&to=${to}${botId ? `&botId=${encodeURIComponent(botId)}` : ''}`),
   routine: (id: string) => req<{ routine: Routine }>('GET', `/routines/${id}`),
   tasks: () => req<{ tasks: Task[] }>('GET', '/tasks'),
+  threadsPage: () => req<ThreadsPage>('GET', '/threads'),
   usage: (days: number, botId?: string) => req<UsageReport>('GET', `/usage?days=${days}${botId ? `&botId=${encodeURIComponent(botId)}` : ''}`),
   workflows: () => req<{ workflows: Workflow[]; templates: WorkflowTemplate[] }>('GET', '/workflows'),
   createWorkflow: (input: { templateId?: string; name?: string; description?: string; steps?: { kind: string; prompt: string }[]; botId?: string }) => req<{ id: string }>('POST', '/workflows', input),
