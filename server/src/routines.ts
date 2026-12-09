@@ -1,5 +1,6 @@
 import { Cron } from 'croner';
 import { db, now } from './db.js';
+import { newId } from './lib/ids.js';
 import { appendRow } from './store.js';
 import type { Routine } from './types.js';
 import { isEventSchedule, setEventRoutineEnabled } from './triggers.js';
@@ -35,7 +36,11 @@ export function unscheduleRoutine(id: string) {
 export function runRoutine(id: string) {
   const r = db.prepare('SELECT * FROM routines WHERE id=?').get(id) as any;
   if (!r || !enqueueFn) return;
-  db.prepare('UPDATE routines SET last_run_at=? WHERE id=?').run(now(), id);
+  const at = now();
+  db.prepare('UPDATE routines SET last_run_at=? WHERE id=?').run(at, id);
+  // The run is written down when it starts; the turn that follows closes it as succeeded or failed.
+  const runId = newId('rr');
+  db.prepare('INSERT INTO routine_runs(id,routine_id,bot_id,scheduled_for,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(runId, id, r.bot_id, at, 'running', at, at);
   appendRow(r.bot_id, 'event', { type: 'event', event: 'routine-run', text: `Running routine: ${r.name}`, ref: id });
-  enqueueFn(r.bot_id, { type: 'routine', routineId: id, name: r.name, prompt: r.prompt });
+  enqueueFn(r.bot_id, { type: 'routine', routineId: id, runId, name: r.name, prompt: r.prompt });
 }

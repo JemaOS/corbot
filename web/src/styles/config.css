@@ -214,3 +214,25 @@
 
 /* knob contrasts with the "on" track (matters for black bots in dark mode) */
 .toggle.is-on .toggle__knob { background: var(--bot-on-action, #FFFFFF); }
+
+/* ---------- Schedule ---------- */
+.sc__inner { max-width: 1100px; margin: 0 auto; padding: 20px 20px 40px; }
+.sc-grid { display: grid; gap: 8px; }
+.sc-grid--day { grid-template-columns: 1fr; }
+.sc-grid--week { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.sc-grid--month { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.sc-day { min-height: 84px; padding: 8px; border-radius: var(--radius-sm); border: 0.5px solid var(--color-border-tertiary); background: var(--color-bg-pane); }
+.sc-day__name { margin-bottom: 6px; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--color-text-secondary); }
+.sc-day__empty { color: var(--color-text-quaternary); }
+.sc-day__more { margin-top: 4px; font-size: 11px; color: var(--color-text-tertiary); }
+.sc-item { display: flex; gap: 6px; margin-bottom: 3px; padding: 3px 6px; border-radius: 6px; background: var(--color-bg-tertiary); font-size: 12px; line-height: 16px; }
+.sc-item.is-done { opacity: 0.6; }
+.sc-item.is-failed { background: var(--color-danger-bg); color: var(--color-danger-text); }
+.sc-item__time { flex: none; font-family: var(--font-mono-stack); font-size: 11px; color: var(--color-text-tertiary); }
+.sc-item__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-primary); }
+.sc__section { margin-top: 26px; }
+.sc-next { display: flex; flex-direction: column; }
+.sc-next__row { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; border-bottom: 0.5px solid var(--color-border-tertiary); font-size: 13px; }
+.sc-next__when { flex: none; width: 150px; color: var(--color-text-secondary); }
+.sc-next__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--color-text-primary); }
+.sc-next__meta { flex: none; font-size: 12px; color: var(--color-text-tertiary); }

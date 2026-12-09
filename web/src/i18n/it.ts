@@ -642,6 +642,12 @@ const dict: Record<string, string> = {
   "Wrong password.": "Password errata.",
   "Too many attempts. Try again in a few minutes.": "Troppi tentativi. Riprova tra qualche minuto.",
   "This app is private. Enter its access password to continue.": "Questa applicazione è privata. Inserisci la password di accesso per continuare.",
+  "Schedule": "Pianificazione",
+  "Day": "Giorno",
+  "Week": "Settimana",
+  "Month": "Mese",
+  "Next runs": "Prossime esecuzioni",
+  "Nothing is scheduled.": "Non c’è nulla in programma.",
 };
 
 export default dict;
