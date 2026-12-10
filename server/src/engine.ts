@@ -149,6 +149,19 @@ function extraMcpServers(): Record<string, any> {
  * its real key is entered. That entry is removed: the provider is now set up like the other
  * OpenAI-compatible ones, with its own key.
  */
+/** An entry of the app's own providers asks the engine to list the models the provider serves. */
+function ensureProviderDefaults(home: string) {
+  const file = path.join(home, 'config.yaml');
+  if (!fs.existsSync(file)) return;
+  const cfg = readYaml(file);
+  let changed = false;
+  for (const x of EXTRA_PROVIDERS) {
+    const entry = cfg.providers?.[x.id];
+    if (entry && !entry.discover_models) { cfg.providers[x.id] = { ...entry, discover_models: true }; changed = true; }
+  }
+  if (changed) writePrivate(file, YAML.stringify(cfg));
+}
+
 function dropPlaceholderProviders(home: string) {
   const file = path.join(home, 'config.yaml');
   if (!fs.existsSync(file)) return;
@@ -477,10 +490,11 @@ export async function parkEngine(botId: string): Promise<void> {
 export function initEngines() {
   fs.mkdirSync(env.enginesDir, { recursive: true });
   dropPlaceholderProviders(env.hermesHome);
+  ensureProviderDefaults(env.hermesHome);
   const bots = db.prepare("SELECT id, is_primary FROM bots WHERE engine IS NULL AND COALESCE(kind,'agent') <> 'room' AND COALESCE(hidden,0)=0 AND deleted_at IS NULL ORDER BY is_primary DESC, created_at ASC").all() as any[];
   for (const b of bots) assignEngine(b.id);
   for (const b of db.prepare("SELECT id FROM bots WHERE engine='managed' AND deleted_at IS NULL").all() as any[]) {
-    try { dropPlaceholderProviders(homeFor(b.id)); } catch { /* the home is written when the gateway starts */ }
+    try { dropPlaceholderProviders(homeFor(b.id)); ensureProviderDefaults(homeFor(b.id)); } catch { /* the home is written when the gateway starts */ }
     provisionEngine(b.id);
   }
 }
@@ -626,7 +640,7 @@ export async function setProviderKey(botId: string, providerId: string, key: str
       const file = path.join(h, 'config.yaml');
       const cfg = readYaml(file);
       const had = cfg.providers?.[extra.id];
-      if (value) cfg.providers = { ...(cfg.providers ?? {}), [extra.id]: { ...(had ?? {}), name: extra.name, api: extra.api, key_env: extra.keyEnv, transport: 'chat_completions' } };
+      if (value) cfg.providers = { ...(cfg.providers ?? {}), [extra.id]: { ...(had ?? {}), name: extra.name, api: extra.api, key_env: extra.keyEnv, transport: 'chat_completions', discover_models: true } };
       else if (had) { delete cfg.providers[extra.id]; if (!Object.keys(cfg.providers).length) delete cfg.providers; }
       if (value || had) writePrivate(file, YAML.stringify(cfg));
     }
@@ -689,14 +703,32 @@ export async function engineInfo(botId: string): Promise<EngineInfo> {
   if (kind === 'managed' && starting.has(botId)) return { ...base, status: 'starting' };
 
   const data = await modelOptions(botId, e);
+  const home = engineHome(botId);
+  const providers = toProviders(data, home);
+  // A provider that runs on a machine is not always listed by the engine: its own list is asked.
+  const keys = home ? readDotenv(path.join(home, '.env')) : {};
+  await Promise.all(providers.filter((p) => p.url && !p.models.length).map(async (p) => {
+    p.models = await modelsAt(p.url!, (p.keyEnv && keys[p.keyEnv]) || undefined);
+  }));
   return {
     ...base,
     status: 'ready',
     version: typeof health.version === 'string' && health.version !== 'unknown' ? health.version : null,
     model: b.model ?? data?.model ?? null,
     provider: b.provider ?? data?.provider ?? null,
-    providers: toProviders(data, engineHome(botId)),
+    providers,
   };
+}
+
+/** The models a provider that runs on a machine serves, read from its own list. */
+async function modelsAt(url: string, key?: string): Promise<string[]> {
+  try {
+    const r = await fetch(`${url.replace(/\/+$/, '')}/models`, { headers: key ? { Authorization: `Bearer ${key}` } : {}, signal: AbortSignal.timeout(3000) });
+    if (!r.ok) return [];
+    const data: any = await r.json();
+    const list = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
+    return list.map((m: any) => String(m?.id ?? m?.name ?? '')).filter(Boolean).slice(0, 200);
+  } catch { return []; }
 }
 
 /** After a sign-in the provider list changes; drop what we remembered. */

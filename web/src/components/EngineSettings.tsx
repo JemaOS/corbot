@@ -120,10 +120,11 @@ export function EngineSettings({ bot }: { bot: Bot }) {
   };
 
   const pickProvider = (id: string) => {
-    dirty.current = true; setNote(null); setProvider(id); setQuery(''); setApiKey(''); setEditKey(false);
+    dirty.current = true; setNote(null); setProvider(id); setQuery(''); setApiKey(''); setUrl(''); setEditKey(false);
     const next = providers.find((p) => p.id === id);
-    // A model from another provider will not work here, so start from this provider's first suggestion.
-    if (next?.models.length && !next.models.includes(model.trim())) setModel(next.models[0]);
+    // A model from another provider will not work here: start from this provider's first one, and
+    // from nothing when it lists none, rather than keeping a model that belongs to the previous one.
+    if (!next?.models.includes(model.trim())) setModel(next?.models[0] ?? '');
   };
 
   const pickModel = (id: string) => { dirty.current = true; setNote(null); setModel(id); setPicking(false); setQuery(''); };
@@ -232,7 +233,7 @@ export function EngineSettings({ bot }: { bot: Bot }) {
             <button type="submit" className="btn btn--sm btn--bot" disabled={!url.trim() || busy === 'url'}>{busy === 'url' ? t('Saving…') : t('Save')}</button>
           </div>
           <div className="engine__key-hint">
-            <span>{t('Where the server answers: on this machine it is {url}.', { url: selected.url })}</span>
+            <span>{t('Where the server answers: {url} by default. If it runs on another machine, give that machine’s address, ending with /v1.', { url: selected.url })}</span>
           </div>
         </form>
       )}

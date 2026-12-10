@@ -87,7 +87,7 @@ const dict: Record<string, string> = {
   "Always allowed": "Sempre consentito",
   "Answered": "Risposto",
   "Server address for {name}": "Indirizzo del server per {name}",
-  "Where the server answers: on this machine it is {url}.": "Dove risponde il server: su questa macchina è {url}.",
+  "Where the server answers: {url} by default. If it runs on another machine, give that machine’s address, ending with /v1.": "Dove risponde il server: {url} per impostazione predefinita. Se gira su un’altra macchina, indica l’indirizzo di quella macchina, con /v1 alla fine.",
   "Couldn’t save the address: {reason}": "Impossibile salvare l’indirizzo: {reason}",
   "API key": "Chiave API",
   "Apps your Bots can use for you, like email, calendar and docs.": "App che i tuoi Bot possono usare per te, come email, calendario e documenti.",
