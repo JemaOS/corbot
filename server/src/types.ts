@@ -219,6 +219,10 @@ export interface EngineProvider {
   keyEnv: string | null;
   /** Address of the provider's server, for the providers that run on a machine and can be pointed elsewhere. */
   url?: string;
+  /** An address that answers from the Bots' computer when the one in force does not. */
+  suggestion?: string;
+  /** The server does not answer at this address from the Bots' computer. */
+  unreachable?: boolean;
 }
 
 /** The Hermes agent that runs one bot. */

@@ -234,6 +234,15 @@ export function EngineSettings({ bot }: { bot: Bot }) {
           </div>
           <div className="engine__key-hint">
             <span>{t('Where the server answers: {url} by default. If it runs on another machine, give that machine’s address, ending with /v1.', { url: selected.url })}</span>
+            {selected.unreachable && !selected.suggestion && (
+              <span>{t('Nothing answers at this address from the Bots’ computer: the server may be stopped, or on another machine.')}</span>
+            )}
+            {selected.suggestion && (
+              <span className="engine__key-links">
+                <span>{t('This address does not answer from the Bots’ computer. {url} does.', { url: selected.suggestion })}</span>
+                <button type="button" className="link-btn link-btn--small" onClick={() => void saveUrl(selected.suggestion!)} disabled={busy === 'url'}>{t('Use this address')}</button>
+              </span>
+            )}
           </div>
         </form>
       )}

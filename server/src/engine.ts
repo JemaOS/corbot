@@ -707,8 +707,14 @@ export async function engineInfo(botId: string): Promise<EngineInfo> {
   const providers = toProviders(data, home);
   // A provider that runs on a machine is not always listed by the engine: its own list is asked.
   const keys = home ? readDotenv(path.join(home, '.env')) : {};
+  const host = hostAddress();
   await Promise.all(providers.filter((p) => p.url && !p.models.length).map(async (p) => {
-    p.models = await modelsAt(p.url!, (p.keyEnv && keys[p.keyEnv]) || undefined);
+    const key = (p.keyEnv && keys[p.keyEnv]) || undefined;
+    p.models = await modelsAt(p.url!, key);
+    // The address in force does not answer from here: the same server may answer on this machine's own address.
+    const alt = host ? p.url!.replace(/^https?:\/\/(127\.0\.0\.1|localhost)/i, `http://${host}`) : '';
+    if (!p.models.length && alt && alt !== p.url && (await modelsAt(alt, key)).length) p.suggestion = alt;
+    else if (!p.models.length) p.unreachable = true;
   }));
   return {
     ...base,
@@ -718,6 +724,17 @@ export async function engineInfo(botId: string): Promise<EngineInfo> {
     provider: b.provider ?? data?.provider ?? null,
     providers,
   };
+}
+
+/** The address of this machine as the Bots' computer sees it: the gateway of the container, when there is one. */
+function hostAddress(): string | null {
+  try {
+    const line = fs.readFileSync('/proc/net/route', 'utf8').split('\n').find((l) => l.split('\t')[1] === '00000000');
+    const hex = line?.split('\t')[2];
+    if (!hex || hex.length < 8) return null;
+    const ip = [0, 2, 4, 6].map((i) => parseInt(hex.slice(i, i + 2), 16)).reverse().join('.');
+    return /^\d+\.\d+\.\d+\.\d+$/.test(ip) ? ip : null;
+  } catch { return null; }
 }
 
 /** The models a provider that runs on a machine serves, read from its own list. */
