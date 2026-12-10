@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect } from 'react';
+import { api } from './lib/api';
 import { startEvents } from './lib/events';
 import { useStore } from './store';
 import { ChatView } from './components/ChatView';
@@ -41,6 +42,13 @@ function Shell() {
   const selectedBotId = useStore((s) => s.selectedBotId);
   const overlayDetails = useMediaQuery(OVERLAY_DETAILS);
   useKeyboardInset();
+
+  // The mailbox takes seconds to answer its first list: it is asked for in the background once the
+  // app is up, so opening it shows the messages at once.
+  useEffect(() => {
+    const id = setTimeout(() => { api.mailFolders().catch(() => {}); api.mailMessages('INBOX').catch(() => {}); }, 2500);
+    return () => clearTimeout(id);
+  }, []);
 
   // When the window shrinks below the three-column width the details panel would cover the chat: close it
   // (set straight on the store, so the saved desktop preference is left alone).

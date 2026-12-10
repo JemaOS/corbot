@@ -104,7 +104,7 @@ const notConnected = { error: 'No mail account is connected. Connect Gmail in th
  * or switching between two of them must not wait for it again. Answers are kept for a short while, and
  * a request can ask for a fresh one (`?fresh=1`), which is what the refresh button does.
  */
-const TTL = { connected: 60_000, folders: 300_000, list: 20_000, message: 300_000 };
+const TTL = { connected: 60_000, folders: 300_000, list: 120_000, message: 300_000 };
 const cache = new Map<string, { at: number; value: unknown }>();
 
 function remember<T>(key: string, ttl: number, fresh: boolean, load: () => Promise<T>): Promise<T> {
@@ -165,7 +165,7 @@ export function registerMail(api: Hono<AuthVars>) {
     const limit = Math.min(Math.max(Number(c.req.query('limit')) || 30, 1), 100);
     try {
       const messages = await remember(`list:${userId}:${folder.id}:${q}:${limit}`, TTL.list, fresh, async () => {
-        const r = await run(userId, 'GMAIL_FETCH_EMAILS', { query: [folder.query, q].filter(Boolean).join(' '), max_results: limit, include_payload: true });
+        const r = await run(userId, 'GMAIL_FETCH_EMAILS', { query: [folder.query, q].filter(Boolean).join(' '), max_results: limit, include_payload: false });
         if (r.error) throw new Error('The mail account refused: ' + (typeof r.error === 'string' ? r.error : JSON.stringify(r.error)).slice(0, 200));
         return parseList(r.data);
       });

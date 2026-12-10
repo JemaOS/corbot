@@ -23,13 +23,17 @@ const preview = (m: MailSummary) => {
   return !snippet || snippet.toLowerCase().startsWith(subject) ? '' : snippet;
 };
 
+/** What was last seen of a folder stays at hand: opening the mailbox shows it at once and refreshes behind it. */
+const seenLists = new Map<string, MailSummary[]>();
+const keyOf = (folder: string, query: string) => `${folder}|${query}`;
+
 /** Full Mail view in the main column: folders, the messages of one folder, and the message itself. */
 export function MailView() {
   const t = useT();
   const setModal = useStore((s) => s.setModal);
   const [folders, setFolders] = useState<MailFolder[]>([]);
   const [folder, setFolder] = useState('INBOX');
-  const [list, setList] = useState<MailSummary[] | null>(null);
+  const [list, setList] = useState<MailSummary[] | null>(() => seenLists.get(keyOf('INBOX', '')) ?? null);
   const [open, setOpen] = useState<MailMessage | null>(null);
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -45,11 +49,12 @@ export function MailView() {
   const opened = useRef(new Map<string, MailMessage>());
 
   const loadList = useCallback((fresh = false) => {
-    if (!fresh) setList(null);
     setError(null);
-    api.mailMessages(folder, query, fresh).then((r) => { setList(r.messages); setNeedsConnect(false); }).catch((e) => {
+    const key = keyOf(folder, query);
+    if (!fresh) setList(seenLists.get(key) ?? null);
+    api.mailMessages(folder, query, fresh).then((r) => { seenLists.set(key, r.messages); setList(r.messages); setNeedsConnect(false); }).catch((e) => {
       const msg = (e as Error).message;
-      if (/No mail account/.test(msg)) { setNeedsConnect(true); setList([]); } else { setError(msg); setList([]); }
+      if (/No mail account/.test(msg)) { setNeedsConnect(true); setList([]); } else { setError(msg); setList((cur) => cur ?? []); }
     });
   }, [folder, query]);
 
