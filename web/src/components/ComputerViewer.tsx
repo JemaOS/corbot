@@ -159,6 +159,42 @@ export function ComputerScreen({ bot, variant, initialMode = 'watch', hint, paus
     };
   }, [bot.id, wantLive, mode, attempt, pictures]);
 
+  // The live view sends what the person does over the picture's own channel, so it never reaches
+  // /input: while a task is being taught, what is done there is written down all the same. The
+  // listeners sit on the page, so they are there whether the picture is already drawn or not.
+  useEffect(() => {
+    if (!wantLive || pictures || mode !== 'control') return;
+    const inside = (node: EventTarget | null) => {
+      const el = canvasRef.current;
+      return !!el && node instanceof Node && el.contains(node);
+    };
+    const note = (step: { type: 'tap' | 'scroll' | 'text' | 'key'; x?: number; y?: number; key?: string }) => {
+      if (useStore.getState().teaching?.botId !== bot.id) return;
+      void api.teachRecord(bot.id, step).catch(() => {});
+    };
+    const onDown = (e: MouseEvent) => {
+      const el = canvasRef.current;
+      if (!el || !inside(e.target)) return;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) note({ type: 'tap', x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+    };
+    const onWheel = (e: Event) => { if (inside(e.target)) note({ type: 'scroll' }); };
+    const onKey = (e: KeyboardEvent) => {
+      if (!inside(document.activeElement)) return;
+      // What was typed is never written down, only that a field was filled in.
+      if (e.key.length === 1) note({ type: 'text' });
+      else note({ type: 'key', key: e.key });
+    };
+    document.addEventListener('mousedown', onDown, true);
+    document.addEventListener('wheel', onWheel, { capture: true, passive: true });
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown, true);
+      document.removeEventListener('wheel', onWheel, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [bot.id, wantLive, pictures, mode]);
+
   // Picture mode: the next picture is asked for only once the previous one has arrived (or failed), so
   // a slow link finishes each picture instead of restarting it; nothing is asked while the tab is hidden.
   const nextShot = useRef<ReturnType<typeof setTimeout> | null>(null);

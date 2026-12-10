@@ -893,6 +893,14 @@ api.post('/bots/:id/teach/start', (c) => {
   return c.json({ ok: true, ...teachStart(b.id) });
 });
 
+/** What the person did through the live view, whose input never passes through /input. */
+api.post('/bots/:id/teach/record', async (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  teachRecord(b.id, await c.req.json().catch(() => null));
+  return c.json({ ok: true });
+});
+
 /** They are done: the Bot is shown the steps and asked to write a skill from them. */
 api.post('/bots/:id/teach/stop', (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));

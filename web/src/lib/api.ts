@@ -169,6 +169,7 @@ export const api = {
   patchThread: (id: string, gen: number, p: { title?: string; archived?: boolean; deleted?: boolean }) => req<{ current: number; threads: Thread[] }>('PATCH', `/bots/${id}/threads/${gen}`, p),
   /** Teaching a task: the person shows it on the Bot's screen, then stops. */
   teachStart: (id: string) => req<{ ok: true; steps: number }>('POST', `/bots/${id}/teach/start`),
+  teachRecord: (id: string, step: { type: 'tap' | 'scroll' | 'text' | 'key'; x?: number; y?: number; key?: string }) => req<{ ok: true }>('POST', `/bots/${id}/teach/record`, step),
   teachStop: (id: string) => req<{ ok: true; steps: number }>('POST', `/bots/${id}/teach/stop`),
 
   approve: (approvalId: string, decision: 'allow' | 'always' | 'deny') => req<{ ok: true }>('POST', `/approvals/${approvalId}`, { decision }),
