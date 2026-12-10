@@ -145,33 +145,19 @@ function extraMcpServers(): Record<string, any> {
 }
 
 /**
- * Runtimes that answer on this machine with the OpenAI API: the engine should offer them even when
- * nobody configured them. The entry is written once; what a person changes afterwards is kept.
+ * An earlier version wrote Strata into the config with a placeholder key, which hid the field where
+ * its real key is entered. That entry is removed: the provider is now set up like the other
+ * OpenAI-compatible ones, with its own key.
  */
-const LOCAL_PROVIDERS: Record<string, { name: string; base_url: string; api_key: string; discover_models: boolean }> = {
-  strata: { name: 'Strata', base_url: 'http://127.0.0.1:8080/v1', api_key: 'strata-local', discover_models: true },
-};
-
-/** The same, on a config that is about to be written: what a person changed is kept. */
-function withLocalProviders(cfg: any): any {
-  const providers = cfg.providers && typeof cfg.providers === 'object' && !Array.isArray(cfg.providers) ? { ...cfg.providers } : {};
-  let changed = false;
-  for (const [key, p] of Object.entries(LOCAL_PROVIDERS)) {
-    if (providers[key]) continue;
-    providers[key] = { ...p };
-    changed = true;
-  }
-  if (changed) cfg.providers = providers;
-  return cfg;
-}
-
-function ensureLocalProviders(home: string) {
+function dropPlaceholderProviders(home: string) {
   const file = path.join(home, 'config.yaml');
   if (!fs.existsSync(file)) return;
   const cfg = readYaml(file);
-  const before = YAML.stringify(cfg);
-  const after = YAML.stringify(withLocalProviders(cfg));
-  if (before !== after) writePrivate(file, after);
+  const entry = cfg.providers?.strata;
+  if (!entry || entry.api_key !== 'strata-local') return;
+  delete cfg.providers.strata;
+  if (!Object.keys(cfg.providers).length) delete cfg.providers;
+  writePrivate(file, YAML.stringify(cfg));
 }
 
 /** Create or refresh the home. config.yaml is created once; after that only the keys we own are patched. */
@@ -198,7 +184,7 @@ async function writeHome(botId: string): Promise<{ home: string; key: string; di
 
   const cfgFile = path.join(home, 'config.yaml');
   const fresh = !fs.existsSync(cfgFile);
-  const cfg = withLocalProviders(fresh ? {} : readYaml(cfgFile));
+  const cfg = fresh ? {} : readYaml(cfgFile);
   if (fresh) {
     const primary = readYaml(path.join(env.hermesHome, 'config.yaml'));
     for (const k of SHARED_CONFIG) if (primary[k] !== undefined) cfg[k] = primary[k];
@@ -490,12 +476,11 @@ export async function parkEngine(botId: string): Promise<void> {
 /** On server start: give older bots an engine, then bring the managed gateways up. */
 export function initEngines() {
   fs.mkdirSync(env.enginesDir, { recursive: true });
-  ensureLocalProviders(env.hermesHome);
+  dropPlaceholderProviders(env.hermesHome);
   const bots = db.prepare("SELECT id, is_primary FROM bots WHERE engine IS NULL AND COALESCE(kind,'agent') <> 'room' AND COALESCE(hidden,0)=0 AND deleted_at IS NULL ORDER BY is_primary DESC, created_at ASC").all() as any[];
   for (const b of bots) assignEngine(b.id);
   for (const b of db.prepare("SELECT id FROM bots WHERE engine='managed' AND deleted_at IS NULL").all() as any[]) {
-    // A gateway that is already up is left as it is: its list of providers is patched on its own file.
-    try { ensureLocalProviders(homeFor(b.id)); } catch { /* the home is written when the gateway starts */ }
+    try { dropPlaceholderProviders(homeFor(b.id)); } catch { /* the home is written when the gateway starts */ }
     provisionEngine(b.id);
   }
 }
@@ -527,6 +512,8 @@ const KEY_ENV: Record<string, string> = {
  */
 const EXTRA_PROVIDERS: { id: string; name: string; api: string; keyEnv: string; models: string[] }[] = [
   { id: 'mistral', name: 'Mistral', api: 'https://api.mistral.ai/v1', keyEnv: 'MISTRAL_API_KEY', models: ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest', 'codestral-latest', 'devstral-medium-latest', 'magistral-medium-latest'] },
+  // Strata runs models on this machine and answers with the OpenAI API: any key is accepted, and the model is typed by hand.
+  { id: 'strata', name: 'Strata', api: 'http://127.0.0.1:8080/v1', keyEnv: 'STRATA_API_KEY', models: [] },
 ];
 
 /** Providers that are set up with their own tooling, not a key or a sign-in this app can start. */
