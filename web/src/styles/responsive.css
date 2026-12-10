@@ -56,7 +56,9 @@ body { overscroll-behavior: none; }
 .app__backdrop { display: none; position: fixed; inset: 0; background: var(--color-bg-scrim); animation: fade 160ms ease-out; }
 
 /* details panel contents that had fixed widths (details.css is not edited, so they are corrected here) */
-.engine__model { flex: 0 1 200px; min-width: 0; }
+.panel-row--setting .engine__model { flex: 0 1 200px; min-width: 0; }
+/* The search field of the model list sits in a column: it must keep its own height. */
+.engine__picker .engine__search { flex: none; width: 100%; }
 .engine__select { min-width: 0; flex-shrink: 1; }
 .panel-row--setting { gap: 8px; }
 .panel-row--setting > span:first-child, .panel-row--setting > label:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1000,6 +1000,7 @@ const dict: Record<string, string> = {
   "This screen could not be shown. Nothing was lost.": "Impossibile mostrare questa schermata. Nulla è stato perso.",
   "Back to chat": "Torna alla chat",
   "Reload": "Ricarica",
+  "Back to the list": "Torna all’elenco",
 };
 
 export default dict;

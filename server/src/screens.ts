@@ -140,6 +140,12 @@ export const screens = {
     return { data: r.out, mime: 'image/jpeg' };
   },
 
+  /** The title of the window that has the focus on a screen, '' when there is none. */
+  async activeWindow(screenId: string): Promise<string> {
+    const r = await run('xdotool', ['getactivewindow', 'getwindowname'], { display: displayNumberOf(screenId), timeoutMs: 3000 });
+    return r.code === 0 ? r.out.toString().trim().slice(0, 120) : '';
+  },
+
   /**
    * Touch and keyboard from a phone, played on the screen with xdotool. Coordinates are screen pixels.
    * Keys are limited to the editing and navigation keys a phone keyboard cannot type as text.

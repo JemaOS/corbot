@@ -777,7 +777,14 @@
   .ml__body { grid-template-columns: minmax(0, 1fr); }
   .ml__folders { display: flex; flex-direction: row; gap: 4px; overflow-x: auto; border-right: 0; border-bottom: 0.5px solid var(--color-border-secondary); }
   .ml__folder { width: auto; flex-shrink: 0; }
+  /* One pane at a time: the list, or the message that was opened. */
+  .ml:not(.has-open) .ml__reader { display: none; }
+  .ml.has-open .ml__folders, .ml.has-open .ml__list { display: none; }
+  .ml .ml-reader__back { display: inline-flex; }
 }
+
+.ml-reader__back { display: none; align-items: center; gap: 2px; margin-bottom: 10px; padding: 6px 12px 6px 6px; border-radius: var(--radius-full); color: var(--color-text-secondary); font-size: 13px; }
+.ml-reader__back:hover { background: var(--color-bg-hover); color: var(--color-text-primary); }
 
 /* ---------- Mail: attachments ---------- */
 .ml-attachments { margin-top: 18px; padding-top: 14px; border-top: 0.5px solid var(--color-border-tertiary); }

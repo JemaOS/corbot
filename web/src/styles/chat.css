@@ -292,7 +292,7 @@
 .bubble-wrap:hover .reaction--add, .reaction--add[aria-expanded="true"] { opacity: 1; }
 .reaction__n { font-size: 11px; color: var(--color-text-tertiary); }
 .reactions__add-anchor { position: relative; }
-.reactions__picker { position: absolute; left: 0; bottom: 26px; z-index: 30; display: flex; gap: 2px; padding: 4px; border-radius: var(--radius-full); border: 0.5px solid var(--color-border-secondary); background: var(--color-bg-pane); box-shadow: 0 8px 24px rgba(0, 0, 0, .28); }
+.reactions__picker { position: fixed; z-index: 90; display: flex; gap: 2px; padding: 4px; border-radius: var(--radius-full); border: 0.5px solid var(--color-border-secondary); background: var(--color-bg-pane); box-shadow: 0 8px 24px rgba(0, 0, 0, .28); }
 .reactions__picker button { width: 28px; height: 28px; border-radius: 50%; font-size: 15px; }
 .reactions__picker button:hover { background: var(--color-bg-hover); }
 

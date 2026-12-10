@@ -1,4 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Bot, LiveState, MessageBody, Row, ToolCallBody } from '@shared/types';
 import { BotAvatar, BotAvatarFor } from '../avatar/BotAvatar';
 import { isWaitingForYou, serverLabel, serverText } from '../lib/phrases';
@@ -67,9 +68,25 @@ const QUICK = ['👍', '❤️', '😂', '🎉', '👀'];
 /** Reactions under a message: one click adds yours, another takes it back. */
 function Reactions({ botId, seq, meta }: { botId: string; seq: number; meta: RowMeta | undefined }) {
   const t = useT();
-  const [picking, setPicking] = useState(false);
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const list = meta?.reactions ?? [];
   const toggle = (emoji: string) => api.react(botId, seq, emoji).catch(() => undefined);
+  // The picker is drawn on the page itself and kept inside the window: it is never cut by the
+  // conversation that scrolls under it, nor pushed past the edge of a phone.
+  useEffect(() => {
+    if (!at) return;
+    const down = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest?.('.reactions__picker, .reaction--add')) setAt(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setAt(null); };
+    document.addEventListener('mousedown', down);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key); };
+  }, [at]);
+  const openAt = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    const w = 212;
+    const h = 52;
+    setAt({ x: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), y: r.top > h + 12 ? r.top - h - 4 : r.bottom + 8 });
+  };
   return (
     <div className="reactions">
       {list.map((r) => (
@@ -78,15 +95,16 @@ function Reactions({ botId, seq, meta }: { botId: string; seq: number; meta: Row
         </button>
       ))}
       <span className="reactions__add-anchor">
-        <button type="button" className="reaction reaction--add" onClick={() => setPicking((v) => !v)} aria-label={t('Add a reaction')} aria-expanded={picking}>+</button>
-        {picking && (
-          <div className="reactions__picker" role="menu">
-            {QUICK.map((e) => (
-              <button key={e} type="button" role="menuitem" onClick={() => { setPicking(false); toggle(e); }} aria-label={e}>{e}</button>
-            ))}
-          </div>
-        )}
+        <button type="button" className="reaction reaction--add" onClick={(e) => { if (at) setAt(null); else openAt(e.currentTarget); }} aria-label={t('Add a reaction')} aria-expanded={!!at}>+</button>
       </span>
+      {at && createPortal(
+        <div className="reactions__picker" role="menu" style={{ left: at.x, top: at.y }}>
+          {QUICK.map((e) => (
+            <button key={e} type="button" role="menuitem" onClick={() => { setAt(null); toggle(e); }} aria-label={e}>{e}</button>
+          ))}
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }
@@ -140,15 +158,16 @@ const Bubble = memo(function Bubble({ row, side, pos, meta, onReply, onJump }: {
           </button>
           <AnchoredMenu
             at={menu}
-            onClose={() => setMenu(null)}
+            onClose={() => { setMenu(null); setConfirm(false); }}
             items={[
                 { label: t('Reply'), onSelect: () => onReply(row) },
                 { label: t('Copy'), onSelect: copy },
                 { label: meta?.pinned ? t('Unpin') : t('Pin'), onSelect: () => (meta?.pinned ? api.unpin(row.botId, row.seq) : api.pin(row.botId, row.seq)).catch(() => undefined) },
                 { label: t('Mark as unread'), onSelect: () => api.markUnread(row.botId).catch(() => undefined) },
+                // Deleting asks first, and the question is asked in place: the menu stays open.
                 ...(confirm
                   ? [{ label: t('Confirm delete'), onSelect: () => api.deleteRow(row.botId, row.seq).catch(() => undefined), danger: true }]
-                  : [{ label: t('Delete'), onSelect: () => setConfirm(true), danger: true }]),
+                  : [{ label: t('Delete'), onSelect: () => setConfirm(true), danger: true, keepOpen: true }]),
             ]}
           />
         </span>

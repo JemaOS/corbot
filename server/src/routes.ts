@@ -1,5 +1,7 @@
 import { BODY_ORDER } from './eye.js';
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { Hono } from 'hono';
 import { Cron } from 'croner';
 import { streamSSE } from 'hono/streaming';
@@ -24,7 +26,8 @@ import type { AvatarColor, AvatarShape, Toolkit } from './types.js';
 import { clientOf, clientSuggestion, createClientRow, deleteClientRow, signInLinks, updateClientRow } from './clients.js';
 import { getTemplate, listTemplates, templateCategories } from './marketplace.js';
 import { agentCount, createBot, UserError } from './bots.js';
-import { teachRecord, teachStart, teachStop } from './teach.js';
+import { teachActive, teachRecord, teachStart, teachStop, teachWindow } from './teach.js';
+import { LIB_ROOT } from './library.js';
 import { TEMPLATES, createWorkflow, deleteWorkflow, listWorkflows, runWorkflow, type StepSpec, exportWorkflow, getWorkflow, restoreVersion, retryRun, runsOf, stopRun, updateWorkflow, versionsOf } from './workflows.js';
 import { registerChat } from './chat.js';
 import { newConversation, registerThreads } from './threads.js';
@@ -870,6 +873,7 @@ api.post('/bots/:id/input', async (c) => {
     default: return c.json({ error: 'unknown input' }, 400);
   }
   teachRecord(b.id, body);
+  void noteTeachWindow(b.id, scr.screen_id);
   const prev = inputQueues.get(b.id) ?? Promise.resolve();
   const next = prev.catch(() => {}).then(() => screens.input(scr.screen_id, action));
   inputQueues.set(b.id, next);
@@ -886,6 +890,29 @@ api.post('/bots/:id/input', async (c) => {
 
 // ---------- teaching a task ----------
 
+/** While a task is being taught, the window the person works in is written down with the steps. */
+const windowNotedAt = new Map<string, number>();
+async function noteTeachWindow(botId: string, screenId: string) {
+  if (!teachActive(botId)) return;
+  const at = Date.now();
+  if (at - (windowNotedAt.get(botId) ?? 0) < 400) return;
+  windowNotedAt.set(botId, at);
+  const title = await screens.activeWindow(screenId).catch(() => '');
+  if (title) teachWindow(botId, title);
+}
+
+/** A picture of the whole screen, saved where the Bot can open it. */
+async function teachPicture(botId: string): Promise<string | undefined> {
+  const scr = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(botId) as any;
+  if (!scr) return undefined;
+  const shot = await screens.screenshot(scr.screen_id);
+  const dir = path.join(LIB_ROOT, botId, 'uploads');
+  await fs.mkdir(dir, { recursive: true });
+  const file = path.join(dir, `teach-${new Date().toISOString().replace(/[:.]/g, '-')}.jpg`);
+  await fs.writeFile(file, shot.data);
+  return file;
+}
+
 /** The person shows a task on the Bot's screen; what they do is written down until they stop. */
 api.post('/bots/:id/teach/start', (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
@@ -898,14 +925,18 @@ api.post('/bots/:id/teach/record', async (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   teachRecord(b.id, await c.req.json().catch(() => null));
+  const scr = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(b.id) as any;
+  if (scr) void noteTeachWindow(b.id, scr.screen_id);
   return c.json({ ok: true });
 });
 
-/** They are done: the Bot is shown the steps and asked to write a skill from them. */
-api.post('/bots/:id/teach/stop', (c) => {
+/** They are done: the Bot is shown the steps, the windows they happened in and a picture of the screen. */
+api.post('/bots/:id/teach/stop', async (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
-  const out = teachStop(b.id);
+  if (!teachActive(b.id)) return c.json({ error: 'Nothing is being taught.' }, 409);
+  const picture = await teachPicture(b.id).catch(() => undefined);
+  const out = teachStop(b.id, picture);
   if (!out) return c.json({ error: 'Nothing is being taught.' }, 409);
   if (out.steps) enqueue(b.id, { type: 'system', text: out.prompt });
   return c.json({ ok: true, steps: out.steps });

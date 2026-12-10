@@ -4,7 +4,7 @@ import { api, type MailFolder, type MailMessage, type MailSummary } from '../../
 import { useConfigUI } from '../../configStore';
 import { locale, tx, useT } from '../../i18n';
 import { useStore } from '../../store';
-import { Inbox, Mail, PenSquare, RefreshCw, Send, Star } from 'lucide-react';
+import { ChevronLeft, Inbox, Mail, PenSquare, RefreshCw, Send, Star } from 'lucide-react';
 import '../../styles/config.css';
 
 const FOLDER_LABEL: Record<string, string> = {
@@ -113,8 +113,11 @@ export function MailView() {
     );
   }
 
+  // On a phone the mailbox shows one pane at a time: the list, or the message that was opened.
+  const pane = !!open || composing || opening;
+
   return (
-    <main className="chat tasks-view ml">
+    <main className={`chat tasks-view ml${pane ? ' has-open' : ''}`}>
       <header className="tasks-view__header">
         <NavButton />
         <div className="tasks-view__title">{t('Mail')}</div>
@@ -170,6 +173,10 @@ export function MailView() {
           ) : open ? (
             <>
               <div className="ml-reader__head">
+                <button type="button" className="ml-reader__back" onClick={() => { setOpen(null); setOpening(false); }}>
+                  <ChevronLeft size={18} strokeWidth={1.8} aria-hidden />
+                  <span>{t('Back to the list')}</span>
+                </button>
                 <div className="ml-reader__subject">{open.subject}</div>
                 <div className="ml-reader__meta">
                   <span className="ml-item__avatar" style={{ background: `hsl(${hue(open.from)} 45% 42%)` }} aria-hidden>{initials(open.from)}</span>
