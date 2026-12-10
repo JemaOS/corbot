@@ -15,6 +15,7 @@ import { ToolkitLogo } from '../ToolkitLogo';
 import { AppsBrowser } from './marketplace/AppsBrowser';
 import '../../styles/config.css';
 import { SideIcon } from './SideIcon';
+import { Glyph, type GlyphName } from './glyphs';
 
 /** Section titles of the list: English sentences, translated where they are shown. */
 const CATEGORY_LABEL: Record<string, string> = {
@@ -242,6 +243,12 @@ function AgentsSection() {
 
 interface VerifiedSkill { id: string; name: string; description: string; body: string; category: string; icon: string; color: string; added: boolean }
 
+/** One glyph per family of skills: the app's own marks, not a coloured emoji. */
+const SKILL_GLYPH: Record<string, GlyphName> = {
+  productivite: 'tasks', documents: 'doc', recherche: 'search', donnees: 'chart', code: 'code',
+  communication: 'chat', design: 'mosaic', automatisation: 'flow', gestion: 'calendar', quotidien: 'clock',
+};
+
 /** The names of the categories of the skills the app ships with. */
 const SKILL_CATEGORY: Record<string, string> = {
   productivite: tx('Productivity'), documents: tx('Documents'), recherche: tx('Research'), donnees: tx('Data'),
@@ -379,7 +386,7 @@ function SkillsSection() {
               <div className="sk-grid">
                 {list.map((sk) => (
                   <div key={sk.id} className="sk-card">
-                    <span className="sk-card__icon" style={{ background: sk.color }} aria-hidden>{sk.icon}</span>
+                    <span className="sk-card__icon" aria-hidden><Glyph name={SKILL_GLYPH[sk.category] ?? 'spark'} size={16} /></span>
                     <div className="sk-card__body">
                       <div className="sk-card__name">{sk.name}</div>
                       <div className="sk-card__desc">{sk.description}</div>

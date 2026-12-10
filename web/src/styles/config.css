@@ -658,7 +658,7 @@
 /* ---------- Skills the app ships with ---------- */
 .sk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
 .sk-card { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border-radius: 14px; border: 0.5px solid var(--color-border-tertiary); background: var(--color-bg-pane); }
-.sk-card__icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 38px; height: 38px; border-radius: 10px; font-size: 18px; line-height: 1; }
+.sk-card__icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px; border: 0.5px solid var(--color-border-tertiary); background: var(--color-bg-tertiary); color: var(--color-text-secondary); }
 .sk-card__body { flex: 1; min-width: 0; }
 .sk-card__name { font-size: 13px; font-weight: 500; color: var(--color-text-primary); }
 .sk-card__desc { margin-top: 2px; font-size: 12px; line-height: 17px; color: var(--color-text-secondary); }
