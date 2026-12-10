@@ -255,7 +255,8 @@ function Steps({ item, active, open: unfinished, extra }: {
   extra: number;
 }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
+  // While the Bot works, every step is shown as it happens: nothing to unfold to know what it is doing.
+  const [open, setOpen] = useState(active);
   const calls = item.rows.map((r) => r.body as ToolCallBody);
   const n = calls.length + (unfinished ? extra : 0);
   const count = tn('{n} step', '{n} steps', n);
