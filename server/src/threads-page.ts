@@ -46,7 +46,18 @@ export function threadsPage(userId: string) {
   }
   toHandle.sort((a, b) => b.since - a.since);
 
-  const inProgress = threads.filter((t) => t.running).map((t) => ({ botId: t.botId, botName: t.name, detail: t.activity ?? '', steps: t.steps, since: live.get(t.botId)?.startedAt ?? 0 }));
+  // What is running: the task it is on, when there is one, and what the Bot is doing right now.
+  const inProgress = threads.filter((t) => t.running).map((t) => {
+    const task = db.prepare("SELECT title, note FROM tasks WHERE bot_id=? AND state='working' ORDER BY updated_at DESC LIMIT 1").get(t.botId) as any;
+    return { botId: t.botId, botName: t.name, title: task?.title ?? '', note: task?.note ?? '', detail: t.activity ?? '', steps: t.steps, since: live.get(t.botId)?.startedAt ?? 0 };
+  });
 
-  return { threads, toHandle, inProgress };
+  // What was finished lately, so the page says what became of the work.
+  const done: { id: string; botId: string; botName: string; title: string; note: string; since: number }[] = [];
+  for (const t of db.prepare("SELECT * FROM tasks WHERE state='done' ORDER BY updated_at DESC LIMIT 6").all() as any[]) {
+    const b = bots.find((x) => x.id === t.bot_id);
+    if (b) done.push({ id: `task:${t.id}`, botId: t.bot_id, botName: b.name, title: t.title, note: t.note ?? '', since: t.updated_at });
+  }
+
+  return { threads, toHandle, inProgress, done };
 }

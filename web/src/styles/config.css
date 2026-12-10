@@ -822,3 +822,18 @@
 
 /* A second block of a settings page, under the first one. */
 .cfg-page__section { padding-top: 20px; border-top: 0.5px solid var(--color-border-tertiary); }
+
+/* ---------- Threads: one row per piece of work ---------- */
+.th__col { margin-bottom: 22px; }
+.th__col-head { display: flex; align-items: baseline; gap: 6px; padding: 0 10px 4px; font-size: 13px; line-height: 20px; color: var(--color-text-tertiary); }
+.th__col-head span { color: var(--color-text-quaternary); }
+.th-task { display: flex; flex-direction: row; align-items: center; gap: 12px; width: 100%; padding: 10px; margin: 0; border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; }
+.th-task:hover { background: var(--color-bg-hover); }
+.th-task__mark { display: flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; color: var(--color-text-quaternary); }
+.th-task__ring { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--color-text-quaternary); }
+.th-task__mark.is-working .th-task__ring { border-color: var(--color-success); border-top-color: transparent; animation: cfg-spin 1.4s linear infinite; }
+.th-task__mark.is-needs .th-task__ring { border-style: dotted; border-color: var(--color-warn); }
+.th-task__title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 20px; color: var(--color-text-secondary); }
+.th-task__action { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 20px; color: var(--color-text-primary); }
+.th-task__action.is-needs { color: var(--color-bot-blue); }
+.th-task__action.is-done { color: var(--color-text-tertiary); }

@@ -4,7 +4,7 @@ import { NavButton } from '../NavButton';
 import { BotAvatarFor } from '../../avatar/BotAvatar';
 import { api, type ThreadsPage } from '../../lib/api';
 import { useConfigUI } from '../../configStore';
-import { locale, tn, useT } from '../../i18n';
+import { locale, useT } from '../../i18n';
 import { displayName, useStore } from '../../store';
 import { Glyph } from './glyphs';
 import { Icon } from '../Icon';
@@ -12,14 +12,6 @@ import '../../styles/config.css';
 import { SideIcon } from './SideIcon';
 
 const clock = (t: number) => new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(t));
-const since = (t: number) => {
-  const m = Math.round((Date.now() - t) / 60_000);
-  if (m < 1) return 'now';
-  if (m < 60) return `${m} min`;
-  const h = Math.round(m / 60);
-  return h < 24 ? `${h} h` : `${Math.round(h / 24)} d`;
-};
-
 /** The conversations: by section, with what each one owes and how long ago it spoke. */
 function ThreadList({ page, onlyUnread, onOpen }: { page: ThreadsPage; onlyUnread: boolean; onOpen: (id: string) => void }) {
   const t = useT();
@@ -151,37 +143,48 @@ export function ThreadsView() {
               </button>
             </div>
 
+            {/* What the Bots are on: one row per piece of work, with what is being done right now and who is on it. */}
             <div className="th__col">
-              <div className="section-label">{t('To handle')} · {page?.toHandle.length ?? 0}</div>
+              <div className="th__col-head">{t('To handle')}<span>{page?.toHandle.length ?? 0}</span></div>
               {(page?.toHandle ?? []).length === 0 ? (
                 <div className="cfg-empty cfg-empty--flat">{t('Nothing is waiting for you.')}</div>
               ) : page!.toHandle.map((x) => (
                 <button key={x.id} type="button" className="th-task" onClick={() => open(x.botId)}>
-                  <span className="th-task__mark" aria-hidden>{x.kind === 'card' ? '?' : '○'}</span>
-                  <span className="th-task__body">
-                    <span className="th-task__title">{x.title}</span>
-                    <span className="th-task__meta">{x.botName}{x.note ? ` · ${x.note.slice(0, 90)}` : ''} · {since(x.since)}</span>
-                  </span>
-                  <span className="th-task__action">{t('Open')}</span>
+                  <span className="th-task__mark is-needs" aria-hidden><span className="th-task__ring" /></span>
+                  <span className="th-task__title">{x.title}</span>
+                  <span className="th-task__action is-needs">{x.note || (x.kind === 'card' ? t('Waiting for you') : t('Answered'))}</span>
+                  {bots.find((b) => b.id === x.botId) && <BotAvatarFor bot={bots.find((b) => b.id === x.botId)!} size={18} />}
                 </button>
               ))}
             </div>
 
             <div className="th__col">
-              <div className="section-label">{t('In progress')} · {page?.inProgress.length ?? 0}</div>
+              <div className="th__col-head">{t('In progress')}<span>{page?.inProgress.length ?? 0}</span></div>
               {(page?.inProgress ?? []).length === 0 ? (
                 <div className="cfg-empty cfg-empty--flat">{t('No agent is working.')}</div>
               ) : page!.inProgress.map((x) => (
                 <button key={x.botId} type="button" className="th-task" onClick={() => open(x.botId)}>
-                  <span className="th-task__mark is-live" aria-hidden />
-                  <span className="th-task__body">
-                    <span className="th-task__title">{x.botName}</span>
-                    <span className="th-task__meta">{x.detail || t('Working…')}{x.steps ? ` · ${tn('{n} step', '{n} steps', x.steps)}` : ''}</span>
-                  </span>
-                  <span className="th-task__action">{t('Open')}</span>
+                  <span className="th-task__mark is-working" aria-hidden><span className="th-task__ring" /></span>
+                  <span className="th-task__title">{x.title || x.botName}</span>
+                  <span className="th-task__action">{x.note || x.detail || t('Working…')}</span>
+                  {bots.find((b) => b.id === x.botId) && <BotAvatarFor bot={bots.find((b) => b.id === x.botId)!} size={18} />}
                 </button>
               ))}
             </div>
+
+            {(page?.done ?? []).length > 0 && (
+              <div className="th__col">
+                <div className="th__col-head">{t('Done')}<span>{page!.done.length}</span></div>
+                {page!.done.map((x) => (
+                  <button key={x.id} type="button" className="th-task" onClick={() => open(x.botId)}>
+                    <span className="th-task__mark is-done" aria-hidden><Glyph name="check_circle" size={16} /></span>
+                    <span className="th-task__title">{x.title}</span>
+                    <span className="th-task__action is-done">{x.note || t('Done')}</span>
+                    {bots.find((b) => b.id === x.botId) && <BotAvatarFor bot={bots.find((b) => b.id === x.botId)!} size={18} />}
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
         </div>
       </div>

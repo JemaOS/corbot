@@ -71,7 +71,8 @@ export interface MailMessage extends MailSummary { body: string; html: string | 
 export interface ThreadsPage {
   threads: { botId: string; name: string; label: string; mode: string; kind: string; avatarShape: string; avatarColor: string; unread: number; lastActivityAt: number; preview: string; running: boolean; steps: number; activity: string | null; awaiting: { reason: string; since: number } | null; members: { id: string; name: string }[] }[];
   toHandle: { id: string; botId: string; botName: string; kind: 'task' | 'card'; title: string; note: string; since: number }[];
-  inProgress: { botId: string; botName: string; detail: string; steps: number; since: number }[];
+  inProgress: { botId: string; botName: string; title: string; note: string; detail: string; steps: number; since: number }[];
+  done: { id: string; botId: string; botName: string; title: string; note: string; since: number }[];
 }
 /** A workflow: a chain of steps a Bot runs one after the other. */
 export interface WorkflowStep { id: string; kind: string; botId: string | null; prompt: string }
