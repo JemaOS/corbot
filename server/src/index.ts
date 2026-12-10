@@ -27,6 +27,7 @@ import { registerHooks } from './routine-routes.js';
 import { initWorkflows } from './workflows.js';
 import { maskConsole } from './lib/mask.js';
 import { registerStatus } from './status.js';
+import { warmStores } from './marketplace/stores.js';
 
 // One computer per account: give each its own screens, and move inherited leases into their block.
 maskConsole();
@@ -34,6 +35,8 @@ void settleComputers().catch((e) => console.warn('[computer] settling failed', e
 
 initSubagents();
 initRooms();
+// The skill stores are read once in the background, so the first visit to them finds them ready.
+warmStores();
 // Approvals wait in memory; whatever was still open when the last process stopped can no longer be answered.
 expireStaleApprovals();
 // Bots deleted long ago are gone for good: once at start, then every few hours.

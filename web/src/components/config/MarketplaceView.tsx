@@ -249,6 +249,57 @@ const SKILL_CATEGORY: Record<string, string> = {
   gestion: tx('Management'), quotidien: tx('Everyday'),
 };
 
+/** The skill stores that already exist for agents: browse what they hold, import the ones wanted. */
+function StoresBlock({ query, busy, onImport }: { query: string; busy: boolean; onImport: (raw: string) => void }) {
+  const t = useT();
+  const [stores, setStores] = useState<{ id: string; name: string; url: string; total: number; error: string | null; skills: { name: string; description: string; folder: string; raw: string }[] }[] | null>(null);
+  const [unfolded, setUnfolded] = useState<Record<string, boolean>>({});
+  useEffect(() => { configApi.skillStores().then((r) => setStores(r.stores)).catch(() => setStores([])); }, []);
+  if (!stores || stores.length === 0) return null;
+  const q = query.trim().toLowerCase();
+  return (
+    <>
+      <section className="sk__section">
+        <div className="section-label">{t('Skill stores')}</div>
+        <div className="cfg-row__sub">{t('Public collections of skills written for agents. Import the ones you want into your library.')}</div>
+      </section>
+      {stores.map((st) => {
+        const list = q ? st.skills.filter((s) => s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q)) : st.skills;
+        if (st.error) return (
+          <section key={st.id} className="sk__section">
+            <div className="section-label">{st.name}</div>
+            <div className="cfg-row__sub">{st.error}</div>
+          </section>
+        );
+        if (list.length === 0) return null;
+        const open = !!unfolded[st.id] || !!q;
+        const shown = open ? list : list.slice(0, 8);
+        return (
+          <section key={st.id} className="sk__section">
+            <div className="section-label"><a href={st.url} target="_blank" rel="noreferrer">{st.name}</a> · {list.length}</div>
+            <div className="sk-grid">
+              {shown.map((s) => (
+                <div key={s.raw} className="sk-card">
+                  <div className="sk-card__body">
+                    <div className="sk-card__name">{s.name}</div>
+                    <div className="sk-card__desc">{s.description || s.folder}</div>
+                  </div>
+                  <button type="button" className="sk-btn" disabled={busy} onClick={() => onImport(s.raw)}>{t('Import')}</button>
+                </div>
+              ))}
+            </div>
+            {!q && list.length > 8 && (
+              <button type="button" className="btn btn--secondary btn--sm mp__more" onClick={() => setUnfolded((u) => ({ ...u, [st.id]: !open }))}>
+                {open ? t('Show less') : t('Show all {n}', { n: list.length })}
+              </button>
+            )}
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
 /** Skills: the account's own, the ones the app ships with, and the ones imported from a link. */
 function SkillsSection() {
   const t = useT();
@@ -376,6 +427,7 @@ function SkillsSection() {
           )}
         </>
       )}
+      <StoresBlock query={query} busy={busy} onImport={(raw) => void run(() => configApi.importLibrarySkill(raw))} />
       {creating && (
         <Modal onClose={() => setCreating(false)} className="sk-modal" label={t('Create a skill')}>
           <div className="modal__header">

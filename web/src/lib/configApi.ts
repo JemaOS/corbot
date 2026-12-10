@@ -94,6 +94,8 @@ export const configApi = {
   /** What the Bot wrote for itself while working: the skills of its own, beside the ones the person wrote. */
   learnedSkills: (botId: string) => req<{ skills: { name: string; description: string; folder: string; updatedAt: number }[] }>('GET', `/bots/${botId}/skills/learned`),
   deleteLearnedSkill: (botId: string, folder: string) => req<{ ok: true }>('DELETE', `/bots/${botId}/skills/learned?folder=${encodeURIComponent(folder)}`),
+  /** The skill stores that already exist for agents, with what they hold. */
+  skillStores: () => req<{ stores: { id: string; name: string; url: string; total: number; error: string | null; skills: { name: string; description: string; folder: string; raw: string }[] }[] }>('GET', '/skills/stores'),
 
   setRoutine: (id: string, enabled: boolean) => req<{ routine: Routine }>('PATCH', `/routines/${id}`, { enabled }),
   routine: (id: string) => req<{ routine: Routine }>('GET', `/routines/${id}`),

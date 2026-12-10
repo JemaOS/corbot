@@ -19,6 +19,7 @@ import { idleConfig, viewerCount } from './idle.js';
 import type { LibraryFile, Skill } from './types.js';
 import { LIB_ROOT, registerLibrary, safeRel } from './library.js';
 import { VERIFIED_SKILLS } from './marketplace/skills.js';
+import { readStores } from './marketplace/stores.js';
 
 /**
  * Bot settings, skills, library, computer controls and memory maintenance.
@@ -130,6 +131,11 @@ configApi.get('/skills/verified', (c) => {
   const userId = c.get('user').id;
   const have = new Set((db.prepare('SELECT name FROM skill_library WHERE user_id=?').all(userId) as any[]).map((r) => String(r.name).trim().toLowerCase()));
   return c.json({ skills: VERIFIED_SKILLS.map((s) => ({ ...s, added: have.has(s.name.toLowerCase()) })) });
+});
+
+/** The skill stores that already exist for agents, with what they hold. */
+configApi.get('/skills/stores', async (c) => {
+  return c.json({ stores: await readStores() });
 });
 
 configApi.post('/skills/verified/:id/add', (c) => {

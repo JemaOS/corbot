@@ -1003,6 +1003,8 @@ const dict: Record<string, string> = {
   "Back to the list": "Torna all’elenco",
   "What {name} learned": "Ciò che {name} ha imparato",
   "No subscription at {name}: an API key is the only way to connect it.": "Nessun abbonamento con {name}: una chiave API è l’unico modo per collegarlo.",
+  "Skill stores": "Negozi di competenze",
+  "Public collections of skills written for agents. Import the ones you want into your library.": "Raccolte pubbliche di competenze scritte per agenti. Importa quelle che vuoi nella tua libreria.",
   "Skills {name} wrote by itself while working, from what you showed or asked. Removing one takes it away for good.": "Le competenze che {name} ha scritto da solo lavorando, da ciò che gli hai mostrato o chiesto. Rimuoverne una la toglie per sempre.",
   "Nothing learned yet. Show {name} a task on its screen and it will write one.": "Non ha ancora imparato nulla. Mostragli un’attività a {name} sul suo schermo e ne scriverà una.",
 };
