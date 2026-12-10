@@ -6,6 +6,7 @@ import type { ActivityKind, MessageBody, ToolCallBody } from '../types.js';
 import { toolkitInfo } from '../composio.js';
 import { screenForWork } from '../computer.js';
 import { configProvider, engineFor } from '../engine.js';
+import { env } from '../env.js';
 import { instructionsFor } from './prompt.js';
 import { activityFor, appToolName, humanizeSlug, policyFor } from './tools.js';
 
@@ -29,6 +30,9 @@ export type Trigger =
 // ---------- per-bot serial queue ----------
 
 const queues = new Map<string, Promise<void>>();
+/** Past this many tool calls in one turn, the turn is stopped: a Bot that loops is not working. */
+const MAX_STEPS = 80;
+
 const aborts = new Map<string, AbortController>();
 
 export function enqueue(botId: string, trigger: Trigger) {
@@ -215,6 +219,48 @@ export function expireStaleApprovals() {
 }
 
 /** Resolve an approval card from the UI. */
+/**
+ * An approval the engine asks for before a call goes ahead (a command, the computer). The card goes
+ * in the conversation; the answer goes back to the run, which waits for it.
+ */
+async function engineApproval(botId: string, userId: string, ev: any, engine: { url: string; key: string }) {
+  const runId = String(ev?.run_id ?? '');
+  if (!runId) return;
+  const requestId = typeof ev?.request_id === 'string' ? ev.request_id : undefined;
+  const what = String(ev?.description ?? ev?.command ?? 'run this action').trim().slice(0, 160);
+  const approvalId = newId('apr');
+  const card = appendRow(botId, 'card', {
+    type: 'card', card: 'approval', approvalId, title: `Allow ${getBotRow(botId).name} to ${what}?`,
+    detail: ev?.command ? String(ev.command).slice(0, 400) : '', tool: 'engine', args: ev?.command ?? null, status: 'pending',
+  });
+  db.prepare('INSERT INTO approvals(id,bot_id,row_seq,call_id,tool,status,created_at) VALUES (?,?,?,?,?,?,?)').run(approvalId, botId, card.seq, '', 'engine', 'pending', now());
+  db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
+  setLive(botId, { isRunning: false, activity: { kind: 'waiting_for_you', since: now() }, awaiting: { reason: what.slice(0, 60), since: now() } });
+  hub.emit(userId, { type: 'tasks', botId });
+  emitBot(botId);
+
+  const decision = await new Promise<ApprovalDecision>((resolve) => {
+    waiters.set(approvalId, { botId, resolve });
+    setTimeout(() => expireApproval(approvalId), APPROVAL_WAIT_MS);
+  });
+  waiters.delete(approvalId);
+
+  try {
+    await fetch(`${engine.url}/v1/runs/${encodeURIComponent(runId)}/approval`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(engine.key ? { authorization: `Bearer ${engine.key}` } : {}) },
+      body: JSON.stringify({ choice: decision === 'allow' ? 'once' : 'deny', ...(requestId ? { request_id: requestId } : {}) }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch { /* the engine gives up on its own when nobody answers */ }
+
+  if (!pendingApprovals(botId).length) {
+    if (turns.has(botId)) setLive(botId, { isRunning: true, activity: { kind: 'thinking', since: now() }, awaiting: null });
+    else setLive(botId, { isRunning: false, activity: null, awaiting: null, startedAt: null });
+  }
+  hub.emit(userId, { type: 'tasks', botId });
+}
+
 export function resolveApproval(userId: string, approvalId: string, decision: 'allow' | 'always' | 'deny') {
   const ap = db.prepare('SELECT a.*, b.user_id FROM approvals a JOIN bots b ON b.id=a.bot_id WHERE a.id=?').get(approvalId) as any;
   if (!ap || ap.user_id !== userId) throw new Error('not found');
@@ -223,7 +269,7 @@ export function resolveApproval(userId: string, approvalId: string, decision: 'a
   if (!waiter) return expireApproval(approvalId);
   const status = decision === 'deny' ? 'denied' : decision === 'always' ? 'always' : 'allowed';
   db.prepare('UPDATE approvals SET status=?, resolved_at=? WHERE id=?').run(status, now(), approvalId);
-  if (decision === 'always') db.prepare("INSERT OR REPLACE INTO policies(user_id,tool,mode) VALUES (?,?,'always_allow')").run(userId, ap.tool);
+  if (decision === 'always' && ap.tool !== 'engine') db.prepare("INSERT OR REPLACE INTO policies(user_id,tool,mode) VALUES (?,?,'always_allow')").run(userId, ap.tool);
   setApprovalCard(ap.bot_id, ap.row_seq, approvalId, status);
   waiter.resolve(decision === 'deny' ? 'deny' : 'allow');
 }
@@ -355,6 +401,7 @@ async function runTurn(botId: string, trigger: Trigger) {
   };
   const outputsSeen = new Set<string>();
   let steps = 0;
+  let looped = false;
   let failed = false;
   let failure: string | null = null;
   const startedAt = Date.now();
@@ -388,7 +435,11 @@ async function runTurn(botId: string, trigger: Trigger) {
         conversation: `corbot-${botId}-g${bot.generation}`,
         stream: true,
         store: true,
-        model_options: { reasoning_effort: bot.effort ?? 'medium' },
+        ...(env.maxOutputTokens > 0 ? { max_output_tokens: env.maxOutputTokens } : {}),
+        // The engine reads model_options.reasoning.{enabled,effort}; a flat `reasoning_effort` is
+        // never looked at. A local model left on its own thinking setting can spend the whole
+        // reply in the reasoning block and never stream a visible answer.
+        model_options: { reasoning: { enabled: true, effort: bot.effort ?? 'medium' } },
       }),
     });
     if (!res.ok || !res.body) throw new Error(await failureText(res));
@@ -414,6 +465,12 @@ async function runTurn(botId: string, trigger: Trigger) {
             reasoning = (reasoning + d.delta).slice(-4000);
             caption(captionFrom(reasoning));
           }
+          break;
+        }
+
+        case 'approval.request': {
+          // The engine asks the person before a call goes ahead; the turn keeps streaming meanwhile.
+          void engineApproval(botId, userId, d, engine);
           break;
         }
 
@@ -443,6 +500,8 @@ async function runTurn(botId: string, trigger: Trigger) {
             const row = appendRow(botId, 'tool-call', { type: 'tool-call', callId: String(item.call_id ?? item.id ?? ''), name, label: act.label, status: 'running', args } satisfies ToolCallBody);
             turn.tools.push({ seq: row.seq, callId: String(item.call_id ?? item.id ?? ''), name, claimed: false, done: false });
             steps++;
+            // A turn that never ends helps nobody: past this many tool calls it is stopped, and said why.
+            if (steps > MAX_STEPS && !ctrl.signal.aborted) { looped = true; ctrl.abort(); }
             const kind: ActivityKind = name === 'send_to_bot' ? 'messaging_named' : act.kind;
             const detail = name === 'send_to_bot' ? String(args?.bot_name ?? '') || undefined : act.detail;
             // A call that is waiting for the user keeps its "waiting for you" state.
@@ -504,7 +563,11 @@ async function runTurn(botId: string, trigger: Trigger) {
     failure = String(e?.message ?? e).slice(0, 300);
     const stopped = ctrl.signal.aborted;
     closeMessage();
-    appendRow(botId, 'notice', { type: 'notice', text: stopped ? 'Stopped.' : `Something went wrong: ${e?.message ?? e}`, tone: stopped ? 'info' : 'error' });
+    appendRow(botId, 'notice', {
+      type: 'notice',
+      text: looped ? `Stopped after ${steps} steps: the Bot was going in circles.` : stopped ? 'Stopped.' : `Something went wrong: ${e?.message ?? e}`,
+      tone: looped || stopped ? 'info' : 'error',
+    });
     if (!stopped) console.error('[agent]', botId, e);
   } finally {
     closeMessage();

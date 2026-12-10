@@ -42,6 +42,12 @@ export const env = {
   enginePortBase: Number(process.env.ENGINE_PORT_BASE ?? 8650),
   /** URL the Hermes gateways use to reach this server's MCP endpoint. */
   mcpBaseUrl: (process.env.MCP_BASE_URL ?? `http://127.0.0.1:${process.env.PORT ?? 8787}`).replace(/\/+$/, ''),
+  /**
+   * Hard ceiling on the tokens one reply may generate. A local model left without a cap can spend
+   * the whole context on its thinking block and never stream a visible answer, which reads to the
+   * person as "stopped" or "thinking forever". 0 turns the cap off.
+   */
+  maxOutputTokens: Number(process.env.MAX_OUTPUT_TOKENS ?? 8192),
   /** Extra MCP servers every managed bot gets, as a JSON object of Hermes `mcp_servers` entries (e.g. X's XMCP). */
   extraMcpServers: process.env.EXTRA_MCP_SERVERS ?? '',
   primaryBotName: process.env.PRIMARY_BOT_NAME ?? 'Corax',
