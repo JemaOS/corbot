@@ -34,6 +34,7 @@ export function BotSettingsModal() {
   const bot = useStore((s) => s.bots.find((b) => b.id === target?.botId));
   const routines = useStore((s) => (target ? s.routines[target.botId] : undefined));
   const memVersion = useVersion(`memories:${target?.botId ?? ''}`);
+  const skillsVersion = useVersion(`skills:${target?.botId ?? ''}`);
   const [data, setData] = useState<BotSettingsBundle | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const onClose = useCallback(() => close(), [close]);
@@ -43,7 +44,7 @@ export function BotSettingsModal() {
     configApi.settings(target.botId).then((d) => { setData(d); setLoadError(null); }).catch((e) => setLoadError(e.message));
   }, [target?.botId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { reload(); }, [reload, memVersion]);
+  useEffect(() => { reload(); }, [reload, memVersion, skillsVersion]);
   useEffect(() => { if (target) useStore.getState().loadRoutines(target.botId).catch(() => {}); }, [target?.botId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Bot deleted while open (or bad id): close.
@@ -261,6 +262,47 @@ function LookPicker({ shape, color, onShape, onColor }: { shape: AvatarShape; co
 
 // ---------------------------------------------------------------------------
 
+/** What the Bot wrote for itself while working: shown beside the skills the person wrote. */
+function LearnedSkills({ bot }: { bot: Bot }) {
+  const t = useT();
+  const version = useVersion(`skills:${bot.id}`);
+  const [skills, setSkills] = useState<{ name: string; description: string; folder: string }[] | null>(null);
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    configApi.learnedSkills(bot.id).then((r) => { if (alive) setSkills(r.skills); }).catch(() => { if (alive) setSkills([]); });
+    return () => { alive = false; };
+  }, [bot.id, version, again]);
+  return (
+    <div className="cfg-page__section">
+      <div className="cfg-page__head">
+        <div>
+          <div className="cfg-page__title">{t('What {name} learned', { name: bot.name })}</div>
+          <div className="cfg-page__sub">{t('Skills {name} wrote by itself while working, from what you showed or asked. Removing one takes it away for good.', { name: bot.name })}</div>
+        </div>
+      </div>
+      {!skills ? <div className="cfg-empty">{t('Loading…')}</div> : skills.length === 0 ? (
+        <div className="cfg-empty">{t('Nothing learned yet. Show {name} a task on its screen and it will write one.', { name: bot.name })}</div>
+      ) : (
+        <div className="cfg-list">
+          {skills.map((s) => (
+            <div key={s.folder} className="cfg-item">
+              <span className="cfg-item__icon"><Glyph name="spark" size={14} /></span>
+              <div className="cfg-item__text">
+                <div className="cfg-item__title">{s.name}</div>
+                <div className="cfg-item__sub">{s.description}</div>
+              </div>
+              <div className="cfg-item__actions">
+                <ConfirmButton className="cfg-icon-btn" title={t('Delete')} onConfirm={async () => { await configApi.deleteLearnedSkill(bot.id, s.folder); setAgain((n) => n + 1); }}><Glyph name="trash" size={14} /></ConfirmButton>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function SkillsTab({ bot, skills, onChange }: { bot: Bot; skills: Skill[] | undefined; onChange: () => void }) {
   const t = useT();
   const [editing, setEditing] = useState<string | 'new' | null>(null);
@@ -297,6 +339,7 @@ function SkillsTab({ bot, skills, onChange }: { bot: Bot; skills: Skill[] | unde
           ))}
         </div>
       )}
+      <LearnedSkills bot={bot} />
     </div>
   );
 }

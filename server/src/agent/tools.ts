@@ -146,6 +146,33 @@ const ALL_TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'save_skill',
+    description: 'Save a skill for yourself so you can reuse it later: a short name, a one-line description and the steps to follow. Use it when the user asks you to remember how something is done, or right after they showed you a task on your screen. Saving a skill that already has the same name replaces it.',
+    parameters: obj({
+      name: { type: 'string', description: 'A short name, in the language of the conversation' },
+      description: { type: 'string', description: 'One line saying what the skill is for' },
+      steps: { type: 'string', description: 'The steps to follow, one per line, named by what is on the screen rather than by positions' },
+    }, ['name', 'description', 'steps']),
+    activity: 'working',
+    label: 'Saving a skill',
+    impl: async (a, ctx) => {
+      const name = String(a.name ?? '').trim().slice(0, 80);
+      const description = String(a.description ?? '').trim().slice(0, 200);
+      const body = String(a.steps ?? '').trim().slice(0, 8000);
+      if (!name || !body) return { output: 'A skill needs a name and steps.' };
+      const existing = db.prepare('SELECT id FROM skills WHERE bot_id=? AND lower(name)=lower(?)').get(ctx.botId, name) as any;
+      if (existing) {
+        db.prepare('UPDATE skills SET name=?, description=?, body=?, updated_at=? WHERE id=?').run(name, description, body, now(), existing.id);
+        hub.emit(ctx.userId, { type: 'skills', botId: ctx.botId });
+        return { output: JSON.stringify({ ok: true, updated: true, name }), summary: `Updated the skill ${name}` };
+      }
+      const id = newId('skl');
+      db.prepare('INSERT INTO skills(id,bot_id,name,description,body,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(id, ctx.botId, name, description, body, now(), now());
+      hub.emit(ctx.userId, { type: 'skills', botId: ctx.botId });
+      return { output: JSON.stringify({ ok: true, id, name }), summary: `Saved the skill ${name}` };
+    },
+  },
+  {
     name: 'read_bot',
     description: 'Read how a Bot is set up: its name, what it is for, its routines and its skills.',
     parameters: obj({ name: { type: 'string', description: 'The Bot as it is called' } }, ['name']),

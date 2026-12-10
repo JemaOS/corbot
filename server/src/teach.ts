@@ -53,7 +53,7 @@ export function teachStop(botId: string, picture?: string): { steps: number; pro
       `${list}\n${where}${pic}\n` +
       'Turn this into a skill you can reuse: give it a short name, a one-line description, and the steps in your own words, ' +
       'named by what is on the screen rather than by positions. Look at the screen and at the picture before you write, ' +
-      'and name the windows the task was shown in. Then tell the user in one sentence what the skill is called. ' +
-      'Do not repeat the steps in your reply.',
+      'and name the windows the task was shown in. Save it with your save_skill tool, then tell the user in one sentence ' +
+      'what the skill is called. Do not repeat the steps in your reply.',
   };
 }

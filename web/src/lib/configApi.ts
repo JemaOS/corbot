@@ -91,6 +91,9 @@ export const configApi = {
   createSkill: (botId: string, s: Pick<Skill, 'name' | 'description' | 'body'>) => req<{ skill: Skill }>('POST', `/bots/${botId}/skills`, s),
   updateSkill: (id: string, s: Partial<Pick<Skill, 'name' | 'description' | 'body'>>) => req<{ skill: Skill }>('PATCH', `/skills/${id}`, s),
   deleteSkill: (id: string) => req<{ ok: true }>('DELETE', `/skills/${id}`),
+  /** What the Bot wrote for itself while working: the skills of its own, beside the ones the person wrote. */
+  learnedSkills: (botId: string) => req<{ skills: { name: string; description: string; folder: string; updatedAt: number }[] }>('GET', `/bots/${botId}/skills/learned`),
+  deleteLearnedSkill: (botId: string, folder: string) => req<{ ok: true }>('DELETE', `/bots/${botId}/skills/learned?folder=${encodeURIComponent(folder)}`),
 
   setRoutine: (id: string, enabled: boolean) => req<{ routine: Routine }>('PATCH', `/routines/${id}`, { enabled }),
   routine: (id: string) => req<{ routine: Routine }>('GET', `/routines/${id}`),

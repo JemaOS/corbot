@@ -5,6 +5,7 @@ import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
 import { requireUser, type AuthVars } from './lib/auth.js';
 import fs from 'node:fs';
+import path from 'node:path';
 import { Readable } from 'node:stream';
 import { env } from './env.js';
 import { emitBot, getBotRow, listBots, listRoutines, listTasks } from './store.js';
@@ -254,6 +255,58 @@ configApi.delete('/skills/:id', (c) => {
   const cur = ownSkill(c.get('user').id, c.req.param('id'));
   if (!cur) return c.json({ error: 'not found' }, 404);
   db.prepare('DELETE FROM skills WHERE id=?').run(cur.id);
+  return c.json({ ok: true });
+});
+
+// ---------- skills the Bot learned by itself ----------
+
+/** The skills a Bot wrote for itself in its engine home, beside the ones the person wrote. */
+function learnedSkills(botId: string, botName: string) {
+  const home = engineHome(botId);
+  const out: { name: string; description: string; folder: string; updatedAt: number }[] = [];
+  if (!home) return out;
+  const mine = (author: string) => !author || author.toLowerCase() === botName.trim().toLowerCase();
+  const root = path.join(home, 'skills');
+  const walk = (dir: string, depth: number) => {
+    let entries: fs.Dirent[] = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (!e.isDirectory()) continue;
+      const file = path.join(dir, e.name, 'SKILL.md');
+      if (fs.existsSync(file)) {
+        let raw = '';
+        try { raw = fs.readFileSync(file, 'utf8'); } catch { raw = ''; }
+        const front = /^---\n([\s\S]*?)\n---/.exec(raw)?.[1] ?? '';
+        const field = (k: string) => { const m = new RegExp(`^${k}:[ \\t]*(.*)$`, 'm').exec(front); return m ? m[1].trim().replace(/^["']|["']$/g, '') : ''; };
+        // The engine ships skills of its own; only the ones this Bot wrote are its own.
+        if (mine(field('author'))) {
+          let updatedAt = 0;
+          try { updatedAt = fs.statSync(file).mtimeMs; } catch { /* keep 0 */ }
+          out.push({ name: field('name') || e.name, description: field('description'), folder: path.relative(root, path.join(dir, e.name)), updatedAt });
+        }
+      } else if (depth < 3) walk(path.join(dir, e.name), depth + 1);
+    }
+  };
+  walk(root, 0);
+  return out.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+configApi.get('/bots/:id/skills/learned', (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  return c.json({ skills: learnedSkills(b.id, String(b.name ?? '')) });
+});
+
+configApi.delete('/bots/:id/skills/learned', (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const home = engineHome(b.id);
+  const folder = c.req.query('folder') ?? '';
+  // Only a folder of the Bot's own skills, never anything else on the machine.
+  if (!home || !/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+){0,2}$/.test(folder)) return c.json({ error: 'not found' }, 404);
+  const dir = path.join(home, 'skills', folder);
+  if (!fs.existsSync(path.join(dir, 'SKILL.md'))) return c.json({ error: 'not found' }, 404);
+  fs.rmSync(dir, { recursive: true, force: true });
   return c.json({ ok: true });
 });
 
