@@ -235,6 +235,7 @@ const dict: Record<string, string> = {
   "Finish signing in on {name}’s computer, then hand back.": "Terminez la connexion sur l’ordinateur de {name}, puis rendez-lui le contrôle.",
   "Finishing up": "Finalisation",
   "Folder": "Dossier",
+  "Folders": "Dossiers",
   "Forget": "Oublier",
   "Forget this": "Oublier ceci",
   "French": "Français",

@@ -39,6 +39,7 @@ export function LibraryView() {
   const [drag, setDrag] = useState<DragPayload | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [treeOpen, setTreeOpen] = useState(false);
   const lastClicked = useRef<string | null>(null);
 
   const load = useCallback(() => {
@@ -71,7 +72,7 @@ export function LibraryView() {
   }, [s, loc]);
 
   // A location change starts from a clean selection and closes the viewer.
-  const go = (l: Loc) => { setLoc(l); setSelection(new Set()); setViewer(null); setConfirmDelete(false); setMoveOpen(false); };
+  const go = (l: Loc) => { setLoc(l); setSelection(new Set()); setViewer(null); setConfirmDelete(false); setMoveOpen(false); setTreeOpen(false); };
   const toggle = (key: string) => setCollapsed((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); writeSet(COLLAPSED_KEY, next); return next; });
 
   /** Sends a folder action: drawn at once, then confirmed by the server; a refusal rolls back. */
@@ -136,11 +137,15 @@ export function LibraryView() {
   const setViewMode = (v: ViewMode) => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage is off */ } };
 
   return (
-    <main className="chat tasks-view lb">
+    <main className={`chat tasks-view lb${treeOpen ? ' is-tree-open' : ''}`}>
       <header className="tasks-view__header">
         <NavButton />
         <div className="tasks-view__title">{t('Library')}</div>
         <div className="lb__tools">
+          {/* On a phone the tree is a pane of its own: this opens it, and choosing a place closes it. */}
+          <button type="button" className="lb__tree-btn" onClick={() => setTreeOpen((v) => !v)} aria-label={t('Folders')} aria-expanded={treeOpen} title={t('Folders')}>
+            <Glyph name="folder" size={16} />
+          </button>
           <input className="text-input lb__search" placeholder={t('Search the library')} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t('Search the library')} />
           <div className="lb__views" role="group" aria-label={t('View')}>
             {(['mosaic', 'grid', 'list'] as ViewMode[]).map((v) => (

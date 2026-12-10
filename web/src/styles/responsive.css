@@ -175,6 +175,11 @@ body { overscroll-behavior: none; }
   /* the tools of the Library give way to the field, which takes what is left: the title and the
      sort step aside, the marks stay */
   .lb .tasks-view__title { display: none; }
+  .lb__tree-btn { display: inline-flex; }
+  /* one pane at a time: the tree, or the files */
+  .lb-tree { width: auto; flex: 1 1 0; border-right: 0; }
+  .lb:not(.is-tree-open) .lb-tree { display: none; }
+  .lb.is-tree-open .lb__main { display: none; }
   .lb__tools { flex: 1 1 auto; min-width: 0; }
   .lb__tools .lb__search { flex: 1 1 auto; width: auto; min-width: 0; }
   .lb__tools .lb__sort { display: none; }

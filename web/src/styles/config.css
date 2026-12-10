@@ -385,6 +385,10 @@
 .wf-tpl__desc { font-size: 12px; line-height: 17px; color: var(--color-text-tertiary); }
 
 /* ---------- Library: tree, tiles, files, viewer ---------- */
+/* On a phone the tree is a pane of its own; this is the button that opens it. */
+.lb__tree-btn { display: none; align-items: center; justify-content: center; flex: none; width: 32px; height: 30px; border: 0.5px solid var(--color-border-secondary); border-radius: var(--radius-md); color: var(--color-text-secondary); }
+.lb__tree-btn:hover { color: var(--color-text-primary); }
+
 /* The tools of the header keep their size: the field is as wide as its text, the marks are square. */
 .lb__tools { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
 .lb__tools .lb__search { width: 320px; height: 30px; margin: 0; flex: 0 1 320px; min-width: 160px; }
