@@ -36,10 +36,11 @@ export function EngineSettings({ bot }: { bot: Bot }) {
   const [phase, setPhase] = useState<'loading' | 'ok' | 'unavailable'>('loading');
   const [provider, setProvider] = useState('');
   const [model, setModel] = useState('');
-  const [busy, setBusy] = useState<'save' | 'signin' | 'restart' | 'screen' | 'key' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'signin' | 'restart' | 'screen' | 'key' | 'url' | null>(null);
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
   const [apiKey, setApiKey] = useState('');
+  const [url, setUrl] = useState('');
   const [editKey, setEditKey] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
@@ -63,7 +64,7 @@ export function EngineSettings({ bot }: { bot: Bot }) {
     return () => { alive = false; };
   }, [botId, apply]);
 
-  useEffect(() => { dirty.current = false; setEngine(null); setNote(null); setSigningIn(false); setPicking(false); setQuery(''); setApiKey(''); setEditKey(false); return load(); }, [load]);
+  useEffect(() => { dirty.current = false; setEngine(null); setNote(null); setSigningIn(false); setPicking(false); setQuery(''); setApiKey(''); setUrl(''); setEditKey(false); return load(); }, [load]);
 
   // The agent takes a moment to come up after a change or a restart.
   const starting = engine?.status === 'starting';
@@ -109,6 +110,14 @@ export function EngineSettings({ bot }: { bot: Bot }) {
   const openSubscriptions = providers.filter((p) => p.kind === 'subscription' && !p.connected);
   const signInTo = selected && selected.kind === 'subscription' && !selected.connected ? selected : null;
   const listId = `engine-models-${botId}`;
+
+  const saveUrl = async (value: string) => {
+    if (busy || !selected?.url) return;
+    setBusy('url'); setNote(null);
+    try { const r = await configApi.engineUrl(botId, selected.id, value); setEngine(r.engine); setUrl(''); }
+    catch (e) { setNote(t('Couldn’t save the address: {reason}', { reason: (e as Error).message || t('the engine did not answer') })); }
+    finally { setBusy(null); }
+  };
 
   const pickProvider = (id: string) => {
     dirty.current = true; setNote(null); setProvider(id); setQuery(''); setApiKey(''); setEditKey(false);
@@ -209,6 +218,21 @@ export function EngineSettings({ bot }: { bot: Bot }) {
                 <button type="button" className="link-btn link-btn--small" onClick={() => { setEditKey(false); setApiKey(''); }}>{t('Cancel')}</button>
               </span>
             )}
+          </div>
+        </form>
+      )}
+      {selected?.url && (
+        <form className="engine__key" onSubmit={(e) => { e.preventDefault(); if (url.trim()) void saveUrl(url.trim()); }}>
+          <label htmlFor={`${listId}-url`}>{t('Server address for {name}', { name: selected.name })}</label>
+          <div className="engine__key-row">
+            <input
+              id={`${listId}-url`} className="engine__model engine__key-input" value={url} spellCheck={false} autoComplete="off"
+              placeholder={selected.url} onChange={(e) => { setNote(null); setUrl(e.target.value); }}
+            />
+            <button type="submit" className="btn btn--sm btn--bot" disabled={!url.trim() || busy === 'url'}>{busy === 'url' ? t('Saving…') : t('Save')}</button>
+          </div>
+          <div className="engine__key-hint">
+            <span>{t('Where the server answers: on this machine it is {url}.', { url: selected.url })}</span>
           </div>
         </form>
       )}

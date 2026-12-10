@@ -13,7 +13,7 @@ import { seal } from './vault.js';
 import { computerState, readyScreen, resetBotScreen } from './computer.js';
 import { box } from './box.js';
 import { openTerminal } from './desk.js';
-import { configProvider, engineHome, engineInfo, engineKind, forgetEngineOptions, restartEngine, setProviderKey, stopOwnScreen } from './engine.js';
+import { configProvider, engineHome, engineInfo, engineKind, forgetEngineOptions, restartEngine, setProviderKey, setProviderUrl, stopOwnScreen } from './engine.js';
 import { contextUse, listMemories } from './engine-memory.js';
 import { idleConfig, viewerCount } from './idle.js';
 import type { LibraryFile, Skill } from './types.js';
@@ -377,6 +377,20 @@ configApi.patch('/bots/:id/engine', async (c) => {
  * the sign-in itself; we open its command in a terminal on the bot's screen, where the user
  * finishes it through the live view.
  */
+/** Point a provider that runs on a machine at another address. */
+configApi.post('/bots/:id/engine/url', async (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const p = await c.req.json<{ provider?: string; url?: string }>().catch(() => ({} as { provider?: string; url?: string }));
+  if (typeof p.provider !== 'string' || typeof p.url !== 'string') return c.json({ error: 'bad request' }, 400);
+  try {
+    await setProviderUrl(b.id, p.provider, p.url);
+    return c.json({ engine: await engineInfo(b.id) });
+  } catch (e: any) {
+    return c.json({ error: String(e?.message ?? e) }, 400);
+  }
+});
+
 configApi.post('/bots/:id/engine/login', async (c) => {
   const user = c.get('user');
   const b = ownBot(user.id, c.req.param('id'));

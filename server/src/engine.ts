@@ -556,8 +556,12 @@ function toProviders(data: any, home: string | null): EngineProvider[] {
         keyEnv: extra?.keyEnv ?? (typeof p.key_env === 'string' && p.key_env ? p.key_env : KEY_ENV[id] ?? null),
       };
     });
+  const cfg = home && fs.existsSync(path.join(home, 'config.yaml')) ? readYaml(path.join(home, 'config.yaml')) : {};
   for (const x of EXTRA_PROVIDERS) {
-    if (!out.some((p) => p.id === x.id)) out.push({ id: x.id, name: x.name, kind: 'api_key', connected: !!keys[x.keyEnv], models: x.models, keyEnv: x.keyEnv });
+    const set = out.find((p) => p.id === x.id);
+    const url = typeof cfg.providers?.[x.id]?.api === 'string' && cfg.providers[x.id].api ? cfg.providers[x.id].api : x.api;
+    if (set) { set.url = url; continue; }
+    out.push({ id: x.id, name: x.name, kind: 'api_key', connected: !!keys[x.keyEnv], models: x.models, keyEnv: x.keyEnv, url });
   }
   const known = (p: EngineProvider) => (WELL_KNOWN.indexOf(p.id) < 0 ? WELL_KNOWN.length : WELL_KNOWN.indexOf(p.id));
   return out.sort((a, b) => Number(b.connected) - Number(a.connected) || known(a) - known(b) || a.name.localeCompare(b.name));
@@ -613,6 +617,34 @@ export async function setProviderKey(botId: string, providerId: string, key: str
       if (value) cfg.providers = { ...(cfg.providers ?? {}), [extra.id]: { ...(had ?? {}), name: extra.name, api: extra.api, key_env: extra.keyEnv, transport: 'chat_completions' } };
       else if (had) { delete cfg.providers[extra.id]; if (!Object.keys(cfg.providers).length) delete cfg.providers; }
       if (value || had) writePrivate(file, YAML.stringify(cfg));
+    }
+  }
+}
+
+/** Point a provider of the app's own list at another address: Strata may run on another machine. */
+export async function setProviderUrl(botId: string, providerId: string, url: string): Promise<void> {
+  const b = botRow(botId);
+  const home = engineHome(botId);
+  const extra = EXTRA_PROVIDERS.find((x) => x.id === providerId);
+  if (!b || !home) throw new Error('This bot has no agent.');
+  if (!extra) throw new Error('This provider has a fixed address.');
+  const value = url.trim().replace(/\/+$/, '');
+  if (!/^https?:\/\/[^\s]+$/.test(value)) throw new Error('That is not an address.');
+  const homes = new Set<string>([home]);
+  for (const other of db.prepare("SELECT id FROM bots WHERE user_id=? AND COALESCE(kind,'agent') <> 'room'").all(b.user_id) as any[]) {
+    const h = engineHome(other.id);
+    if (h && fs.existsSync(h)) homes.add(h);
+    optionsCache.delete(other.id);
+  }
+  for (const h of homes) {
+    const file = path.join(h, 'config.yaml');
+    if (!fs.existsSync(file)) continue;
+    const cfg = readYaml(file);
+    const entry = cfg.providers?.[extra.id];
+    // The entry only exists once a key is saved; without one, the address is remembered for later.
+    if (entry) {
+      cfg.providers[extra.id] = { ...entry, api: value };
+      writePrivate(file, YAML.stringify(cfg));
     }
   }
 }

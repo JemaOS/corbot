@@ -123,6 +123,7 @@ export const configApi = {
   setEngine: (botId: string, p: { provider?: string | null; model?: string | null }) => req<{ engine: EngineInfo }>('PATCH', `/bots/${botId}/engine`, p),
   /** Opens the provider's sign-in flow in a terminal on the bot's screen. */
   engineKey: (botId: string, provider: string, key: string) => req<{ engine: EngineInfo }>('POST', `/bots/${botId}/engine/key`, { provider, key }),
+  engineUrl: (botId: string, provider: string, url: string) => req<{ engine: EngineInfo }>('POST', `/bots/${botId}/engine/url`, { provider, url }),
   engineLogin: (botId: string, provider?: string) => req<{ ok: true }>('POST', `/bots/${botId}/engine/login`, provider ? { provider } : {}),
   restartEngine: (botId: string) => req<{ engine: EngineInfo }>('POST', `/bots/${botId}/engine/restart`),
   /** Stops the private screen the agent runs for itself, so its computer work shows on the screen in the app. */

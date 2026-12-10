@@ -217,6 +217,8 @@ export interface EngineProvider {
   models: string[];
   /** Name of the setting that holds this provider's API key, when it is connected by pasting a key. */
   keyEnv: string | null;
+  /** Address of the provider's server, for the providers that run on a machine and can be pointed elsewhere. */
+  url?: string;
 }
 
 /** The Hermes agent that runs one bot. */
