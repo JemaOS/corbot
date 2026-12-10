@@ -245,7 +245,7 @@ interface VerifiedSkill { id: string; name: string; description: string; body: s
 
 /** One glyph per family of skills: the app's own marks, not a coloured emoji. */
 const SKILL_GLYPH: Record<string, GlyphName> = {
-  productivite: 'tasks', documents: 'doc', recherche: 'search', donnees: 'chart', code: 'code',
+  productivite: 'list', documents: 'doc', recherche: 'search', donnees: 'chart', code: 'code',
   communication: 'chat', design: 'mosaic', automatisation: 'flow', gestion: 'calendar', quotidien: 'clock',
 };
 
