@@ -1002,6 +1002,7 @@ const dict: Record<string, string> = {
   "Reload": "Recargar",
   "Back to the list": "Volver a la lista",
   "What {name} learned": "Lo que aprendió {name}",
+  "No subscription at {name}: an API key is the only way to connect it.": "No hay suscripción en {name}: una clave API es la única forma de conectarlo.",
   "Skills {name} wrote by itself while working, from what you showed or asked. Removing one takes it away for good.": "Las habilidades que {name} escribió por sí mismo mientras trabajaba, a partir de lo que le mostró o le pidió. Quitar una se la quita para siempre.",
   "Nothing learned yet. Show {name} a task on its screen and it will write one.": "Todavía no aprendió nada. Muéstrele una tarea a {name} en su pantalla y escribirá una.",
 };

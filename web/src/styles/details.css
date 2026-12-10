@@ -118,4 +118,5 @@
 .engine__key-row .btn:disabled { opacity: 0.45; cursor: default; }
 .engine__key-input { flex: 1 1 0; min-width: 0; width: auto; height: 28px; }
 .engine__key-hint { display: flex; flex-direction: column; gap: 4px; }
+.engine__sub-note { padding: 0 8px 8px; }
 .engine__key-links { display: flex; gap: 12px; }

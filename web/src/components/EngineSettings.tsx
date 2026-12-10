@@ -185,6 +185,12 @@ export function EngineSettings({ bot }: { bot: Bot }) {
           {keyProvider?.connected && !editKey && <button type="button" className="link-btn link-btn--small engine__conn-btn" onClick={() => { setEditKey(true); setNote(null); }}>{t('Change key')}</button>}
         </div>
       )}
+      {/* Some providers have no subscription at all: say so, instead of leaving the question open. */}
+      {selected && selected.kind === 'api_key' && !selected.connected && (
+        <div className="engine__key-hint engine__sub-note">
+          <span>{t('No subscription at {name}: an API key is the only way to connect it.', { name: selected.name })}</span>
+        </div>
+      )}
       {askKey && keyProvider && (
         <form className="engine__key" onSubmit={(e) => { e.preventDefault(); if (apiKey.trim()) saveKey(apiKey.trim()); }}>
           <label htmlFor={`${listId}-key`}>{t('API key for {name}', { name: keyProvider.name })}</label>
