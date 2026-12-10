@@ -223,6 +223,8 @@ export interface EngineProvider {
   suggestion?: string;
   /** The server does not answer at this address from the Bots' computer. */
   unreachable?: boolean;
+  /** The server runs on a machine and takes any key. */
+  local?: boolean;
 }
 
 /** The Hermes agent that runs one bot. */

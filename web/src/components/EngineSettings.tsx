@@ -202,17 +202,17 @@ export function EngineSettings({ bot }: { bot: Bot }) {
         </div>
       )}
       {askKey && keyProvider && (
-        <form className="engine__key" onSubmit={(e) => { e.preventDefault(); if (apiKey.trim()) saveKey(apiKey.trim()); }}>
+        <form className="engine__key" onSubmit={(e) => { e.preventDefault(); const value = apiKey.trim() || (keyProvider.local ? 'local-provider-key' : ''); if (value) saveKey(value); }}>
           <label htmlFor={`${listId}-key`}>{t('API key for {name}', { name: keyProvider.name })}</label>
           <div className="engine__key-row">
             <input
               id={`${listId}-key`} className="engine__model engine__key-input" type="password" value={apiKey} spellCheck={false} autoComplete="off"
               placeholder={keyProvider.keyEnv ?? ''} onChange={(e) => { setNote(null); setApiKey(e.target.value); }}
             />
-            <button type="submit" className="btn btn--sm btn--bot" disabled={!apiKey.trim() || busy === 'key'}>{busy === 'key' ? t('Connecting…') : t('Connect')}</button>
+            <button type="submit" className="btn btn--sm btn--bot" disabled={(!apiKey.trim() && !keyProvider.local) || busy === 'key'}>{busy === 'key' ? t('Connecting…') : t('Connect')}</button>
           </div>
           <div className="engine__key-hint">
-            <span>{t('The key is stored on the Bots’ computer and used by all your Bots.')}</span>
+            <span>{keyProvider.local ? t('This server runs on a machine and takes any key: leave the field empty to connect.') : t('The key is stored on the Bots’ computer and used by all your Bots.')}</span>
             {keyProvider.connected && (
               <span className="engine__key-links">
                 <button type="button" className="link-btn link-btn--small" onClick={() => saveKey('')} disabled={busy === 'key'}>{t('Remove key')}</button>

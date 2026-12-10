@@ -524,10 +524,20 @@ const KEY_ENV: Record<string, string> = {
  * Providers Hermes has no entry for. Each is an OpenAI-compatible endpoint, added to the agent's
  * config as a named provider when its key is saved.
  */
-const EXTRA_PROVIDERS: { id: string; name: string; api: string; keyEnv: string; models: string[] }[] = [
+const EXTRA_PROVIDERS: { id: string; name: string; api: string; keyEnv: string; models: string[]; local?: boolean }[] = [
   { id: 'mistral', name: 'Mistral', api: 'https://api.mistral.ai/v1', keyEnv: 'MISTRAL_API_KEY', models: ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest', 'codestral-latest', 'devstral-medium-latest', 'magistral-medium-latest'] },
-  // Strata runs models on this machine and answers with the OpenAI API: any key is accepted, and the model is typed by hand.
-  { id: 'strata', name: 'Strata', api: 'http://127.0.0.1:8080/v1', keyEnv: 'STRATA_API_KEY', models: [] },
+  // Servers that run models on a machine and answer with the OpenAI API. They take any key, and their address can be changed.
+  { id: 'strata', name: 'Strata', api: 'http://127.0.0.1:8080/v1', keyEnv: 'STRATA_API_KEY', models: [], local: true },
+  { id: 'ollama', name: 'Ollama', api: 'http://127.0.0.1:11434/v1', keyEnv: 'OLLAMA_API_KEY', models: [], local: true },
+  { id: 'llamacpp', name: 'llama.cpp', api: 'http://127.0.0.1:8080/v1', keyEnv: 'LLAMACPP_API_KEY', models: [], local: true },
+  { id: 'vllm', name: 'vLLM', api: 'http://127.0.0.1:8000/v1', keyEnv: 'VLLM_API_KEY', models: [], local: true },
+  { id: 'localai', name: 'LocalAI', api: 'http://127.0.0.1:8080/v1', keyEnv: 'LOCALAI_API_KEY', models: [], local: true },
+  { id: 'jan', name: 'Jan', api: 'http://127.0.0.1:1337/v1', keyEnv: 'JAN_API_KEY', models: [], local: true },
+  { id: 'koboldcpp', name: 'KoboldCpp', api: 'http://127.0.0.1:5001/v1', keyEnv: 'KOBOLDCPP_API_KEY', models: [], local: true },
+  { id: 'tgi', name: 'Text Generation Inference', api: 'http://127.0.0.1:8080/v1', keyEnv: 'TGI_API_KEY', models: [], local: true },
+  { id: 'sglang', name: 'SGLang', api: 'http://127.0.0.1:30000/v1', keyEnv: 'SGLANG_API_KEY', models: [], local: true },
+  { id: 'tabbyapi', name: 'TabbyAPI', api: 'http://127.0.0.1:5000/v1', keyEnv: 'TABBYAPI_API_KEY', models: [], local: true },
+  { id: 'oobabooga', name: 'Text Generation Web UI', api: 'http://127.0.0.1:5005/v1', keyEnv: 'OOBABOOGA_API_KEY', models: [], local: true },
 ];
 
 /** An address that points at the machine itself: the ones a person may have to change. */
@@ -577,6 +587,7 @@ function toProviders(data: any, home: string | null): EngineProvider[] {
         models: all.length ? all : extra?.models ?? [],
         keyEnv: extra?.keyEnv ?? (typeof p.key_env === 'string' && p.key_env ? p.key_env : KEY_ENV[id] ?? null),
         ...(URL_ENV[id] && (localAddress(URL_ENV[id].url) || keys[URL_ENV[id].env]) ? { url: keys[URL_ENV[id].env] || URL_ENV[id].url } : {}),
+        ...(URL_ENV[id] ? { local: true } : {}),
       };
     });
   const cfg = home && fs.existsSync(path.join(home, 'config.yaml')) ? readYaml(path.join(home, 'config.yaml')) : {};
@@ -586,8 +597,8 @@ function toProviders(data: any, home: string | null): EngineProvider[] {
     const url = setUrl || x.api;
     // Only a provider that runs on a machine, or one whose address was changed, offers the field.
     const shown = localAddress(x.api) || !!setUrl;
-    if (set) { if (shown) set.url = url; continue; }
-    out.push({ id: x.id, name: x.name, kind: 'api_key', connected: !!keys[x.keyEnv], models: x.models, keyEnv: x.keyEnv, ...(shown ? { url } : {}) });
+    if (set) { if (shown) set.url = url; if (x.local) set.local = true; continue; }
+    out.push({ id: x.id, name: x.name, kind: 'api_key', connected: !!keys[x.keyEnv], models: x.models, keyEnv: x.keyEnv, ...(shown ? { url } : {}), ...(x.local ? { local: true } : {}) });
   }
   const known = (p: EngineProvider) => (WELL_KNOWN.indexOf(p.id) < 0 ? WELL_KNOWN.length : WELL_KNOWN.indexOf(p.id));
   return out.sort((a, b) => Number(b.connected) - Number(a.connected) || known(a) - known(b) || a.name.localeCompare(b.name));
