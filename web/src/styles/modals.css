@@ -56,6 +56,8 @@
 
 /* Connect Apps: 900x702 */
 .apps-modal { width: 900px; height: 702px; max-width: 100%; border-width: 1px; }
+/* The browser fills the window: its head keeps its height, the list takes the rest and scrolls. */
+.apps-browser--modal { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
 .apps-modal__close { width: 28px; height: 28px; z-index: 2; }
 .apps-modal__head { padding: 52px 32px 0; flex-shrink: 0; }
 .apps-modal__titlerow { display: flex; align-items: center; justify-content: space-between; height: 24px; }
