@@ -385,13 +385,14 @@
 .wf-tpl__desc { font-size: 12px; line-height: 17px; color: var(--color-text-tertiary); }
 
 /* ---------- Library: tree, tiles, files, viewer ---------- */
-.lb__tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.lb__search { width: 240px; }
-.lb__views { display: inline-flex; border: 0.5px solid var(--color-border-secondary); border-radius: var(--radius-md); overflow: hidden; }
-.lb__view { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; color: var(--color-text-tertiary); }
-.lb__view:hover { color: var(--color-text-primary); }
-.lb__view.is-active { background: var(--color-bg-tertiary); color: var(--color-ink); }
-.lb__sort { width: auto; height: 28px; padding: 0 8px; font-size: 13px; }
+/* The tools of the header keep their size: the field is as wide as its text, the marks are square. */
+.lb__tools { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
+.lb__tools .lb__search { width: 320px; height: 30px; margin: 0; flex: 0 1 320px; min-width: 160px; }
+.lb__tools .lb__views { display: inline-flex; align-items: stretch; flex: none; height: 30px; border: 0.5px solid var(--color-border-secondary); border-radius: var(--radius-md); overflow: hidden; }
+.lb__tools .lb__view { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 100%; color: var(--color-text-tertiary); }
+.lb__tools .lb__view:hover { color: var(--color-text-primary); }
+.lb__tools .lb__view.is-active { background: var(--color-bg-tertiary); color: var(--color-ink); }
+.lb__tools .lb__sort { width: auto; height: 30px; padding: 0 8px; font-size: 13px; flex: none; }
 .lb__body { display: flex; flex: 1; min-height: 0; }
 .lb__main { flex: 1; min-width: 0; }
 

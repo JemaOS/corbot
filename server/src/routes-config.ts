@@ -19,7 +19,7 @@ import { idleConfig, viewerCount } from './idle.js';
 import type { LibraryFile, Skill } from './types.js';
 import { LIB_ROOT, registerLibrary, safeRel } from './library.js';
 import { VERIFIED_SKILLS } from './marketplace/skills.js';
-import { readStores } from './marketplace/stores.js';
+import { bestOf, readStores } from './marketplace/stores.js';
 
 /**
  * Bot settings, skills, library, computer controls and memory maintenance.
@@ -33,6 +33,9 @@ const ownBot = (userId: string, id: string) => {
   const b = getBotRow(id);
   return b && b.user_id === userId ? b : null;
 };
+
+/** Bumped when the ready-made set gains skills: every account then receives the new ones. */
+const BEST_OF_VERSION = 2;
 
 const toSkill = (s: any): Skill => ({ id: s.id, botId: s.bot_id, name: s.name, description: s.description ?? '', body: s.body, createdAt: s.created_at, updatedAt: s.updated_at ?? s.created_at });
 const listSkills = (botId: string) => (db.prepare('SELECT * FROM skills WHERE bot_id=? ORDER BY created_at ASC').all(botId) as any[]).map(toSkill);
@@ -101,8 +104,19 @@ function parseSkillDoc(text: string): { name: string; description: string; body:
 }
 
 /** The library, with the Bots each skill has been added to (a Bot's skill is matched by name). */
-configApi.get('/skills/library', (c) => {
+configApi.get('/skills/library', async (c) => {
   const userId = c.get('user').id;
+  // Every account starts with the best-known skills of the stores. A set is installed once: when a
+  // later set adds skills, they are installed the next time the library is opened.
+  const installed = db.prepare('SELECT version FROM best_of_imports WHERE user_id=?').get(userId) as any;
+  if (!installed || installed.version < BEST_OF_VERSION) {
+    for (const s of await bestOf().catch(() => [])) {
+      if (db.prepare('SELECT 1 FROM skill_library WHERE user_id=? AND lower(name)=lower(?)').get(userId, s.name)) continue;
+      db.prepare("INSERT INTO skill_library(id,user_id,name,description,body,source,created_at,updated_at) VALUES (?,?,?,?,?,'best-of',?,?)")
+        .run(newId('lib'), userId, s.name.slice(0, 80), s.description.slice(0, 300), s.body.slice(0, 20_000), now(), now());
+    }
+    db.prepare('INSERT INTO best_of_imports(user_id,version) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET version=excluded.version').run(userId, BEST_OF_VERSION);
+  }
   const bots = listBots(userId);
   const used = new Map<string, string[]>();
   for (const b of bots) for (const s of listSkills(b.id)) {

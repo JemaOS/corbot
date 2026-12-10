@@ -4,13 +4,25 @@
  * is there when it is asked for. Nothing is copied here: a skill is imported when it is chosen.
  */
 
-export interface StoreSkill { name: string; description: string; folder: string; raw: string }
+export interface StoreSkill { name: string; description: string; folder: string; raw: string; body?: string }
 export interface Store { id: string; name: string; url: string; total: number; error: string | null; skills: StoreSkill[] }
+
+/**
+ * The skills the app installs by itself, the first time a library is opened: the best-known ones of
+ * each store. The rest of a store stays one click away.
+ */
+const BEST_OF: { store: string; folder: string }[] = [
+  ...['brainstorming', 'diagnosing-superpowers', 'dispatching-parallel-agents', 'executing-plans', 'finishing-a-development-branch', 'receiving-code-review', 'requesting-code-review', 'subagent-driven-development', 'systematic-debugging', 'test-driven-development', 'using-git-worktrees', 'using-superpowers', 'verification-before-completion', 'writing-plans', 'writing-skills'].map((folder) => ({ store: 'superpowers', folder })),
+  ...['academy-guide', 'algorithmic-art', 'brand-guidelines', 'canvas-design', 'claude-api', 'discernment-nudge', 'doc-coauthoring', 'docx', 'frontend-design', 'internal-comms', 'mcp-builder', 'pdf', 'pptx', 'skill-creator', 'slack-gif-creator', 'theme-factory', 'web-artifacts-builder', 'webapp-testing', 'xlsx'].map((folder) => ({ store: 'anthropic', folder })),
+  ...['rea-analysis-optimization', 'rea-artifact-format', 'rea-bug-fix', 'rea-changelog-update', 'rea-ci-tests-audit', 'rea-tool-design', 'reverse-engineer-anything'].map((folder) => ({ store: 'rea', folder })),
+  ...['code-wiki', 'docker-management', 'ast-grep', 'python-debugpy', 'node-inspect-debugger', 'rest-graphql-debug', 'jupyter-notebook', 'live-dashboard', 'decision-questionnaire', 'one-three-one-rule', 'simple-english', 'research-paper-writing', 'social-media-content-calendar', 'qmd', 'rss-feeds', 'blogwatcher', 'publish-site', 'sketch', 'pr-lens', 'system-atlas', 'concept-diagrams', 'impeccable', 'setup-wizard-generator', 'memento-flashcards', 'gif-search', 'meme-generation', 'ascii-art', 'stocks', '3-statement-model', 'parallel-cli', 'scrapling', 'creative-ideation'].map((folder) => ({ store: 'hermes', folder })),
+];
 
 const SOURCES = [
   { id: 'superpowers', name: 'Superpowers', repo: 'obra/superpowers', branch: 'main', path: 'skills', url: 'https://github.com/obra/superpowers' },
   { id: 'anthropic', name: 'Anthropic', repo: 'anthropics/skills', branch: 'main', path: 'skills', url: 'https://github.com/anthropics/skills' },
   { id: 'hermes', name: 'Hermes (optional skills)', repo: 'NousResearch/hermes-agent', branch: 'main', path: 'optional-skills', url: 'https://github.com/NousResearch/hermes-agent/tree/main/optional-skills' },
+  { id: 'rea', name: 'REA', repo: 'morluto/rea', branch: 'main', path: '.agents/skills', url: 'https://github.com/morluto/rea' },
 ];
 
 /** At most this many skills are read per store, so one huge repository cannot hold the rest back. */
@@ -39,7 +51,8 @@ async function readSource(src: (typeof SOURCES)[number]): Promise<Store> {
           const text = (await (await fetch(raw, { signal: AbortSignal.timeout(15_000) })).text()).slice(0, 40_000);
           const meta = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text.trim())?.[1] ?? '';
           const folder = String(f.path).replace(/\/SKILL\.md$/i, '').split('/').pop() ?? String(f.path);
-          skills.push({ name: (field(meta, 'name') || folder).slice(0, 80), description: field(meta, 'description').slice(0, 200), folder, raw });
+          const keep = BEST_OF.some((b) => b.store === src.id && b.folder === folder);
+          skills.push({ name: (field(meta, 'name') || folder).slice(0, 80), description: field(meta, 'description').slice(0, 200), folder, raw, ...(keep ? { body: text.slice(0, 60_000) } : {}) });
         } catch { /* one unreadable file must not hide the rest of the store */ }
       }
     };
@@ -58,6 +71,17 @@ export function readStores(): Promise<Store[]> {
     loading = Promise.all(SOURCES.map(readSource)).then((stores) => { cache = { at: Date.now(), stores }; loading = null; return stores; });
   }
   return loading;
+}
+
+/** The best-known skills of the stores, with their text: what the app installs by itself. */
+export async function bestOf(): Promise<{ name: string; description: string; body: string }[]> {
+  const stores = await readStores();
+  const out: { name: string; description: string; body: string }[] = [];
+  for (const b of BEST_OF) {
+    const skill = stores.find((s) => s.id === b.store)?.skills.find((k) => k.folder === b.folder);
+    if (skill?.body) out.push({ name: skill.name, description: skill.description, body: skill.body });
+  }
+  return out;
 }
 
 /** Read the stores once, in the background, so the first visit finds them ready. */

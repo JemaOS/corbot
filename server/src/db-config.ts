@@ -207,6 +207,14 @@ CREATE TABLE IF NOT EXISTS skill_library (
 CREATE INDEX IF NOT EXISTS skill_library_user ON skill_library(user_id);
 `);
 
+/** Which set of ready-made skills an account already has: a later set reaches it once, then never again. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS best_of_imports (
+  user_id TEXT PRIMARY KEY,
+  version INTEGER NOT NULL
+);
+`);
+
 /** What each finished turn cost, as the engine reported it. Kept after a Bot is gone: it is history. */
 db.exec(`
 CREATE TABLE IF NOT EXISTS turn_usage (
