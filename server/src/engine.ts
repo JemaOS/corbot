@@ -516,6 +516,14 @@ const EXTRA_PROVIDERS: { id: string; name: string; api: string; keyEnv: string; 
   { id: 'strata', name: 'Strata', api: 'http://127.0.0.1:8080/v1', keyEnv: 'STRATA_API_KEY', models: [] },
 ];
 
+/** An address that points at the machine itself: the ones a person may have to change. */
+const localAddress = (url: string) => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test(url);
+
+/** Providers of the engine that run on a machine: where they answer is a setting of the engine's own. */
+const URL_ENV: Record<string, { env: string; url: string }> = {
+  lmstudio: { env: 'LM_BASE_URL', url: 'http://127.0.0.1:1234/v1' },
+};
+
 /** Providers that are set up with their own tooling, not a key or a sign-in this app can start. */
 const HIDDEN = new Set(['custom']);
 
@@ -554,14 +562,18 @@ function toProviders(data: any, home: string | null): EngineProvider[] {
         connected: extra ? !!keys[extra.keyEnv] : !!p.authenticated,
         models: all.length ? all : extra?.models ?? [],
         keyEnv: extra?.keyEnv ?? (typeof p.key_env === 'string' && p.key_env ? p.key_env : KEY_ENV[id] ?? null),
+        ...(URL_ENV[id] && (localAddress(URL_ENV[id].url) || keys[URL_ENV[id].env]) ? { url: keys[URL_ENV[id].env] || URL_ENV[id].url } : {}),
       };
     });
   const cfg = home && fs.existsSync(path.join(home, 'config.yaml')) ? readYaml(path.join(home, 'config.yaml')) : {};
   for (const x of EXTRA_PROVIDERS) {
     const set = out.find((p) => p.id === x.id);
-    const url = typeof cfg.providers?.[x.id]?.api === 'string' && cfg.providers[x.id].api ? cfg.providers[x.id].api : x.api;
-    if (set) { set.url = url; continue; }
-    out.push({ id: x.id, name: x.name, kind: 'api_key', connected: !!keys[x.keyEnv], models: x.models, keyEnv: x.keyEnv, url });
+    const setUrl = typeof cfg.providers?.[x.id]?.api === 'string' && cfg.providers[x.id].api ? cfg.providers[x.id].api : '';
+    const url = setUrl || x.api;
+    // Only a provider that runs on a machine, or one whose address was changed, offers the field.
+    const shown = localAddress(x.api) || !!setUrl;
+    if (set) { if (shown) set.url = url; continue; }
+    out.push({ id: x.id, name: x.name, kind: 'api_key', connected: !!keys[x.keyEnv], models: x.models, keyEnv: x.keyEnv, ...(shown ? { url } : {}) });
   }
   const known = (p: EngineProvider) => (WELL_KNOWN.indexOf(p.id) < 0 ? WELL_KNOWN.length : WELL_KNOWN.indexOf(p.id));
   return out.sort((a, b) => Number(b.connected) - Number(a.connected) || known(a) - known(b) || a.name.localeCompare(b.name));
@@ -626,8 +638,9 @@ export async function setProviderUrl(botId: string, providerId: string, url: str
   const b = botRow(botId);
   const home = engineHome(botId);
   const extra = EXTRA_PROVIDERS.find((x) => x.id === providerId);
+  const own = URL_ENV[providerId];
   if (!b || !home) throw new Error('This bot has no agent.');
-  if (!extra) throw new Error('This provider has a fixed address.');
+  if (!extra && !own) throw new Error('This provider has a fixed address.');
   const value = url.trim().replace(/\/+$/, '');
   if (!/^https?:\/\/[^\s]+$/.test(value)) throw new Error('That is not an address.');
   const homes = new Set<string>([home]);
@@ -637,13 +650,14 @@ export async function setProviderUrl(botId: string, providerId: string, url: str
     optionsCache.delete(other.id);
   }
   for (const h of homes) {
+    if (own) { setDotenvVar(path.join(h, '.env'), own.env, value); continue; }
     const file = path.join(h, 'config.yaml');
     if (!fs.existsSync(file)) continue;
     const cfg = readYaml(file);
-    const entry = cfg.providers?.[extra.id];
+    const entry = cfg.providers?.[extra!.id];
     // The entry only exists once a key is saved; without one, the address is remembered for later.
     if (entry) {
-      cfg.providers[extra.id] = { ...entry, api: value };
+      cfg.providers[extra!.id] = { ...entry, api: value };
       writePrivate(file, YAML.stringify(cfg));
     }
   }
