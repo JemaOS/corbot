@@ -86,6 +86,8 @@
   font-size: 13px; font-weight: 500; line-height: 18px; color: #FFFFFFB3;
   transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
 }
+/* The marks sit a hair lower than the centre of their box, so the label reads level with them. */
+.screen__seg-btn > svg { position: relative; top: 1px; }
 .screen__seg-btn:hover { color: #FFFFFF; background: #FFFFFF14; }
 .screen__seg-btn.is-active, .screen__seg-btn.is-active:hover { background: #FFFFFF; color: #141414; cursor: default; }
 .screen__pill-rule { width: 1px; height: 16px; margin: 0 2px; background: #FFFFFF24; }
