@@ -753,7 +753,12 @@
 .ml__empty-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; background: var(--color-bg-tertiary); color: var(--color-text-secondary); }
 .ml__empty-title { font-size: 15px; font-weight: 500; color: var(--color-text-primary); }
 .ml__empty-sub { font-size: 13px; color: var(--color-text-secondary); margin-bottom: 6px; }
-@media (max-width: 1000px) { .ml__body { grid-template-columns: 160px minmax(0, 1fr); } .ml__reader { grid-column: 1 / -1; border-top: 0.5px solid var(--color-border-secondary); } }
+@media (max-width: 1000px) {
+  .ml__body { grid-template-columns: 160px minmax(0, 1fr); }
+  .ml__reader { grid-column: 1 / -1; border-top: 0.5px solid var(--color-border-secondary); }
+  /* A message that is not open takes no room at all. */
+  .ml:not(.has-open) .ml__reader { display: none; }
+}
 
 /* The phone rules for the window must not flatten the cards of the page. */
 @media (max-width: 720px) {
@@ -774,10 +779,12 @@
   .vt__head { flex-direction: column; gap: 12px; }
   .sc__bar { flex-direction: column; align-items: stretch; gap: 10px; }
   .sc-grid--week, .sc-grid--month { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ml__body { grid-template-columns: minmax(0, 1fr); }
-  .ml__folders { display: flex; flex-direction: row; gap: 4px; overflow-x: auto; border-right: 0; border-bottom: 0.5px solid var(--color-border-secondary); }
+  /* One pane at a time: the list, or the message that was opened. Each pane takes the height it
+     needs, the one on screen fills the rest: an empty folder no longer stretches the folders strip. */
+  .ml__body { display: flex; flex-direction: column; }
+  .ml__folders { flex: none; display: flex; flex-direction: row; gap: 4px; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 0.5px solid var(--color-border-secondary); }
   .ml__folder { width: auto; flex-shrink: 0; }
-  /* One pane at a time: the list, or the message that was opened. */
+  .ml__list, .ml__reader { flex: 1 1 0; min-height: 0; }
   .ml:not(.has-open) .ml__reader { display: none; }
   .ml.has-open .ml__folders, .ml.has-open .ml__list { display: none; }
   .ml .ml-reader__back { display: inline-flex; }
