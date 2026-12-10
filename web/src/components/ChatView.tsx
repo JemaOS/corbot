@@ -1,10 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BotAvatarFor } from '../avatar/BotAvatar';
 import { api } from '../lib/api';
+import { configApi } from '../lib/configApi';
 import { botVars } from '../lib/colors';
 import { displayName, sortedRows, useSelectedBot, useStore } from '../store';
-import { useConfigUI } from '../configStore';
+import { useConfigUI, useVersion } from '../configStore';
 import { useT } from '../i18n';
+import { Glyph } from './config/glyphs';
 import { shortcut } from '../lib/keys';
 import { Composer } from './Composer';
 import { AttentionBar } from './AttentionBar';
@@ -12,8 +14,52 @@ import { Icon } from './Icon';
 import { AnchoredMenu, anchorOf, type Anchor } from './AnchoredMenu';
 import { NavButton } from './NavButton';
 import { Transcript } from './Transcript';
-import type { Row } from '@shared/types';
+import type { Row, Task } from '@shared/types';
 import { VoiceCallBar } from './VoiceCallBar';
+
+/**
+ * What the Bots are doing, shown in the thread: the tasks they are on, grouped by where each one
+ * stands, with what they are doing right now and which Bot is on it.
+ */
+function ThreadTasks() {
+  const t = useT();
+  const bots = useStore((s) => s.bots);
+  const version = useVersion('tasks');
+  const [tasks, setTasks] = useState<Task[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    configApi.tasks().then((r) => { if (alive) setTasks(r.tasks); }).catch(() => { if (alive) setTasks([]); });
+    return () => { alive = false; };
+  }, [version]);
+  const open = (tasks ?? []).filter((x) => x.state !== 'done');
+  if (!open.length) return null;
+  const byId = new Map(bots.map((b) => [b.id, b]));
+  const groups: [Task['state'], string][] = [['needs_input', t('To handle')], ['working', t('In progress')], ['done', t('Done')]];
+  return (
+    <section className="thread-tasks" aria-label={t('What your Bots are doing')}>
+      {groups.map(([state, label]) => {
+        const list = (tasks ?? []).filter((x) => x.state === state).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4);
+        if (!list.length) return null;
+        return (
+          <div key={state} className="thread-tasks__group">
+            <div className="thread-tasks__label">{label}<span>{list.length}</span></div>
+            {list.map((x) => {
+              const bot = byId.get(x.botId);
+              return (
+                <button key={x.id} type="button" className={`thread-task is-${x.state}`} onClick={() => { if (bot) useStore.getState().selectBot(bot.id); }} disabled={!bot}>
+                  <span className={`thread-task__check is-${x.state}`} aria-hidden>{x.state === 'done' ? <Glyph name="check_circle" size={16} /> : <span className="thread-task__ring" />}</span>
+                  <span className="thread-task__title">{x.title}</span>
+                  <span className={`thread-task__note is-${x.state}`}>{x.note || (x.state === 'needs_input' ? t('Waiting on you') : x.state === 'working' ? t('Working on it') : t('Done'))}</span>
+                  {bot && <BotAvatarFor bot={bot} size={16} />}
+                </button>
+              );
+            })}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
 
 export function ChatView() {
   const t = useT();
@@ -54,6 +100,7 @@ export function ChatView() {
       />
       <VoiceCallBar />
       <AttentionBar bot={bot} />
+      <ThreadTasks />
       <Composer bot={bot} running={!!live?.isRunning} reply={reply} onCancelReply={() => setReply(null)} />
       <header className="chat__header">
         <NavButton />
