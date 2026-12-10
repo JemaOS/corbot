@@ -69,13 +69,14 @@
 .screen--stage .screen__state, .screen.is-fullscreen .screen__state { gap: 14px; }
 .screen--stage .screen__action, .screen.is-fullscreen .screen__action { height: 34px; padding: 0 18px; font-size: 14px; }
 
-/* control pill: shows when the pointer or keyboard focus is on the screen */
+/* control pill: shows when the pointer or keyboard focus is on the screen. It sits at the top: at
+   the bottom it would lie across the dock of the Bot's computer. */
 .screen__pill {
-  position: absolute; left: 50%; bottom: 12px; display: flex; align-items: center; gap: 4px; padding: 4px; max-width: calc(100% - 16px);
+  position: absolute; left: 50%; top: calc(12px + var(--safe-t, 0px)); display: flex; align-items: center; gap: 4px; padding: 4px; max-width: calc(100% - 16px);
   border-radius: var(--radius-full); background: #1C1C1CEB; color: #FFFFFF; white-space: nowrap;
   box-shadow: 0 8px 28px #00000059, inset 0 0 0 0.5px #FFFFFF24;
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
-  opacity: 0; transform: translate(-50%, 6px); pointer-events: none;
+  opacity: 0; transform: translate(-50%, -6px); pointer-events: none;
   transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
 }
 .screen__view:hover .screen__pill, .screen__view:focus-within .screen__pill, .screen__pill.is-pinned { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
