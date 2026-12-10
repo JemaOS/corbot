@@ -28,6 +28,9 @@ function matching(models: string[], query: string): string[] {
  * a subscription, and the agent's status. Every call fails soft: if the engine endpoints are missing or
  * down, the section says so and the rest of the panel is unaffected.
  */
+/** The one command that lets the Bots' computer reach the model servers of the machine it runs on. */
+const RELAY_COMMAND = 'curl -fsSL https://raw.githubusercontent.com/JemaOS/corbot/main/scripts/local-forward.sh | sh';
+
 export function EngineSettings({ bot }: { bot: Bot }) {
   const t = useT();
   const viewerOpen = useStore((s) => s.viewerOpen);
@@ -196,7 +199,7 @@ export function EngineSettings({ bot }: { bot: Bot }) {
         </div>
       )}
       {/* Some providers have no subscription at all: say so, instead of leaving the question open. */}
-      {selected && selected.kind === 'api_key' && !selected.connected && (
+      {selected && selected.kind === 'api_key' && !selected.connected && !selected.local && (
         <div className="engine__key-hint engine__sub-note">
           <span>{t('No subscription at {name}: an API key is the only way to connect it.', { name: selected.name })}</span>
         </div>
@@ -236,6 +239,12 @@ export function EngineSettings({ bot }: { bot: Bot }) {
             <span>{t('Where the server answers: {url} by default. If it runs on another machine, give that machine’s address, ending with /v1.', { url: selected.url })}</span>
             {selected.unreachable && !selected.suggestion && (
               <span>{t('Nothing answers at this address from the Bots’ computer: the server may be stopped, or on another machine.')}</span>
+            )}
+            {selected.unreachable && !selected.suggestion && selected.local && (
+              <span className="engine__key-links">
+                <span>{t('If the server runs on this machine, start the relay on it once:')}</span>
+                <code className="engine__command">{RELAY_COMMAND}</code>
+              </span>
             )}
             {selected.suggestion && (
               <span className="engine__key-links">

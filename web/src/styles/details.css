@@ -120,3 +120,6 @@
 .engine__key-hint { display: flex; flex-direction: column; gap: 4px; }
 .engine__sub-note { padding: 0 8px 8px; }
 .engine__key-links { display: flex; gap: 12px; }
+
+/* The command shown when a local server cannot be reached. */
+.engine__command { display: block; margin-top: 4px; padding: 6px 8px; border-radius: 6px; background: var(--color-bg-tertiary); font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 11px; line-height: 16px; color: var(--color-text-secondary); overflow-wrap: anywhere; user-select: all; }

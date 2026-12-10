@@ -91,6 +91,7 @@ const dict: Record<string, string> = {
   "This address does not answer from the Bots’ computer. {url} does.": "Este endereço não responde a partir do computador dos Bots. {url} responde.",
   "Use this address": "Usar este endereço",
   "Nothing answers at this address from the Bots’ computer: the server may be stopped, or on another machine.": "Nada responde neste endereço a partir do computador dos Bots: o servidor pode estar parado ou noutra máquina.",
+  "If the server runs on this machine, start the relay on it once:": "Se o servidor corre nesta máquina, inicie aí o relé uma vez:",
   "This server runs on a machine and takes any key: leave the field empty to connect.": "Este servidor corre numa máquina e aceita qualquer chave: deixe o campo vazio para se ligar.",
   "Couldn’t save the address: {reason}": "Não foi possível guardar o endereço: {reason}",
   "API key": "Chave de API",
