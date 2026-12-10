@@ -135,7 +135,7 @@ const Bubble = memo(function Bubble({ row, side, pos, meta, onReply, onJump }: {
       <span className="bubble__time">{clock(row.createdAt)}</span>
       {!b.streaming && (
         <span className="bubble__more-anchor">
-          <button type="button" className="bubble__more" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { setConfirm(false); setMenu((v) => (v ? null : anchorOf(e.currentTarget))); }} aria-label={t('Message actions')} aria-expanded={!!menu}>
+          <button type="button" className="bubble__more" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { const at = anchorOf(e.currentTarget); setConfirm(false); setMenu((v) => (v ? null : at)); }} aria-label={t('Message actions')} aria-expanded={!!menu}>
             <Icon name="more" size={12} opacity={0.6} />
           </button>
           <AnchoredMenu

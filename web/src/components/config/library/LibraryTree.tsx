@@ -34,7 +34,7 @@ function RowMenu({ items }: { items: { label: string; run: () => void; danger?: 
   const [at, setAt] = useState<Anchor | null>(null);
   return (
     <>
-      <button type="button" className="lb-menu__button" aria-label={t('More')} aria-haspopup="menu" aria-expanded={!!at} onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); setAt((v) => (v ? null : anchorOf(e.currentTarget))); }}>
+      <button type="button" className="lb-menu__button" aria-label={t('More')} aria-haspopup="menu" aria-expanded={!!at} onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); const next = anchorOf(e.currentTarget); setAt((v) => (v ? null : next)); }}>
         <Glyph name="more" size={14} />
       </button>
       <AnchoredMenu at={at} onClose={() => setAt(null)} items={items.map((it) => ({ label: t(it.label), danger: it.danger, onSelect: it.run }))} />

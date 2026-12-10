@@ -82,7 +82,7 @@ export function ThreadTabs({ bot }: { bot: Bot }) {
         aria-haspopup="menu"
         aria-expanded={menu?.gen === th.generation}
         onMouseDown={(e) => e.stopPropagation()}
-        onClick={(e) => setMenu((v) => (v?.gen === th.generation ? null : { gen: th.generation, at: anchorOf(e.currentTarget) }))}
+        onClick={(e) => { const at = anchorOf(e.currentTarget); setMenu((v) => (v?.gen === th.generation ? null : { gen: th.generation, at })); }}
       >
         <Icon name="more" size={11} opacity={0.6} />
       </button>

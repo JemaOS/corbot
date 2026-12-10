@@ -61,7 +61,7 @@ const BotRow = memo(function BotRow({ bot, selected, running, awaiting, onSelect
           <span className="bot-row__preview">{previewFor(bot, running, awaiting)}</span>
         </span>
       </button>
-      <button type="button" className="bot-row__more" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => setMenu((v) => (v ? null : anchorOf(e.currentTarget)))} aria-label={t('Bot actions')} aria-haspopup="menu" aria-expanded={!!menu}>
+      <button type="button" className="bot-row__more" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { const at = anchorOf(e.currentTarget); setMenu((v) => (v ? null : at)); }} aria-label={t('Bot actions')} aria-haspopup="menu" aria-expanded={!!menu}>
         <Icon name="more" size={13} opacity={0.6} />
       </button>
       <AnchoredMenu

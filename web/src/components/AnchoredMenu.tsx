@@ -20,8 +20,9 @@ export function AnchoredMenu({ at, items, onClose }: { at: Anchor | null; items:
   );
 }
 
-/** Where a menu opens for a button: under it, kept inside the window. */
-export function anchorOf(el: HTMLElement): Anchor {
-  const r = el.getBoundingClientRect();
+/** Where a menu opens for a button: under it, kept inside the window. A button that is gone opens the menu at the corner. */
+export function anchorOf(el: HTMLElement | null): Anchor {
+  const r = el?.getBoundingClientRect();
+  if (!r) return { x: 8, y: 8 };
   return { x: Math.min(r.left, window.innerWidth - 220), y: r.bottom + 4 };
 }
