@@ -152,20 +152,26 @@ const LOCAL_PROVIDERS: Record<string, { name: string; base_url: string; api_key:
   strata: { name: 'Strata', base_url: 'http://127.0.0.1:8080/v1', api_key: 'strata-local', discover_models: true },
 };
 
-function ensureLocalProviders(home: string) {
-  const file = path.join(home, 'config.yaml');
-  if (!fs.existsSync(file)) return;
-  const cfg = readYaml(file);
-  const providers = cfg.providers && typeof cfg.providers === 'object' && !Array.isArray(cfg.providers) ? cfg.providers : {};
+/** The same, on a config that is about to be written: what a person changed is kept. */
+function withLocalProviders(cfg: any): any {
+  const providers = cfg.providers && typeof cfg.providers === 'object' && !Array.isArray(cfg.providers) ? { ...cfg.providers } : {};
   let changed = false;
   for (const [key, p] of Object.entries(LOCAL_PROVIDERS)) {
     if (providers[key]) continue;
     providers[key] = { ...p };
     changed = true;
   }
-  if (!changed) return;
-  cfg.providers = providers;
-  writePrivate(file, YAML.stringify(cfg));
+  if (changed) cfg.providers = providers;
+  return cfg;
+}
+
+function ensureLocalProviders(home: string) {
+  const file = path.join(home, 'config.yaml');
+  if (!fs.existsSync(file)) return;
+  const cfg = readYaml(file);
+  const before = YAML.stringify(cfg);
+  const after = YAML.stringify(withLocalProviders(cfg));
+  if (before !== after) writePrivate(file, after);
 }
 
 /** Create or refresh the home. config.yaml is created once; after that only the keys we own are patched. */
@@ -192,13 +198,12 @@ async function writeHome(botId: string): Promise<{ home: string; key: string; di
 
   const cfgFile = path.join(home, 'config.yaml');
   const fresh = !fs.existsSync(cfgFile);
-  const cfg = fresh ? {} : readYaml(cfgFile);
+  const cfg = withLocalProviders(fresh ? {} : readYaml(cfgFile));
   if (fresh) {
     const primary = readYaml(path.join(env.hermesHome, 'config.yaml'));
     for (const k of SHARED_CONFIG) if (primary[k] !== undefined) cfg[k] = primary[k];
     cfg.agent = { reasoning_effort: 'medium' };
   }
-  ensureLocalProviders(home);
   cfg.platform_toolsets = { ...(cfg.platform_toolsets ?? {}), api_server: ['hermes-api-server', ...(display ? ['computer_use'] : [])] };
   cfg.terminal = { ...(cfg.terminal ?? {}), cwd };
   if (cdp) cfg.browser = { ...(cfg.browser ?? {}), cdp_url: cdp };
@@ -488,7 +493,11 @@ export function initEngines() {
   ensureLocalProviders(env.hermesHome);
   const bots = db.prepare("SELECT id, is_primary FROM bots WHERE engine IS NULL AND COALESCE(kind,'agent') <> 'room' AND COALESCE(hidden,0)=0 AND deleted_at IS NULL ORDER BY is_primary DESC, created_at ASC").all() as any[];
   for (const b of bots) assignEngine(b.id);
-  for (const b of db.prepare("SELECT id FROM bots WHERE engine='managed' AND deleted_at IS NULL").all() as any[]) provisionEngine(b.id);
+  for (const b of db.prepare("SELECT id FROM bots WHERE engine='managed' AND deleted_at IS NULL").all() as any[]) {
+    // A gateway that is already up is left as it is: its list of providers is patched on its own file.
+    try { ensureLocalProviders(homeFor(b.id)); } catch { /* the home is written when the gateway starts */ }
+    provisionEngine(b.id);
+  }
 }
 
 // ---------- what the settings panel shows ----------
