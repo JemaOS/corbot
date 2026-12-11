@@ -36,7 +36,10 @@ import { NARROW, OVERLAY_DETAILS, useKeyboardInset, useMediaQuery } from './lib/
 /** An invitation link in the address: accepting it puts the Bot in this person's list. */
 function InvitePrompt() {
   const t = useT();
+  const user = useStore((s) => s.user);
   const [token, setToken] = useState(() => new URLSearchParams(location.search).get('invite'));
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!token) return null;
@@ -49,7 +52,7 @@ function InvitePrompt() {
   const accept = async () => {
     setBusy(true); setError(null);
     try {
-      const r = await configApi.acceptInvite(token);
+      const r = await configApi.acceptInvite(token, user ? undefined : { name: name.trim(), email: email.trim() });
       // Someone without an account was signed in by the invitation: who they are has changed.
       await useStore.getState().checkAuth();
       await useStore.getState().loadBots();
@@ -63,12 +66,21 @@ function InvitePrompt() {
       <div className="modal invite-modal" role="dialog" aria-modal="true" aria-label={t('Invitation')} onClick={(e) => e.stopPropagation()}>
         <div className="modal__header"><span className="modal__title">{t('Invitation')}</span></div>
         <div className="invite-modal__body">
-          <p>{t('Someone shared a Bot with you on this Corbot. Accepting adds it to your list: you can talk to it, answer what it asks and watch its screen. No account is needed.')}</p>
+          <p>{t('Someone shared a Bot with you on this Corbot. Accepting adds it to your list: you can talk to it, answer what it asks and watch its screen.')}</p>
+          {!user && (
+            <div className="invite-modal__fields">
+              <label className="invite-modal__label" htmlFor="invite-name">{t('Your name')}</label>
+              <input id="invite-name" className="text-input" value={name} maxLength={60} autoComplete="name" onChange={(e) => { setError(null); setName(e.target.value); }} />
+              <label className="invite-modal__label" htmlFor="invite-email">{t('Your email (optional)')}</label>
+              <input id="invite-email" className="text-input" type="email" value={email} maxLength={120} autoComplete="email" onChange={(e) => { setError(null); setEmail(e.target.value); }} />
+              <p className="invite-modal__hint">{t('The owner sees who has the Bot. No password is asked: this link is what lets you in.')}</p>
+            </div>
+          )}
           {error && <p className="cfg-error">{error}</p>}
         </div>
         <div className="modal__footer">
           <button type="button" className="btn btn--secondary" onClick={close} disabled={busy}>{t('Decline')}</button>
-          <button type="button" className="btn btn--primary" onClick={accept} disabled={busy}>{busy ? t('Accepting…') : t('Accept')}</button>
+          <button type="button" className="btn btn--primary" onClick={accept} disabled={busy || (!user && name.trim().length < 2)}>{busy ? t('Accepting…') : t('Accept')}</button>
         </div>
       </div>
     </div>

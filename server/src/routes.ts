@@ -731,14 +731,21 @@ api.post('/bots/:id/shares/:shareId/quota', async (c) => {
  * Open an invitation. Someone who has an account keeps it and gets the Bot in their list; someone who
  * has none is given a guest account tied to this invitation, and is signed in on the spot.
  */
-api.post('/auth/invite/:token', (c) => {
+api.post('/auth/invite/:token', async (c) => {
   const signedIn = userFromCookieHeader(c.req.header('cookie'));
   const user = signedIn && !isGuest(signedIn.id) ? signedIn : null;
   const inv = db.prepare('SELECT * FROM bot_invites WHERE token_hash=?').get(hashToken(c.req.param('token'))) as any;
   if (!inv || inv.used_count >= inv.max_uses || inv.expires_at < now()) return c.json({ error: 'This invitation is no longer valid.' }, 404);
   const b = getBotRow(inv.bot_id);
   if (!b || b.deleted_at || b.user_id === user?.id) return c.json({ error: 'This invitation is no longer valid.' }, 404);
-  const userId = user?.id ?? guestAccount(inv.id);
+  // Someone without an account says who they are, so the owner knows who has the Bot.
+  const body = await c.req.json<{ name?: string; email?: string }>().catch(() => ({} as { name?: string; email?: string }));
+  const name = String(body.name ?? '').trim().slice(0, 60);
+  const email = String(body.email ?? '').trim().slice(0, 120);
+  if (!user && name.length < 2) return c.json({ error: 'Please give your name, so the owner knows who has this Bot.' }, 400);
+  if (!user && email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return c.json({ error: 'That address does not look like an email.' }, 400);
+  const userId = user?.id ?? guestAccount(inv.id, name, email);
+  if (!userId) return c.json({ error: 'This address already has an account here: sign in first, then open the link again.' }, 409);
   // One share per person and Bot: an invitation never widens an access that already exists.
   db.prepare(`INSERT INTO bot_shares(id,bot_id,user_id,role,created_at,created_by) VALUES (?,?,?,?,?,?)
     ON CONFLICT(bot_id,user_id) DO UPDATE SET revoked_at=NULL, role=excluded.role`).run(newId('shr'), b.id, userId, inv.role, now(), inv.created_by);

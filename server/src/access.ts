@@ -69,12 +69,20 @@ export const hashToken = (token: string) => crypto.createHash('sha256').update(t
  * The account of someone who opened an invitation without having one. No email, no password: the
  * link is what lets them in, and the account only ever sees the Bot of that invitation.
  */
-export function guestAccount(inviteId: string): string {
-  const email = `invite-${inviteId}@guest.invalid`;
-  const found = db.prepare('SELECT id FROM users WHERE email=?').get(email) as { id: string } | undefined;
-  if (found) return found.id;
+/** The account of the person who opened this invitation, with the name they gave. Null when the address already has an account. */
+export function guestAccount(inviteId: string, name: string, email: string): string | null {
+  const mail = email.trim().toLowerCase();
+  const mine = `invite-${inviteId}@guest.invalid`;
+  const found = db.prepare('SELECT id FROM users WHERE email=?').get(mine) as { id: string } | undefined;
+  if (found) {
+    // The same invitation opened again: the name is kept up to date, the address cannot be taken twice.
+    if (mail && mail !== mine && db.prepare('SELECT 1 FROM users WHERE lower(email)=lower(?)').get(mail)) return null;
+    db.prepare('UPDATE users SET name=? WHERE id=?').run(name, found.id);
+    return found.id;
+  }
+  if (mail && db.prepare('SELECT 1 FROM users WHERE lower(email)=lower(?)').get(mail)) return null;
   const id = `usr_${crypto.randomBytes(9).toString('base64url')}`;
-  db.prepare('INSERT INTO users(id,email,name,created_at,guest_invite) VALUES (?,?,?,?,?)').run(id, email, 'Guest', Date.now(), inviteId);
+  db.prepare('INSERT INTO users(id,email,name,created_at,guest_invite) VALUES (?,?,?,?,?)').run(id, mail || mine, name, Date.now(), inviteId);
   return id;
 }
 

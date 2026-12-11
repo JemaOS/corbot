@@ -138,7 +138,7 @@ export const configApi = {
   revokeShare: (botId: string, shareId: string) => req<{ ok: true }>('DELETE', `/bots/${botId}/shares/${encodeURIComponent(shareId)}`),
   setQuota: (botId: string, shareId: string, monthlyTokens: number) => req<{ ok: true; monthlyTokens: number }>('POST', `/bots/${botId}/shares/${encodeURIComponent(shareId)}/quota`, { monthlyTokens }),
   revokeInvite: (botId: string, inviteId: string) => req<{ ok: true }>('DELETE', `/bots/${botId}/shares/invites/${encodeURIComponent(inviteId)}`),
-  acceptInvite: (token: string) => req<{ bot: Bot; role: string; guest: boolean }>('POST', `/auth/invite/${encodeURIComponent(token)}`),
+  acceptInvite: (token: string, who?: { name: string; email: string }) => req<{ bot: Bot; role: string; guest: boolean }>('POST', `/auth/invite/${encodeURIComponent(token)}`, who ?? {}),
 
   connectedApps: () => req<{ connectedApps?: Toolkit[]; connected: string[] }>('GET', '/apps?limit=1'),
   logout: () => req<{ ok: true }>('POST', '/auth/logout'),

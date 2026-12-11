@@ -263,3 +263,6 @@
 /* Sharing a Bot, from the conversation. */
 .share-modal { width: min(560px, 100%); }
 .share-modal__body { display: flex; flex-direction: column; padding: 12px 16px 16px; overflow-y: auto; }
+.invite-modal__fields { display: flex; flex-direction: column; gap: 6px; }
+.invite-modal__label { font-size: 12px; color: var(--color-text-tertiary); }
+.invite-modal__hint { font-size: 12px; line-height: 18px; color: var(--color-text-tertiary); }
