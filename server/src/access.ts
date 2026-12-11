@@ -63,6 +63,23 @@ export function openInvites(botId: string) {
 
 export const hashToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
 
+// ---------- the person who comes from an invitation ----------
+
+/**
+ * The account of someone who opened an invitation without having one. No email, no password: the
+ * link is what lets them in, and the account only ever sees the Bot of that invitation.
+ */
+export function guestAccount(inviteId: string): string {
+  const email = `invite-${inviteId}@guest.invalid`;
+  const found = db.prepare('SELECT id FROM users WHERE email=?').get(email) as { id: string } | undefined;
+  if (found) return found.id;
+  const id = `usr_${crypto.randomBytes(9).toString('base64url')}`;
+  db.prepare('INSERT INTO users(id,email,name,created_at,guest_invite) VALUES (?,?,?,?,?)').run(id, email, 'Guest', Date.now(), inviteId);
+  return id;
+}
+
+export const isGuest = (userId: string) => !!db.prepare('SELECT 1 FROM users WHERE id=? AND guest_invite IS NOT NULL').get(userId);
+
 // ---------- what was done, and by whom ----------
 
 /** A line for the trail. It must never be the reason an action fails. */

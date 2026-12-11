@@ -6,7 +6,7 @@ export type AvatarShape = import('./eye.js').BodyId;
 export type AvatarColor =
   | 'black' | 'brown' | 'red' | 'orange' | 'yellow' | 'green' | 'cyan' | 'blue' | 'violet' | 'magenta' | 'gray';
 
-export interface User { id: string; email: string; name: string; avatarUrl: string | null }
+export interface User { id: string; email: string; name: string; avatarUrl: string | null; /** Came from an invitation, without an account of their own. */ guest?: boolean }
 
 export interface Bot {
   /** Shared with this person by another account: it is not theirs. */

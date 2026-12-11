@@ -126,6 +126,8 @@ export function Sidebar() {
   const selectBot = useCallback((id: string) => { useConfigUI.getState().setView('chat'); storeSelectBot(id); useStore.setState({ navOpen: false }); }, [storeSelectBot]);
   const setModal = useStore((s) => s.setModal);
   const [accountMenu, setAccountMenu] = useState(false);
+  // Someone who came from an invitation: the Bot they were given, and nothing of the account.
+  const guest = useStore((s) => !!s.user?.guest);
   const logout = async () => { await api.logout().catch(() => {}); location.reload(); };
 
   const primary = bots.find((b) => b.isPrimary);
@@ -167,9 +169,11 @@ export function Sidebar() {
               <button type="button" className="icon-btn" onClick={() => setModal('search')} aria-label={t('Search')} title={t('Search ({keys})', { keys: shortcut('K') })}>
                 <Search size={18} strokeWidth={1.7} opacity={0.66} aria-hidden />
               </button>
-              <button type="button" className="icon-btn" onClick={() => setModal('create')} aria-label={t('New Bot')} title={t('New Bot')}>
-                <Plus size={18} strokeWidth={1.7} opacity={0.66} aria-hidden />
-              </button>
+              {!guest && (
+                <button type="button" className="icon-btn" onClick={() => setModal('create')} aria-label={t('New Bot')} title={t('New Bot')}>
+                  <Plus size={18} strokeWidth={1.7} opacity={0.66} aria-hidden />
+                </button>
+              )}
             </>
           )}
         </div>
@@ -206,7 +210,7 @@ export function Sidebar() {
             ))
           )}
           {!collapsed && <HiddenBots />}
-          {!collapsed && others.length === 0 && (
+          {!collapsed && !guest && others.length === 0 && (
             <button type="button" className="bot-list__empty" onClick={() => setModal('create')}>
               <span className="bot-list__empty-plus"><Plus size={14} strokeWidth={1.7} opacity={0.66} aria-hidden /></span>
               <span>
@@ -216,7 +220,7 @@ export function Sidebar() {
             </button>
           )}
         </div>
-        <div className="sidebar__islands">
+        {!guest && <div className="sidebar__islands">
           <TasksIsland />
           <MarketplaceIsland />
           <LibraryIsland />
@@ -226,7 +230,7 @@ export function Sidebar() {
           <UsageIsland />
           <VaultIsland />
           <WorkflowsIsland />
-        </div>
+        </div>}
       </div>
 
       <div className="sidebar__footer">
@@ -241,20 +245,24 @@ export function Sidebar() {
               <Menu
                 placement="above"
                 onClose={() => setAccountMenu(false)}
-                items={[
-                  { label: t('Settings'), hint: shortcut(','), onSelect: () => useConfigUI.getState().openAppSettings() },
-                  { label: t('Connect apps'), onSelect: () => setModal('apps') },
-                  { label: t('Log out'), danger: true, onSelect: logout },
-                ]}
+                items={guest
+                  ? [{ label: t('Log out'), danger: true, onSelect: logout }]
+                  : [
+                    { label: t('Settings'), hint: shortcut(','), onSelect: () => useConfigUI.getState().openAppSettings() },
+                    { label: t('Connect apps'), onSelect: () => setModal('apps') },
+                    { label: t('Log out'), danger: true, onSelect: logout },
+                  ]}
               >
                 <div className="menu__header">{user?.email}</div>
               </Menu>
             )}
           </div>
         )}
-        <button type="button" className="icon-btn icon-btn--bordered" onClick={() => setModal('apps')} aria-label={t('Connect apps')} title={t('Connect apps')}>
-          <LayoutGrid size={18} strokeWidth={1.7} aria-hidden />
-        </button>
+        {!guest && (
+          <button type="button" className="icon-btn icon-btn--bordered" onClick={() => setModal('apps')} aria-label={t('Connect apps')} title={t('Connect apps')}>
+            <LayoutGrid size={18} strokeWidth={1.7} aria-hidden />
+          </button>
+        )}
       </div>
     </aside>
   );

@@ -50,6 +50,8 @@ function InvitePrompt() {
     setBusy(true); setError(null);
     try {
       const r = await configApi.acceptInvite(token);
+      // Someone without an account was signed in by the invitation: who they are has changed.
+      await useStore.getState().checkAuth();
       await useStore.getState().loadBots();
       useStore.getState().selectBot(r.bot.id);
       close();
@@ -61,7 +63,7 @@ function InvitePrompt() {
       <div className="modal invite-modal" role="dialog" aria-modal="true" aria-label={t('Invitation')} onClick={(e) => e.stopPropagation()}>
         <div className="modal__header"><span className="modal__title">{t('Invitation')}</span></div>
         <div className="invite-modal__body">
-          <p>{t('Someone shared a Bot with you on this Corbot. Accepting adds it to your list: you can talk to it, answer what it asks and watch its screen.')}</p>
+          <p>{t('Someone shared a Bot with you on this Corbot. Accepting adds it to your list: you can talk to it, answer what it asks and watch its screen. No account is needed.')}</p>
           {error && <p className="cfg-error">{error}</p>}
         </div>
         <div className="modal__footer">
@@ -171,10 +173,10 @@ export function App() {
     useStore.getState().loadBots().catch(() => {}).finally(() => setBotsChecked(true));
   }, [user, client, botsChecked]);
   if (!authChecked) return <div className="boot" />;
-  if (!gate) return <Gate />;
-  if (!user) return <SignIn />;
+  // An invitation is offered before the password and before any account: it is what lets someone in.
+  if (!gate) return <><Gate /><InvitePrompt /></>;
+  if (!user) return <><SignIn /><InvitePrompt /></>;
   const sharedWithMe = botsChecked && bots.some((b) => b.shared);
-  // No client yet: the form comes first, unless a Bot was shared with this person. An invitation is
-  // offered above everything, so a new account can accept a Bot before setting anything up.
+  // No client yet: the form comes first, unless a Bot was shared with this person.
   return <>{client || sharedWithMe ? <Shell /> : <ClientOnboarding />}<InvitePrompt /></>;
 }

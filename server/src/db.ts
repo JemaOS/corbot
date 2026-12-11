@@ -211,6 +211,8 @@ CREATE TABLE IF NOT EXISTS bot_reads (
 // Idempotent column migrations for tables that predate a column.
 // Who asked for a turn: a Bot shared with several people spends its owner's tokens on their behalf.
 addColumn('turn_usage', 'by_user', 'TEXT');
+// A person who opened an invitation without an account: their account is tied to that invitation.
+addColumn('users', 'guest_invite', 'TEXT');
 function addColumn(table: string, col: string, ddl: string) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
   if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);

@@ -11,7 +11,7 @@ import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
 import { closeGate, createSession, destroySession, hasGate, hasGateFromHeader, isAppPassword, isOwnerKey, openGate, requireUser, userFromCookieHeader, type AuthVars } from './lib/auth.js';
 import { allLive, appendRow, clearConversation, describeCron, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, markRead, toRoutine, updateRow } from './store.js';
-import { adminBot, audit, auditOf, canAdmin, hashToken, openInvites, quotaOf, setQuota, sharesOf, spentThisMonth, usableBot, type ShareRole } from './access.js';
+import { adminBot, audit, auditOf, canAdmin, guestAccount, hashToken, isGuest, openInvites, quotaOf, setQuota, sharesOf, spentThisMonth, usableBot, type ShareRole } from './access.js';
 import { enqueue, interrupt, resolveApproval } from './agent/loop.js';
 import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, suspendComputer, screensFor, stopComputer } from './computer.js';
 import { assignEngine, engineInfo, parkEngine, provisionEngine, removeEngine, syncPersona } from './engine.js';
@@ -59,7 +59,7 @@ api.get('/auth/me', (c) => {
   // The password is the door in front of the app (`gate`); the account is chosen after it, as before.
   const client = user ? clientOf(user.id) : null;
   return c.json({
-    user,
+    user: user ? { ...user, guest: isGuest(user.id) } : null,
     gate: hasGateFromHeader(c.req.header('cookie')),
     gateRequired: !!env.appPassword,
     devLogin: env.devLogin,
@@ -175,6 +175,20 @@ api.use('/*', async (c, next) => {
   if (c.req.path.startsWith('/api/auth/') || c.req.path.startsWith('/api/apps/callback') || c.req.path === '/api/health') return next();
   if (!hasGate(c)) return c.json({ error: 'gate' }, 401);
   return requireUser(c, next);
+});
+
+// Someone who came from an invitation may use the Bot they were given, and nothing of the account
+// they are in: no new Bot, no application, no client, no workflow.
+const GUEST_OK = [
+  { method: 'GET', path: /^\/api\/(auth\/.*|events|bots|bots\/[^/]+(\/.*)?|tasks|threads|library|usage|computer)$/ },
+  { method: 'POST', path: /^\/api\/(auth\/.*|bots\/[^/]+\/.*|approvals\/[^/]+)$/ },
+  { method: 'PATCH', path: /^\/api\/bots\/[^/]+(\/.*)?$/ },
+  { method: 'DELETE', path: /^\/api\/bots\/[^/]+(\/.*)?$/ },
+];
+api.use('/*', async (c, next) => {
+  const u = c.get('user');
+  if (u && isGuest(u.id) && !GUEST_OK.some((r) => r.method === c.req.method && r.path.test(c.req.path))) return c.json({ error: 'This invitation only gives access to the Bot that was shared.' }, 403);
+  return next();
 });
 
 // ---------- events (SSE) ----------
@@ -675,7 +689,7 @@ api.post('/bots/:id/shares', async (c) => {
   const token = crypto.randomBytes(24).toString('base64url');
   const id = newId('inv');
   const expiresAt = now() + 7 * 86_400_000;
-  db.prepare('INSERT INTO bot_invites(id,bot_id,role,token_hash,expires_at,max_uses,used_count,created_by,created_at) VALUES (?,?,?,?,?,1,0,?,?)')
+  db.prepare('INSERT INTO bot_invites(id,bot_id,role,token_hash,expires_at,max_uses,used_count,created_by,created_at) VALUES (?,?,?,?,?,20,0,?,?)')
     .run(id, b.id, role, hashToken(token), expiresAt, c.get('user').id, now());
   return c.json({ id, role, token, expiresAt });
 });
@@ -713,19 +727,27 @@ api.post('/bots/:id/shares/:shareId/quota', async (c) => {
 });
 
 /** Open an invitation: the Bot joins the person's list. */
-api.post('/invites/:token/accept', (c) => {
-  const user = c.get('user');
+/**
+ * Open an invitation. Someone who has an account keeps it and gets the Bot in their list; someone who
+ * has none is given a guest account tied to this invitation, and is signed in on the spot.
+ */
+api.post('/auth/invite/:token', (c) => {
+  const signedIn = userFromCookieHeader(c.req.header('cookie'));
+  const user = signedIn && !isGuest(signedIn.id) ? signedIn : null;
   const inv = db.prepare('SELECT * FROM bot_invites WHERE token_hash=?').get(hashToken(c.req.param('token'))) as any;
   if (!inv || inv.used_count >= inv.max_uses || inv.expires_at < now()) return c.json({ error: 'This invitation is no longer valid.' }, 404);
   const b = getBotRow(inv.bot_id);
-  if (!b || b.deleted_at || b.user_id === user.id) return c.json({ error: 'This invitation is no longer valid.' }, 404);
+  if (!b || b.deleted_at || b.user_id === user?.id) return c.json({ error: 'This invitation is no longer valid.' }, 404);
+  const userId = user?.id ?? guestAccount(inv.id);
   // One share per person and Bot: an invitation never widens an access that already exists.
   db.prepare(`INSERT INTO bot_shares(id,bot_id,user_id,role,created_at,created_by) VALUES (?,?,?,?,?,?)
-    ON CONFLICT(bot_id,user_id) DO UPDATE SET revoked_at=NULL, role=excluded.role`).run(newId('shr'), b.id, user.id, inv.role, now(), inv.created_by);
+    ON CONFLICT(bot_id,user_id) DO UPDATE SET revoked_at=NULL, role=excluded.role`).run(newId('shr'), b.id, userId, inv.role, now(), inv.created_by);
   db.prepare('UPDATE bot_invites SET used_count=used_count+1 WHERE id=?').run(inv.id);
-  audit(b.id, user.id, 'joined', inv.role);
+  audit(b.id, userId, 'joined', user ? inv.role : `${inv.role} · guest`);
   emitBot(b.id);
-  return c.json({ bot: { ...getBot(b.id), shared: true }, role: inv.role });
+  // Whoever had no account is signed in here, and does not have to give the password of the door.
+  if (!user) { createSession(c, userId); openGate(c); }
+  return c.json({ bot: { ...getBot(b.id), shared: true, sharedRole: inv.role === 'admin' ? 'admin' : 'collaborator' }, role: inv.role, guest: !user });
 });
 
 // ---------- conversation ----------
