@@ -1,6 +1,6 @@
 import { db, now } from './db.js';
 import { hub } from './lib/hub.js';
-import { participants } from './access.js';
+import { participants, roleOf } from './access.js';
 import type { Bot, LiveState, Row, RowBody, RowKind, Routine, Task } from './types.js';
 import { Cron } from 'croner';
 
@@ -73,14 +73,14 @@ export const listBots = (userId: string) => {
   // A Bot shared with this person comes after their own, and says so.
   const shared = db.prepare(`SELECT b.* FROM bots b JOIN bot_shares s ON s.bot_id=b.id AND s.user_id=? AND s.revoked_at IS NULL
     WHERE b.deleted_at IS NULL AND COALESCE(b.hidden,0)=0 ORDER BY b.updated_at DESC`).all(userId) as any[];
-  return [...own.map((r) => toBot(r)), ...shared.map((r) => ({ ...toBot(r), shared: true, unread: unreadFor(userId, r) }))];
+  return [...own.map((r) => toBot(r)), ...shared.map((r) => ({ ...toBot(r), shared: true, sharedRole: roleOf(userId, r.id) === 'admin' ? 'admin' : 'collaborator', unread: unreadFor(userId, r) }))];
 };
 
 export function emitBot(botId: string) {
   const r = getBotRow(botId);
   if (!r) return;
   // Everyone who follows the Bot is told, each with the view that is theirs.
-  for (const u of participants(botId)) hub.emit(u, { type: 'bot', bot: u === r.user_id ? toBot(r) : { ...toBot(r), shared: true, unread: unreadFor(u, r) } });
+  for (const u of participants(botId)) hub.emit(u, { type: 'bot', bot: u === r.user_id ? toBot(r) : { ...toBot(r), shared: true, sharedRole: roleOf(u, botId) === 'admin' ? 'admin' : 'collaborator', unread: unreadFor(u, r) } });
 }
 
 // ---------- rows ----------

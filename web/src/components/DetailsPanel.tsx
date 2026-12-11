@@ -102,7 +102,7 @@ export function DetailsPanel() {
           <div className="segmented">
             <button type="button" className={tab === 'activity' ? 'is-active' : ''} onClick={() => setTab('activity')}>{t('Activity')}</button>
             <button type="button" className={tab === 'tasks' ? 'is-active' : ''} onClick={() => setTab('tasks')}>{t('Tasks')}</button>
-            <button type="button" className={tab === 'library' ? 'is-active' : ''} onClick={() => setTab('library')}>{t('Library')}</button>
+            {!bot.shared && <button type="button" className={tab === 'library' ? 'is-active' : ''} onClick={() => setTab('library')}>{t('Library')}</button>}
           </div>
         </div>
         {tab === 'activity' ? (
@@ -153,7 +153,7 @@ export function DetailsPanel() {
               </>
             )}
           </div>
-        ) : tab === 'tasks' ? <BotTasks bot={bot} /> : <LibraryTab bot={bot} />}
+        ) : tab === 'tasks' || bot.shared ? <BotTasks bot={bot} /> : <LibraryTab bot={bot} />}
       </div>
     </aside>
   );

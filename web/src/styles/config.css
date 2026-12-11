@@ -837,3 +837,10 @@
 .th-task__action { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 20px; color: var(--color-text-primary); }
 .th-task__action.is-needs { color: var(--color-bot-blue); }
 .th-task__action.is-done { color: var(--color-text-tertiary); }
+
+/* Sharing: the people who have access, what they may spend, and what was done. */
+.cfg-row--stack { flex-wrap: wrap; }
+.cfg-row__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.cfg-inline-label { font-size: 12px; color: var(--color-text-tertiary); }
+.cfg-inline-input { width: 130px; height: 30px; }
+.share-audit { margin-top: 10px; }

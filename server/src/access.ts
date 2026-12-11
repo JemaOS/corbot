@@ -18,6 +18,14 @@ export function roleOf(userId: string, botId: string): 'owner' | ShareRole | nul
 
 export const canUse = (userId: string, botId: string) => roleOf(userId, botId) !== null;
 
+/** May this person set the Bot up: its owner, or an administrator it was shared with. */
+export const canAdmin = (userId: string, botId: string) => { const r = roleOf(userId, botId); return r === 'owner' || r === 'admin'; };
+
+/** The Bot this person may set up, or null. */
+export function adminBot(userId: string, id: string) {
+  return canAdmin(userId, id) ? botRow(id) : null;
+}
+
 /** The Bot this person may use, or null. The guard for everything a shared Bot offers. */
 export function usableBot(userId: string, id: string) {
   return canUse(userId, id) ? botRow(id) : null;
@@ -54,3 +62,43 @@ export function openInvites(botId: string) {
 }
 
 export const hashToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
+
+// ---------- what was done, and by whom ----------
+
+/** A line for the trail. It must never be the reason an action fails. */
+export function audit(botId: string, userId: string, action: string, detail = '') {
+  try {
+    db.prepare('INSERT INTO bot_audit(id,bot_id,user_id,action,detail,created_at) VALUES (?,?,?,?,?,?)')
+      .run(`aud_${crypto.randomBytes(9).toString('base64url')}`, botId, userId, action, String(detail).slice(0, 300), Date.now());
+  } catch { /* the trail is a record, not a gate */ }
+}
+
+/** The last lines of the trail, newest first. */
+export function auditOf(botId: string, limit = 40) {
+  return db.prepare(`SELECT a.id, a.action, a.detail, a.created_at AS createdAt, u.email, u.name
+    FROM bot_audit a LEFT JOIN users u ON u.id = a.user_id
+    WHERE a.bot_id=? ORDER BY a.created_at DESC LIMIT ?`).all(botId, limit) as {
+    id: string; action: string; detail: string; createdAt: number; email: string | null; name: string | null;
+  }[];
+}
+
+// ---------- what a guest may spend ----------
+
+/** The monthly allowance of a person on a Bot, in tokens. 0 means no limit. */
+export function quotaOf(botId: string, userId: string): number {
+  const row = db.prepare('SELECT monthly_tokens FROM bot_quotas WHERE bot_id=? AND user_id=?').get(botId, userId) as { monthly_tokens: number } | undefined;
+  return row?.monthly_tokens ?? 0;
+}
+
+export function setQuota(botId: string, userId: string, monthlyTokens: number) {
+  db.prepare(`INSERT INTO bot_quotas(bot_id,user_id,monthly_tokens,updated_at) VALUES (?,?,?,?)
+    ON CONFLICT(bot_id,user_id) DO UPDATE SET monthly_tokens=excluded.monthly_tokens, updated_at=excluded.updated_at`).run(botId, userId, Math.max(0, Math.round(monthlyTokens)), Date.now());
+}
+
+/** What a person made the Bot spend since the start of the month, in tokens. */
+export function spentThisMonth(botId: string, userId: string): number {
+  const start = new Date();
+  start.setDate(1); start.setHours(0, 0, 0, 0);
+  const row = db.prepare('SELECT COALESCE(SUM(total_tokens),0) AS n FROM turn_usage WHERE bot_id=? AND by_user=? AND created_at >= ?').get(botId, userId, start.getTime()) as { n: number };
+  return row.n;
+}

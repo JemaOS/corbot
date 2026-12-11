@@ -178,6 +178,26 @@ CREATE TABLE IF NOT EXISTS bot_invites (
 );
 CREATE INDEX IF NOT EXISTS bot_invites_token ON bot_invites(token_hash);
 
+-- Who did what to a Bot that several people use: the trail the owner reads.
+CREATE TABLE IF NOT EXISTS bot_audit (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS bot_audit_bot ON bot_audit(bot_id, created_at DESC);
+
+-- What a guest may spend on a Bot in a month, in tokens. 0 means no limit.
+CREATE TABLE IF NOT EXISTS bot_quotas (
+  bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  monthly_tokens INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (bot_id, user_id)
+);
+
 -- Where each person stopped reading a Bot they were given: the owner's counter stays on the Bot.
 CREATE TABLE IF NOT EXISTS bot_reads (
   bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
@@ -189,6 +209,8 @@ CREATE TABLE IF NOT EXISTS bot_reads (
 `);
 
 // Idempotent column migrations for tables that predate a column.
+// Who asked for a turn: a Bot shared with several people spends its owner's tokens on their behalf.
+addColumn('turn_usage', 'by_user', 'TEXT');
 function addColumn(table: string, col: string, ddl: string) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
   if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);

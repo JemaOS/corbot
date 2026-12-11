@@ -11,7 +11,7 @@ import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
 import { closeGate, createSession, destroySession, hasGate, hasGateFromHeader, isAppPassword, isOwnerKey, openGate, requireUser, userFromCookieHeader, type AuthVars } from './lib/auth.js';
 import { allLive, appendRow, clearConversation, describeCron, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, markRead, toRoutine, updateRow } from './store.js';
-import { hashToken, openInvites, sharesOf, usableBot, type ShareRole } from './access.js';
+import { adminBot, audit, auditOf, canAdmin, hashToken, openInvites, quotaOf, setQuota, sharesOf, spentThisMonth, usableBot, type ShareRole } from './access.js';
 import { enqueue, interrupt, resolveApproval } from './agent/loop.js';
 import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, suspendComputer, screensFor, stopComputer } from './computer.js';
 import { assignEngine, engineInfo, parkEngine, provisionEngine, removeEngine, syncPersona } from './engine.js';
@@ -344,7 +344,7 @@ api.patch('/clients/mine', async (c) => {
 });
 
 api.patch('/bots/:id', async (c) => {
-  const b = ownBot(c.get('user').id, c.req.param('id'));
+  const b = adminBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   const p = await c.req.json();
   const cols: Record<string, string> = { name: 'name', label: 'label', description: 'description', instructions: 'instructions', avatarShape: 'avatar_shape', avatarColor: 'avatar_color', mode: 'mode', effort: 'effort', pinned: 'pinned', hidden: 'hidden', voice: 'voice', voiceSpeed: 'voice_speed', voiceLanguage: 'voice_language' };
@@ -360,6 +360,7 @@ api.patch('/bots/:id', async (c) => {
     }
   }
   emitBot(b.id);
+  audit(b.id, c.get('user').id, 'settings', Object.keys(await c.req.json().catch(() => ({}))).join(', '));
   return c.json({ bot: getBot(b.id) });
 });
 
@@ -660,7 +661,8 @@ api.post('/bots/:id/read', (c) => {
 api.get('/bots/:id/shares', (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
-  return c.json({ shares: sharesOf(b.id), invites: openInvites(b.id) });
+  const shares = sharesOf(b.id).map((s) => ({ ...s, quota: quotaOf(b.id, s.userId), spent: spentThisMonth(b.id, s.userId) }));
+  return c.json({ shares, invites: openInvites(b.id), audit: auditOf(b.id) });
 });
 
 /** Invite someone: the link is shown once, and whoever opens it gets the Bot. */
@@ -669,6 +671,7 @@ api.post('/bots/:id/shares', async (c) => {
   if (!b) return c.json({ error: 'not found' }, 404);
   const body = await c.req.json<{ role?: string }>().catch(() => ({} as { role?: string }));
   const role: ShareRole = body.role === 'admin' ? 'admin' : 'collaborator';
+  audit(b.id, c.get('user').id, 'invite', role);
   const token = crypto.randomBytes(24).toString('base64url');
   const id = newId('inv');
   const expiresAt = now() + 7 * 86_400_000;
@@ -689,9 +692,24 @@ api.delete('/bots/:id/shares/invites/:inviteId', (c) => {
 api.delete('/bots/:id/shares/:shareId', (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
+  const share = db.prepare('SELECT user_id FROM bot_shares WHERE id=? AND bot_id=?').get(c.req.param('shareId'), b.id) as { user_id: string } | undefined;
   db.prepare('UPDATE bot_shares SET revoked_at=? WHERE id=? AND bot_id=? AND revoked_at IS NULL').run(now(), c.req.param('shareId'), b.id);
+  if (share) audit(b.id, c.get('user').id, 'revoke', share.user_id);
   emitBot(b.id);
   return c.json({ ok: true });
+});
+
+/** What a guest may spend on this Bot in a month, in tokens. 0 lifts the limit. */
+api.post('/bots/:id/shares/:shareId/quota', async (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const share = db.prepare('SELECT user_id FROM bot_shares WHERE id=? AND bot_id=? AND revoked_at IS NULL').get(c.req.param('shareId'), b.id) as { user_id: string } | undefined;
+  if (!share) return c.json({ error: 'not found' }, 404);
+  const body = await c.req.json<{ monthlyTokens?: number }>().catch(() => ({} as { monthlyTokens?: number }));
+  const monthlyTokens = Math.max(0, Math.round(Number(body.monthlyTokens) || 0));
+  setQuota(b.id, share.user_id, monthlyTokens);
+  audit(b.id, c.get('user').id, 'quota', `${share.user_id} · ${monthlyTokens}`);
+  return c.json({ ok: true, monthlyTokens });
 });
 
 /** Open an invitation: the Bot joins the person's list. */
@@ -705,6 +723,7 @@ api.post('/invites/:token/accept', (c) => {
   db.prepare(`INSERT INTO bot_shares(id,bot_id,user_id,role,created_at,created_by) VALUES (?,?,?,?,?,?)
     ON CONFLICT(bot_id,user_id) DO UPDATE SET revoked_at=NULL, role=excluded.role`).run(newId('shr'), b.id, user.id, inv.role, now(), inv.created_by);
   db.prepare('UPDATE bot_invites SET used_count=used_count+1 WHERE id=?').run(inv.id);
+  audit(b.id, user.id, 'joined', inv.role);
   emitBot(b.id);
   return c.json({ bot: { ...getBot(b.id), shared: true }, role: inv.role });
 });
@@ -740,6 +759,11 @@ api.get('/bots/:id/rows', async (c) => {
 api.post('/bots/:id/messages', async (c) => {
   const b = usableBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
+  // A guest spends the owner's tokens: their allowance is checked before the Bot is asked to work.
+  if (b.user_id !== c.get('user').id) {
+    const quota = quotaOf(b.id, c.get('user').id);
+    if (quota > 0 && spentThisMonth(b.id, c.get('user').id) >= quota) return c.json({ error: 'You have used the monthly allowance of this Bot. Ask its owner to raise it.' }, 429);
+  }
   const body = await c.req.json<{ text?: string; attachments?: unknown; quoteSeq?: number }>();
   const text = (body.text ?? '').trim();
   const attachments = checkAttachments(b.id, body.attachments);
@@ -754,7 +778,7 @@ api.post('/bots/:id/messages', async (c) => {
   // Group chats dispatch to their member Bots instead of running their own loop.
   if (b.kind === 'room') dispatchRoomMessage(b.id, forBot, enqueue);
   // Any pending question card is answered by a free-text message.
-  else enqueue(b.id, { type: 'user', text: forBot });
+  else enqueue(b.id, { type: 'user', text: forBot, by: c.get('user').id });
   return c.json({ row });
 });
 
@@ -789,7 +813,9 @@ api.post('/bots/:id/fresh', (c) => {
 
 api.post('/approvals/:id', async (c) => {
   const { decision } = await c.req.json<{ decision: 'allow' | 'always' | 'deny' }>();
+  const ap = db.prepare('SELECT bot_id, tool FROM approvals WHERE id=?').get(c.req.param('id')) as { bot_id: string; tool: string } | undefined;
   try { resolveApproval(c.get('user').id, c.req.param('id'), decision); } catch { return c.json({ error: 'not found' }, 404); }
+  if (ap) audit(ap.bot_id, c.get('user').id, 'approval', `${decision} · ${ap.tool}`);
   return c.json({ ok: true });
 });
 
@@ -824,8 +850,8 @@ api.get('/bots/:id/routines', (c) => {
 });
 
 api.patch('/routines/:id', async (c) => {
-  const r = db.prepare('SELECT r.* FROM routines r JOIN bots b ON b.id=r.bot_id WHERE r.id=? AND b.user_id=?').get(c.req.param('id'), c.get('user').id) as any;
-  if (!r) return c.json({ error: 'not found' }, 404);
+  const r = db.prepare('SELECT r.* FROM routines r WHERE r.id=?').get(c.req.param('id')) as any;
+  if (!r || !canAdmin(c.get('user').id, r.bot_id)) return c.json({ error: 'not found' }, 404);
   const { enabled } = await c.req.json<{ enabled: boolean }>();
   db.prepare('UPDATE routines SET enabled=? WHERE id=?').run(enabled ? 1 : 0, r.id);
   const next = toRoutine(db.prepare('SELECT * FROM routines WHERE id=?').get(r.id));
@@ -835,15 +861,15 @@ api.patch('/routines/:id', async (c) => {
 });
 
 api.post('/routines/:id/run', (c) => {
-  const r = db.prepare('SELECT r.* FROM routines r JOIN bots b ON b.id=r.bot_id WHERE r.id=? AND b.user_id=?').get(c.req.param('id'), c.get('user').id) as any;
-  if (!r) return c.json({ error: 'not found' }, 404);
+  const r = db.prepare('SELECT r.* FROM routines r WHERE r.id=?').get(c.req.param('id')) as any;
+  if (!r || !canAdmin(c.get('user').id, r.bot_id)) return c.json({ error: 'not found' }, 404);
   const res = runRoutine(r.id, 'manual');
   return c.json({ ok: true, ...res });
 });
 
 api.delete('/routines/:id', async (c) => {
-  const r = db.prepare('SELECT r.* FROM routines r JOIN bots b ON b.id=r.bot_id WHERE r.id=? AND b.user_id=?').get(c.req.param('id'), c.get('user').id) as any;
-  if (!r) return c.json({ error: 'not found' }, 404);
+  const r = db.prepare('SELECT r.* FROM routines r WHERE r.id=?').get(c.req.param('id')) as any;
+  if (!r || !canAdmin(c.get('user').id, r.bot_id)) return c.json({ error: 'not found' }, 404);
   unscheduleRoutine(r.id);
   await deleteEventTrigger(r.id);
   db.prepare('DELETE FROM routines WHERE id=?').run(r.id);
@@ -869,7 +895,7 @@ api.get('/bots/:id/memories', (c) => {
 
 api.delete('/memories/:id', (c) => {
   const botId = memoryBot(c.req.param('id'));
-  if (!botId || !ownBot(c.get('user').id, botId)) return c.json({ error: 'not found' }, 404);
+  if (!botId || !adminBot(c.get('user').id, botId)) return c.json({ error: 'not found' }, 404);
   deleteMemory(c.req.param('id'));
   return c.json({ ok: true });
 });

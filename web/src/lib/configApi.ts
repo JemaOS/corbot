@@ -133,9 +133,10 @@ export const configApi = {
   deletePolicy: (tool: string) => req<{ ok: true }>('DELETE', `/policies/${encodeURIComponent(tool)}`),
 
   /** Who a Bot is shared with, and the invitations that can still be opened. */
-  shares: (botId: string) => req<{ shares: { id: string; userId: string; role: string; createdAt: number; email: string; name: string }[]; invites: { id: string; role: string; expiresAt: number; maxUses: number; usedCount: number; createdAt: number }[] }>('GET', `/bots/${botId}/shares`),
+  shares: (botId: string) => req<{ shares: { id: string; userId: string; role: string; createdAt: number; email: string; name: string; quota: number; spent: number }[]; invites: { id: string; role: string; expiresAt: number; maxUses: number; usedCount: number; createdAt: number }[]; audit: { id: string; action: string; detail: string; createdAt: number; email: string | null; name: string | null }[] }>('GET', `/bots/${botId}/shares`),
   createInvite: (botId: string, role: 'collaborator' | 'admin' = 'collaborator') => req<{ id: string; role: string; token: string; expiresAt: number }>('POST', `/bots/${botId}/shares`, { role }),
   revokeShare: (botId: string, shareId: string) => req<{ ok: true }>('DELETE', `/bots/${botId}/shares/${encodeURIComponent(shareId)}`),
+  setQuota: (botId: string, shareId: string, monthlyTokens: number) => req<{ ok: true; monthlyTokens: number }>('POST', `/bots/${botId}/shares/${encodeURIComponent(shareId)}/quota`, { monthlyTokens }),
   revokeInvite: (botId: string, inviteId: string) => req<{ ok: true }>('DELETE', `/bots/${botId}/shares/invites/${encodeURIComponent(inviteId)}`),
   acceptInvite: (token: string) => req<{ bot: Bot; role: string }>('POST', `/invites/${encodeURIComponent(token)}/accept`),
 

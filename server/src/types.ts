@@ -11,6 +11,8 @@ export interface User { id: string; email: string; name: string; avatarUrl: stri
 export interface Bot {
   /** Shared with this person by another account: it is not theirs. */
   shared?: boolean;
+  /** What a person may do with a Bot that was shared with them. */
+  sharedRole?: 'admin' | 'collaborator';
   id: string;
   name: string;
   label: string;

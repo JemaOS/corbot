@@ -23,7 +23,7 @@ import { activityFor, appToolName, humanizeSlug, policyFor } from './tools.js';
  */
 
 export type Trigger =
-  | { type: 'user'; text: string }
+  | { type: 'user'; text: string; by?: string }
   | { type: 'routine'; routineId: string; runId?: string; name: string; prompt: string }
   | { type: 'bot'; fromBotId: string; fromName: string; text: string; depth: number }
   | { type: 'system'; text: string };
@@ -589,8 +589,8 @@ async function runTurn(botId: string, trigger: Trigger) {
     // Counting a turn must never be the reason a turn fails.
     if (usage) {
       try {
-        db.prepare('INSERT INTO turn_usage(id,bot_id,user_id,model,provider,input_tokens,output_tokens,total_tokens,duration_ms,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
-          .run(newId('usg'), botId, userId, bot.model ?? usage.model, bot.provider ?? configProvider(botId) ?? null, usage.input, usage.output, usage.total, Date.now() - startedAt, now());
+        db.prepare('INSERT INTO turn_usage(id,bot_id,user_id,by_user,model,provider,input_tokens,output_tokens,total_tokens,duration_ms,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+          .run(newId('usg'), botId, userId, trigger.type === 'user' ? trigger.by ?? userId : userId, bot.model ?? usage.model, bot.provider ?? configProvider(botId) ?? null, usage.input, usage.output, usage.total, Date.now() - startedAt, now());
       } catch (e: any) {
         console.warn('[usage] could not record this turn', e?.message ?? e);
       }

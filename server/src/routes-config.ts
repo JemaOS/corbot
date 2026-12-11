@@ -18,6 +18,7 @@ import { contextUse, listMemories } from './engine-memory.js';
 import { idleConfig, viewerCount } from './idle.js';
 import type { LibraryFile, Skill } from './types.js';
 import { LIB_ROOT, registerLibrary, safeRel } from './library.js';
+import { adminBot, canAdmin } from './access.js';
 import { VERIFIED_SKILLS } from './marketplace/skills.js';
 import { bestOf, readStores } from './marketplace/stores.js';
 
@@ -250,7 +251,7 @@ configApi.get('/bots/:id/skills', (c) => {
 });
 
 configApi.post('/bots/:id/skills', async (c) => {
-  const b = ownBot(c.get('user').id, c.req.param('id'));
+  const b = adminBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   const s = cleanSkill(await c.req.json().catch(() => ({})));
   if (typeof s === 'string') return c.json({ error: s }, 400);
@@ -259,8 +260,10 @@ configApi.post('/bots/:id/skills', async (c) => {
   return c.json({ skill: toSkill(db.prepare('SELECT * FROM skills WHERE id=?').get(id)) });
 });
 
-const ownSkill = (userId: string, id: string) =>
-  db.prepare('SELECT s.* FROM skills s JOIN bots b ON b.id=s.bot_id WHERE s.id=? AND b.user_id=?').get(id, userId) as any;
+const ownSkill = (userId: string, id: string) => {
+  const s = db.prepare('SELECT s.* FROM skills s WHERE s.id=?').get(id) as any;
+  return s && canAdmin(userId, s.bot_id) ? s : null;
+};
 
 configApi.patch('/skills/:id', async (c) => {
   const cur = ownSkill(c.get('user').id, c.req.param('id'));
@@ -482,7 +485,7 @@ export function parseLs(out: string): LibraryFile[] {
 
 // ---------- library: every file of every Bot ----------
 
-registerLibrary(configApi, listBots);
+registerLibrary(configApi, (userId) => listBots(userId).filter((b) => !b.shared).map((b) => ({ id: b.id, name: b.name })));
 
 configApi.get('/bots/:id/files', async (c) => {
   const user = c.get('user');

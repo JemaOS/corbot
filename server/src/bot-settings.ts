@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { canAdmin } from './access.js';
 import { db, now } from './db.js';
 import './db-config.js';
 import { newId } from './lib/ids.js';
@@ -60,8 +61,8 @@ export function registerBotSettings(api: Hono<AuthVars>, ownBot: (userId: string
   api.post('/bots/:id/instructions/restore', async (c) => {
     const b = ownBot(c.get('user').id, c.req.param('id'));
     if (!b) return c.json({ error: 'not found' }, 404);
-    // Changing what a Bot is allowed to do is the owner's call.
-    if (b.user_id !== c.get('user').id) return c.json({ error: 'Only the owner can change this.' }, 403);
+    // Changing what a Bot is allowed to do is for the owner and the administrators.
+    if (b.user_id !== c.get('user').id && !canAdmin(c.get('user').id, b.id)) return c.json({ error: 'Only the owner can change this.' }, 403);
     const { version }: { version?: number } = await c.req.json<{ version?: number }>().catch(() => ({}));
     const row = db.prepare('SELECT text FROM bot_instructions WHERE bot_id=? AND version=?').get(b.id, Number(version)) as any;
     if (!row) return c.json({ error: 'not found' }, 404);

@@ -69,7 +69,7 @@ export function BotSettingsModal() {
         <button type="button" className="modal__close" onClick={onClose} aria-label={t('Close')}><Icon name="close" size={14} opacity={0.68} /></button>
       </div>
       <div className="bot-settings__body" style={botVars(bot.avatarColor)}>
-        {bot.shared ? (
+        {bot.shared && bot.sharedRole !== 'admin' ? (
           <div className="cfg-content">
             <section className="cfg-section">
               <div className="cfg-section__label">{t('Shared with you')}</div>
@@ -113,6 +113,8 @@ type Draft = Pick<Bot, 'name' | 'label' | 'description' | 'instructions' | 'avat
 const draftOf = (b: Bot): Draft => ({ name: b.name, label: b.label, description: b.description, instructions: b.instructions, avatarShape: b.avatarShape, avatarColor: b.avatarColor, effort: b.effort, mode: b.mode });
 
 function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
+  // An administrator sets the Bot up like its owner, without its applications, its sharing or its deletion.
+  const owner = !bot.shared;
   const t = useT();
   const [draft, setDraft] = useState<Draft>(() => draftOf(bot));
   const [picker, setPicker] = useState(false);
@@ -188,11 +190,13 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
         <button type="button" className="cfg-btn cfg-btn--primary" disabled={!dirty || saving || !nameOk} onClick={save}>{saving ? t('Saving…') : t('Save changes')}</button>
       </div>
 
-      <AccessSection bot={bot} />
-      <section className="cfg-section">
-        <div className="cfg-section__label">{t('Sharing')}</div>
-        <SharePanel bot={bot} />
-      </section>
+      {owner && <AccessSection bot={bot} />}
+      {owner && (
+        <section className="cfg-section">
+          <div className="cfg-section__label">{t('Sharing')}</div>
+          <SharePanel bot={bot} />
+        </section>
+      )}
 
       <section className="cfg-section">
         <div className="cfg-section__label">{t('Conversation')}</div>
@@ -206,7 +210,7 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
               {t('Start new')}
             </ConfirmButton>
           </div>
-          {!bot.isPrimary && (
+          {owner && !bot.isPrimary && (
             <div className="cfg-row">
               <div className="cfg-row__text">
                 <div className="cfg-row__title">{t('Make primary')}</div>
@@ -218,6 +222,7 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
         </div>
       </section>
 
+      {owner && (
       <section className="cfg-section">
         <div className="cfg-section__label">{t('Danger zone')}</div>
         <div className="cfg-card">
@@ -249,6 +254,7 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
           </div>
         </div>
       </section>
+      )}
     </div>
   );
 }

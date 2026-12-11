@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { canAdmin } from './access.js';
 import { db, now } from './db.js';
 import './db-config.js';
 import { hub } from './lib/hub.js';
@@ -129,8 +130,8 @@ export function registerThreads(api: Hono<AuthVars>, ownBot: (userId: string, id
   api.patch('/bots/:id/threads/:gen', async (c) => {
     const b = ownBot(c.get('user').id, c.req.param('id'));
     if (!b) return c.json({ error: 'not found' }, 404);
-    // Renaming a conversation is the owner's call.
-    if (b.user_id !== c.get('user').id) return c.json({ error: 'Only the owner can rename a conversation.' }, 403);
+    // Renaming a conversation is for the owner and the administrators.
+    if (b.user_id !== c.get('user').id && !canAdmin(c.get('user').id, b.id)) return c.json({ error: 'Only the owner can rename a conversation.' }, 403);
     const gen = Number(c.req.param('gen'));
     if (!listThreads(b.id, true).threads.some((t) => t.generation === gen)) return c.json({ error: 'not found' }, 404);
     const p: { title?: string; archived?: boolean; deleted?: boolean } = await c.req.json<{ title?: string; archived?: boolean; deleted?: boolean }>().catch(() => ({}));

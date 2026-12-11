@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { audit } from './access.js';
 import { db, now } from './db.js';
 import './db-config.js';
 import { hub } from './lib/hub.js';
@@ -111,6 +112,7 @@ export function registerChat(api: Hono<AuthVars>, ownBot: (userId: string, id: s
     db.prepare('DELETE FROM pinned_rows WHERE bot_id=? AND generation=? AND row_seq=?').run(b.id, b.generation, seq);
     db.prepare('DELETE FROM row_reactions WHERE bot_id=? AND generation=? AND row_seq=?').run(b.id, b.generation, seq);
     emitMeta(b.id, b.generation, seq);
+    audit(b.id, c.get('user').id, 'message deleted', String(seq));
     return c.json({ ok: true });
   });
 
