@@ -58,7 +58,15 @@ function InvitePrompt() {
       await useStore.getState().loadBots();
       useStore.getState().selectBot(r.bot.id);
       close();
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      const said = code === 'name_required' ? t('Please give your name, so the owner knows who has this Bot.')
+        : code === 'email_invalid' ? t('That address does not look like an email.')
+        : code === 'email_taken' ? t('This address already has an account here: sign in first, then open the link again.')
+        : code === 'invitation_expired' ? t('This invitation is no longer valid.')
+        : (e as Error).message;
+      setError(said);
+    }
     finally { setBusy(false); }
   };
   return (
