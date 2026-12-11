@@ -937,6 +937,20 @@ api.post('/computer/suspend', async (c) => {
   return c.json({ computer: computerState(c.get('user').id) });
 });
 
+/** The computer of the Bot's owner: what a guest sees when they watch a Bot that was shared with them. */
+api.get('/bots/:id/computer', async (c) => {
+  const b = usableBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  return c.json({ computer: await refreshComputer(b.user_id) });
+});
+
+api.post('/bots/:id/computer/ensure', (c) => {
+  const b = usableBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  ensureComputer(b.user_id).catch((e) => console.warn('[computer] ensure failed', e.message));
+  return c.json({ computer: computerState(b.user_id) });
+});
+
 api.get('/bots/:id/screenshot', async (c) => {
   const user = c.get('user');
   const b = usableBot(user.id, c.req.param('id'));

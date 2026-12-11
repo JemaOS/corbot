@@ -89,7 +89,7 @@ export function ComputerScreen({ bot, variant, initialMode = 'watch', hint, paus
 
   const wake = useCallback(() => {
     setWaking(true); setWakeError(null);
-    api.ensureComputer()
+    api.ensureComputer(bot.shared ? bot.id : undefined)
       .then(() => useStore.getState().loadComputer())
       .catch((e: Error) => setWakeError(e.message || t('The computer did not start.')))
       .finally(() => setWaking(false));

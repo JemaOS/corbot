@@ -210,7 +210,9 @@ export const useStore = create<State>((set, get) => ({
   },
 
   async loadComputer() {
-    const { computer } = await api.computer();
+    // A Bot that was shared runs on its owner's computer: that is the one to look at.
+    const bot = get().bots.find((b) => b.id === get().selectedBotId);
+    const { computer } = await api.computer(bot?.shared ? bot.id : undefined);
     set({ computer });
   },
 

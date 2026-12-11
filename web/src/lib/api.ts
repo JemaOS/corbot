@@ -180,8 +180,9 @@ export const api = {
   routines: (id: string) => req<{ routines: Routine[] }>('GET', `/bots/${id}/routines`),
   setRoutine: (rid: string, enabled: boolean) => req<{ routine: Routine }>('PATCH', `/routines/${rid}`, { enabled }),
 
-  computer: () => req<{ computer: ComputerState }>('GET', '/computer'),
-  ensureComputer: () => req<{ computer: ComputerState }>('POST', '/computer/ensure'),
+  /** The computer of the account, or of a Bot's owner when that Bot was shared with this person. */
+  computer: (botId?: string) => req<{ computer: ComputerState }>('GET', botId ? `/bots/${botId}/computer` : '/computer'),
+  ensureComputer: (botId?: string) => req<{ computer: ComputerState }>('POST', botId ? `/bots/${botId}/computer/ensure` : '/computer/ensure'),
   /** A tap, scroll, text or key from a phone, played on the bot's screen. x and y are fractions (0..1). */
   screenInput: (botId: string, input: ScreenInput) => req<{ ok: true; keyboard?: boolean }>('POST', `/bots/${botId}/input`, input),
 
