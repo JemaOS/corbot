@@ -75,12 +75,20 @@ export function guestAccount(inviteId: string, name: string, email: string): str
   const mine = `invite-${inviteId}@guest.invalid`;
   const found = db.prepare('SELECT id FROM users WHERE email=?').get(mine) as { id: string } | undefined;
   if (found) {
-    // The same invitation opened again: the name is kept up to date, the address cannot be taken twice.
-    if (mail && mail !== mine && db.prepare('SELECT 1 FROM users WHERE lower(email)=lower(?)').get(mail)) return null;
+    // The same invitation opened again: the name is kept up to date.
     db.prepare('UPDATE users SET name=? WHERE id=?').run(name, found.id);
     return found.id;
   }
-  if (mail && db.prepare('SELECT 1 FROM users WHERE lower(email)=lower(?)').get(mail)) return null;
+  if (mail) {
+    const other = db.prepare('SELECT id, guest_invite FROM users WHERE lower(email)=lower(?)').get(mail) as { id: string; guest_invite: string | null } | undefined;
+    // The same person, from another invitation: they keep the account they already have. An address
+    // that belongs to a real account is left alone: that person signs in.
+    if (other) {
+      if (!other.guest_invite) return null;
+      db.prepare('UPDATE users SET name=? WHERE id=?').run(name, other.id);
+      return other.id;
+    }
+  }
   const id = `usr_${crypto.randomBytes(9).toString('base64url')}`;
   db.prepare('INSERT INTO users(id,email,name,created_at,guest_invite) VALUES (?,?,?,?,?)').run(id, mail || mine, name, Date.now(), inviteId);
   return id;

@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { useT } from '../i18n';
 import { useStore } from '../store';
 import { LanguagePicker } from './LanguagePicker';
+import { GuestSignIn } from './GuestSignIn';
 
 /**
  * The door in front of the app when it is reachable from the internet: one password, then the normal
@@ -53,6 +54,7 @@ export function Gate() {
           <button type="submit" className="btn btn--primary" disabled={busy}>{busy ? t('Signing in…') : t('Enter')}</button>
         </form>
         {error && <div className="card__error signin__error">{error}</div>}
+        <GuestSignIn />
         <p className="signin__foot">{t('Your team. Their own computers.')}</p>
       </div>
     </div>

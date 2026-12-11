@@ -137,6 +137,23 @@ api.post('/auth/dev', async (c) => {
   }
 });
 
+/**
+ * Someone who accepted an invitation and logged out comes back with what they gave then: the email
+ * if they gave one, otherwise their name. Only guest accounts are found here, never a real account.
+ */
+api.post('/auth/guest', async (c) => {
+  const body = await c.req.json<{ identifier?: string }>().catch(() => ({} as { identifier?: string }));
+  const id = String(body.identifier ?? '').trim().toLowerCase();
+  if (id.length < 2) return c.json({ error: 'not found' }, 404);
+  const u = db.prepare(`SELECT id FROM users WHERE guest_invite IS NOT NULL
+    AND (lower(email)=? OR (lower(name)=? AND email LIKE 'invite-%@guest.invalid'))
+    ORDER BY created_at DESC LIMIT 1`).get(id, id) as { id: string } | undefined;
+  if (!u) return c.json({ error: 'not found' }, 404);
+  createSession(c, u.id);
+  openGate(c);
+  return c.json({ ok: true });
+});
+
 /** One-time sign-in links made by the owner endpoint. Kept in memory: a restart drops them. */
 
 // Sign-in for whoever runs the server, without Google: the key only exists on the machine (see isOwnerKey).

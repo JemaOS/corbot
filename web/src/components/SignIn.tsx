@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { useT } from '../i18n';
 import { useStore } from '../store';
 import { LanguagePicker } from './LanguagePicker';
+import { GuestSignIn } from './GuestSignIn';
 
 export function SignIn() {
   const t = useT();
@@ -44,6 +45,7 @@ export function SignIn() {
             <button type="submit" className="btn btn--secondary" disabled={busy}>{busy ? t('Signing in…') : t('Continue with email')}</button>
           </form>
         )}
+        <GuestSignIn />
         {error && <div className="card__error signin__error">{error}</div>}
         <p className="signin__foot">{t('Your team. Their own computers.')}</p>
       </div>

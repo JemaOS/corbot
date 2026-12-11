@@ -34,7 +34,7 @@ import { useConfigUI } from './configStore';
 import { NARROW, OVERLAY_DETAILS, useKeyboardInset, useMediaQuery } from './lib/responsive';
 
 /** An invitation link in the address: accepting it puts the Bot in this person's list. */
-function InvitePrompt() {
+function InvitePrompt({ onDone }: { onDone: () => void }) {
   const t = useT();
   const user = useStore((s) => s.user);
   const [token, setToken] = useState(() => new URLSearchParams(location.search).get('invite'));
@@ -48,6 +48,7 @@ function InvitePrompt() {
     url.searchParams.delete('invite');
     history.replaceState(null, '', url.toString());
     setToken(null);
+    onDone();
   };
   const accept = async () => {
     setBusy(true); setError(null);
@@ -186,17 +187,20 @@ export function App() {
   const client = useStore((s) => s.client);
   const bots = useStore((s) => s.bots);
   const [botsChecked, setBotsChecked] = useState(false);
+  const [invite, setInvite] = useState(() => new URLSearchParams(location.search).get('invite'));
   useEffect(() => { useStore.getState().checkAuth(); }, []);
   // Someone who was given a Bot starts with it: their list is read once before the form is shown.
   useEffect(() => {
     if (!user || client || botsChecked) return;
     useStore.getState().loadBots().catch(() => {}).finally(() => setBotsChecked(true));
   }, [user, client, botsChecked]);
+  // An invitation is the only thing on screen while it waits for an answer: it is what lets someone
+  // in, before the password and before any account.
+  if (invite) return <InvitePrompt onDone={() => setInvite(null)} />;
   if (!authChecked) return <div className="boot" />;
-  // An invitation is offered before the password and before any account: it is what lets someone in.
-  if (!gate) return <><Gate /><InvitePrompt /></>;
-  if (!user) return <><SignIn /><InvitePrompt /></>;
+  if (!gate) return <Gate />;
+  if (!user) return <SignIn />;
   const sharedWithMe = botsChecked && bots.some((b) => b.shared);
   // No client yet: the form comes first, unless a Bot was shared with this person.
-  return <>{client || sharedWithMe ? <Shell /> : <ClientOnboarding />}<InvitePrompt /></>;
+  return client || sharedWithMe ? <Shell /> : <ClientOnboarding />;
 }

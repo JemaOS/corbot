@@ -105,6 +105,8 @@ export const api = {
   openGate: (password: string) => req<{ ok: true }>('POST', '/auth/gate', { password }),
   devLogin: (email: string, name?: string) => req<{ ok: true }>('POST', '/auth/dev', { email, name }),
   logout: () => req<{ ok: true }>('POST', '/auth/logout'),
+  /** Someone who accepted an invitation comes back with the email or the name they gave then. */
+  guestLogin: (identifier: string) => req<{ ok: true }>('POST', '/auth/guest', { identifier }),
   version: () => req<{ current: string; latest: string | null; updateAvailable: boolean; url: string | null; updating: boolean }>('GET', '/version'),
   update: () => req<{ ok: true }>('POST', '/update'),
 
