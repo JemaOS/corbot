@@ -282,7 +282,7 @@ body { overscroll-behavior: none; }
   .viewer__stage { padding: 4px 8px 12px; }
   .screen--stage .screen__body, .screen.is-fullscreen .screen__body { border-radius: 14px; }
   .screen.is-fullscreen { padding: 6px; }
-  .screen__pill { bottom: 8px; gap: 2px; max-width: calc(100% - 8px); }
+  .screen__pill { top: auto; bottom: 8px; gap: 2px; max-width: calc(100% - 8px); }
   .screen__seg-btn { padding: 0 9px; }
   .screen__chin { padding: 0 6px 0 12px; gap: 8px; }
   .screen__handback { padding: 0 10px 0 6px; }
