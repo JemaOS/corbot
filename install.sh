@@ -12,6 +12,9 @@
 # opens the app. It asks for your password only when something has to be installed. Safe to run again:
 # it then upgrades the app and keeps your bots and their data.
 #
+# On a machine with a screen, it first offers the guided installer: the same installation, but in a
+# window that walks you through it step by step. Say no and it carries on here.
+#
 # Needs a 64-bit PC (Intel/AMD x86_64 or ARM aarch64), about 12 GB of free disk and an internet
 # connection. Installing LXD was written for Ubuntu and Debian (and what is built on them); Fedora,
 # Arch, openSUSE, Alpine and Gentoo are covered on a best-effort basis. On a distribution it does not
@@ -41,6 +44,79 @@ if grep -qi microsoft /proc/version 2>/dev/null; then
   die "this is WSL. Install from Windows instead: double-click install.cmd in this folder."
 fi
 [ "$(id -u)" = 0 ] || have sudo || die "sudo is needed to install LXD. Run this as root, or install sudo first."
+
+# ---- a screen? then offer the guided installer, which does the same thing in a window
+# (skipped when the guided installer is the one running this script, and when there is nobody to ask)
+fetch() { if have curl; then curl -fsSL "$1"; else wget -qO- "$1"; fi; }
+download() { if have curl; then curl -fsSL "$1" -o "$2"; else wget -qO "$2" "$1"; fi; }
+guided_url() { # $1 = x86_64.AppImage | arm64.AppImage
+  local body url tag
+  body="$(fetch https://api.github.com/repos/JemaOS/corbot/releases/latest 2>/dev/null || true)"
+  url="$(printf '%s' "$body" | grep -o "https://[^\"]*CorbotSetup[^\"]*$1" | head -1 || true)"
+  if [ -z "$url" ]; then
+    # the API is rate-limited on shared addresses: read the release page instead
+    tag="$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/JemaOS/corbot/releases/latest 2>/dev/null || true)"
+    tag="${tag##*/tag/}"
+    [ -n "$tag" ] || return 1
+    body="$(fetch "https://github.com/JemaOS/corbot/releases/expanded_assets/$tag" 2>/dev/null || true)"
+    url="$(printf '%s' "$body" | grep -o "/JemaOS/corbot/releases/download/[^\"]*CorbotSetup[^\"]*$1" | head -1 || true)"
+    [ -n "$url" ] && url="https://github.com$url"
+  fi
+  [ -n "$url" ] || return 1
+  printf '%s' "$url"
+}
+app_running() { # is the guided installer's own process up? (its process name is corbot-setup)
+  if have pgrep; then pgrep -x corbot-setup >/dev/null 2>&1
+  else ps -eo comm 2>/dev/null | grep -qx "corbot-setup"; fi
+}
+
+if [ -z "${CORBOT_GUIDED:-}" ] && ! app_running && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && { have curl || have wget; } \
+   && { [ -e /dev/tty ] && ( : </dev/tty ) 2>/dev/null; }; then
+  step "Corbot has a guided installer: a window that walks you through the whole setup, step by step."
+  printf '   Open it instead of installing here? [Y/n] '
+  # read from the terminal, not from stdin: with `curl ... | bash` stdin is the script itself
+  exec 3</dev/tty
+  read -r answer <&3 || answer=""
+  exec 3<&-
+  case "$answer" in
+    [nN]*) ;;
+    *)
+      case "$(uname -m)" in
+        x86_64|amd64) asset='x86_64.AppImage' ;;
+        *) asset='arm64.AppImage' ;;
+      esac
+      step "downloading the guided installer"
+      work="$(mktemp -d)"; file="$work/CorbotSetup.AppImage"
+      url="$(guided_url "$asset" || true)"
+      opened=""
+      if [ -n "$url" ] && download "$url" "$file" && chmod +x "$file"; then
+        step "opening the guided installer"
+        # an AppImage that cannot start (no FUSE, no screen) still exits with 0, so do not trust its
+        # exit status: watch for the installer's own process instead
+        runner='cd "$1" && { "$2" || "$2" --appimage-extract-and-run; }; touch "$1/.finished"'
+        if have setsid; then setsid bash -c "$runner" _ "$work" "$file" >/dev/null 2>&1 &
+        else bash -c "$runner" _ "$work" "$file" >/dev/null 2>&1 & fi
+        i=0
+        while [ "$i" -lt 30 ]; do
+          i=$((i+1)); sleep 2
+          if app_running; then opened=yes; break; fi
+          if [ -e "$work/.finished" ]; then
+            sleep 3
+            if app_running; then opened=yes; fi
+            break
+          fi
+        done
+      fi
+      if [ "$opened" != yes ] && app_running; then opened=yes; fi
+      if [ "$opened" = yes ]; then
+        printf '\ncorbot: the guided installer is open. Follow it there; this window is not needed any more.\n'
+        exit 0
+      fi
+      rm -rf "$work"
+      printf '\ncorbot: the guided installer could not be opened here, so the setup continues in this window.\n'
+      ;;
+  esac
+fi
 
 install_packages() {
   if have apt-get; then as_root apt-get update -qq && as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@"

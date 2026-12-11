@@ -190,6 +190,7 @@ function writeWrapper(root) {
       `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& { & '${root}\\install.ps1' 2>&1 | Tee-Object -FilePath '${LOG}'; ` +
       `'" + DONE_MARK + " ' + $LASTEXITCODE | Out-File -Append -FilePath '${LOG}' }"\r\n`
     : `#!/usr/bin/env bash\n` +
+      `export CORBOT_GUIDED=1\n` +
       `bash '${root}/install.sh' 2>&1 | tee -a '${LOG}'\n` +
       `printf '%s %s\\n' '${DONE_MARK}' "\${PIPESTATUS[0]}" >> '${LOG}'\n`;
   fs.writeFileSync(script, body, { mode: 0o755 });
