@@ -130,7 +130,8 @@ export function ChatView() {
               <Icon name="sidebar" opacity={0.66} style={{ transform: 'scaleX(-1)' }} />
             </button>
           )}
-          <button type="button" className="share-btn" onClick={() => flash(t('Sharing isn’t available in Corbot yet'))}>{t('Share')}</button>
+          {/* Sharing is the owner's: a guest has nothing to share. */}
+          {!bot.shared && <button type="button" className="share-btn" onClick={() => useConfigUI.getState().openShare(bot.id)}>{t('Share')}</button>}
         </div>
       </header>
       {toast && <div className="toast" role="status">{toast}</div>}

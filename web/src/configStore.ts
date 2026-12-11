@@ -10,6 +10,8 @@ export type AppSection = 'general' | 'computer' | 'permissions' | 'apps' | 'webh
 
 interface ConfigUI {
   botSettings: { botId: string; tab: BotSettingsTab } | null;
+  /** The Bot whose sharing is open, behind the Share button of a conversation. */
+  shareBotId: string | null;
   appSettings: AppSection | null;
   view: 'chat' | 'tasks' | 'marketplace' | 'library' | 'schedule' | 'skills' | 'threads' | 'usage' | 'vault' | 'workflows' | 'mail';
   theme: Theme;
@@ -17,6 +19,8 @@ interface ConfigUI {
   versions: Record<string, number>;
   openBotSettings(botId: string, tab?: BotSettingsTab): void;
   closeBotSettings(): void;
+  openShare(botId: string): void;
+  closeShare(): void;
   openAppSettings(section?: AppSection): void;
   closeAppSettings(): void;
   setView(v: 'chat' | 'tasks' | 'marketplace' | 'library' | 'schedule' | 'skills' | 'threads' | 'usage' | 'vault' | 'workflows' | 'mail'): void;
@@ -39,12 +43,15 @@ export function applyTheme(t: Theme) {
 
 export const useConfigUI = create<ConfigUI>((set, get) => ({
   botSettings: null,
+  shareBotId: null,
   appSettings: null,
   view: 'chat',
   theme: readTheme(),
   versions: {},
   openBotSettings: (botId, tab = 'general') => set({ botSettings: { botId, tab } }),
   closeBotSettings: () => set({ botSettings: null }),
+  openShare: (botId) => set({ shareBotId: botId }),
+  closeShare: () => set({ shareBotId: null }),
   openAppSettings: (section = 'general') => set({ appSettings: section }),
   closeAppSettings: () => set({ appSettings: null }),
   setView: (view) => set({ view }),
