@@ -100,6 +100,8 @@ export function registerChat(api: Hono<AuthVars>, ownBot: (userId: string, id: s
   api.delete('/bots/:id/rows/:seq', (c) => {
     const b = ownBot(c.get('user').id, c.req.param('id'));
     if (!b) return c.json({ error: 'not found' }, 404);
+    // Erasing what was said is the owner's call.
+    if (b.user_id !== c.get('user').id) return c.json({ error: 'Only the owner can delete a message.' }, 403);
     const seq = Number(c.req.param('seq'));
     const row = getRow(b.id, seq);
     if (!row || row.kind !== 'message') return c.json({ error: 'not found' }, 404);
@@ -133,7 +135,9 @@ export function registerChat(api: Hono<AuthVars>, ownBot: (userId: string, id: s
   api.post('/bots/:id/unread', (c) => {
     const b = ownBot(c.get('user').id, c.req.param('id'));
     if (!b) return c.json({ error: 'not found' }, 404);
-    db.prepare('UPDATE bots SET unread=1 WHERE id=?').run(b.id);
+    // Marking a conversation unread is the owner's; a guest's unread count follows what they read.
+    if (b.user_id === c.get('user').id) db.prepare('UPDATE bots SET unread=1 WHERE id=?').run(b.id);
+    else db.prepare('DELETE FROM bot_reads WHERE bot_id=? AND user_id=?').run(b.id, c.get('user').id);
     emitBot(b.id);
     return c.json({ ok: true });
   });

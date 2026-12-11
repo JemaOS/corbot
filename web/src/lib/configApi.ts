@@ -132,6 +132,13 @@ export const configApi = {
   policies: () => req<{ policies: { tool: string; mode: string }[] }>('GET', '/policies'),
   deletePolicy: (tool: string) => req<{ ok: true }>('DELETE', `/policies/${encodeURIComponent(tool)}`),
 
+  /** Who a Bot is shared with, and the invitations that can still be opened. */
+  shares: (botId: string) => req<{ shares: { id: string; userId: string; role: string; createdAt: number; email: string; name: string }[]; invites: { id: string; role: string; expiresAt: number; maxUses: number; usedCount: number; createdAt: number }[] }>('GET', `/bots/${botId}/shares`),
+  createInvite: (botId: string, role: 'collaborator' | 'admin' = 'collaborator') => req<{ id: string; role: string; token: string; expiresAt: number }>('POST', `/bots/${botId}/shares`, { role }),
+  revokeShare: (botId: string, shareId: string) => req<{ ok: true }>('DELETE', `/bots/${botId}/shares/${encodeURIComponent(shareId)}`),
+  revokeInvite: (botId: string, inviteId: string) => req<{ ok: true }>('DELETE', `/bots/${botId}/shares/invites/${encodeURIComponent(inviteId)}`),
+  acceptInvite: (token: string) => req<{ bot: Bot; role: string }>('POST', `/invites/${encodeURIComponent(token)}/accept`),
+
   connectedApps: () => req<{ connectedApps?: Toolkit[]; connected: string[] }>('GET', '/apps?limit=1'),
   logout: () => req<{ ok: true }>('POST', '/auth/logout'),
 };

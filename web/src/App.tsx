@@ -1,5 +1,7 @@
-import { useEffect, useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { api } from './lib/api';
+import { configApi } from './lib/configApi';
+import { useT } from './i18n';
 import { startEvents } from './lib/events';
 import { useStore } from './store';
 import { ChatView } from './components/ChatView';
@@ -30,6 +32,46 @@ import { MailView } from './components/config/MailView';
 import { WorkflowsView } from './components/config/WorkflowsView';
 import { useConfigUI } from './configStore';
 import { NARROW, OVERLAY_DETAILS, useKeyboardInset, useMediaQuery } from './lib/responsive';
+
+/** An invitation link in the address: accepting it puts the Bot in this person's list. */
+function InvitePrompt() {
+  const t = useT();
+  const [token, setToken] = useState(() => new URLSearchParams(location.search).get('invite'));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!token) return null;
+  const close = () => {
+    const url = new URL(location.href);
+    url.searchParams.delete('invite');
+    history.replaceState(null, '', url.toString());
+    setToken(null);
+  };
+  const accept = async () => {
+    setBusy(true); setError(null);
+    try {
+      const r = await configApi.acceptInvite(token);
+      await useStore.getState().loadBots();
+      useStore.getState().selectBot(r.bot.id);
+      close();
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="modal-root" onClick={close}>
+      <div className="modal invite-modal" role="dialog" aria-modal="true" aria-label={t('Invitation')} onClick={(e) => e.stopPropagation()}>
+        <div className="modal__header"><span className="modal__title">{t('Invitation')}</span></div>
+        <div className="invite-modal__body">
+          <p>{t('Someone shared a Bot with you on this Corbot. Accepting adds it to your list: you can talk to it, answer what it asks and watch its screen.')}</p>
+          {error && <p className="cfg-error">{error}</p>}
+        </div>
+        <div className="modal__footer">
+          <button type="button" className="btn btn--secondary" onClick={close} disabled={busy}>{t('Decline')}</button>
+          <button type="button" className="btn btn--primary" onClick={accept} disabled={busy}>{busy ? t('Accepting…') : t('Accept')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Shell() {
   const detailsOpen = useStore((s) => s.detailsOpen);
@@ -120,11 +162,19 @@ export function App() {
   const user = useStore((s) => s.user);
   const gate = useStore((s) => s.gate);
   const client = useStore((s) => s.client);
+  const bots = useStore((s) => s.bots);
+  const [botsChecked, setBotsChecked] = useState(false);
   useEffect(() => { useStore.getState().checkAuth(); }, []);
+  // Someone who was given a Bot starts with it: their list is read once before the form is shown.
+  useEffect(() => {
+    if (!user || client || botsChecked) return;
+    useStore.getState().loadBots().catch(() => {}).finally(() => setBotsChecked(true));
+  }, [user, client, botsChecked]);
   if (!authChecked) return <div className="boot" />;
   if (!gate) return <Gate />;
   if (!user) return <SignIn />;
-  // No client yet: the form comes first, there is nothing else to show.
-  if (!client) return <ClientOnboarding />;
-  return <Shell />;
+  const sharedWithMe = botsChecked && bots.some((b) => b.shared);
+  // No client yet: the form comes first, unless a Bot was shared with this person. An invitation is
+  // offered above everything, so a new account can accept a Bot before setting anything up.
+  return <>{client || sharedWithMe ? <Shell /> : <ClientOnboarding />}<InvitePrompt /></>;
 }

@@ -2,6 +2,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import net from 'node:net';
 import { WebSocket, WebSocketServer } from 'ws';
 import { db } from './db.js';
+import { canUse } from './access.js';
 import { userFromCookieHeader } from './lib/auth.js';
 import { readyScreen, screenFor } from './computer.js';
 import { screens } from './screens.js';
@@ -229,14 +230,16 @@ export function attachVncRelay(server: Server) {
     const m = url.pathname.match(/^\/api\/bots\/([^/]+)\/screen$/);
     if (!m) return; // not ours
     const user = userFromCookieHeader(req.headers.cookie);
-    const bot = user ? (db.prepare('SELECT * FROM bots WHERE id=? AND user_id=?').get(m[1], user.id) as any) : null;
+    const bot = user && canUse(user.id, m[1]) ? (db.prepare('SELECT * FROM bots WHERE id=?').get(m[1]) as any) : null;
     if (!user || !bot) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;
     }
-    const mode = url.searchParams.get('mode') === 'control' ? 'control' : 'watch';
-    wss.handleUpgrade(req, socket, head, (client) => relay(client, user.id, bot.id, mode));
+    // A guest may watch; driving the screen stays with the owner.
+    const mode = url.searchParams.get('mode') === 'control' && bot.user_id === user.id ? 'control' : 'watch';
+    // The screen belongs to the owner's computer, whoever is watching.
+    wss.handleUpgrade(req, socket, head, (client) => relay(client, bot.user_id, bot.id, mode));
   });
 }
 

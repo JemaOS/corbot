@@ -130,18 +130,22 @@ export function Sidebar() {
 
   const primary = bots.find((b) => b.isPrimary);
   const others = bots.filter((b) => !b.isPrimary).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+  const mine = others.filter((b) => !b.shared);
+  const sharedWithMe = others.filter((b) => b.shared);
   // Bots that want something come first, then the unread ones, then the pinned ones, then the rest.
   const groups = (() => {
-    const by = (f: (b: Bot) => boolean) => others.filter(f);
+    const by = (f: (b: Bot) => boolean) => mine.filter(f);
     const waiting = by((b) => !!live[b.id]?.awaiting?.reason);
     const unread = by((b) => !live[b.id]?.awaiting?.reason && b.unread > 0);
     const pinned = by((b) => !live[b.id]?.awaiting?.reason && b.unread === 0 && b.pinned);
     const rest = by((b) => !live[b.id]?.awaiting?.reason && b.unread === 0 && !b.pinned);
     return [
-      { label: 'Waiting for you', bots: waiting },
-      { label: 'Unread', bots: unread },
-      { label: 'Pinned', bots: pinned },
-      { label: 'Bots', bots: rest },
+      { label: t('Waiting for you'), bots: waiting },
+      { label: t('Unread'), bots: unread },
+      { label: t('Pinned'), bots: pinned },
+      { label: t('Bots'), bots: rest },
+      // What other people entrusted to this person: never mixed with their own.
+      { label: t('Shared with me'), bots: sharedWithMe },
     ].filter((g) => g.bots.length > 0);
   })();
 
@@ -194,7 +198,7 @@ export function Sidebar() {
           ) : (
             groups.map((g) => (
               <div key={g.label} className="bot-group">
-                <div className="bot-group__label">{t(g.label)}</div>
+                <div className="bot-group__label">{g.label}</div>
                 {g.bots.map((b) => (
                   <BotRow key={b.id} bot={b} selected={selectedBotId === b.id} running={!!live[b.id]?.isRunning} awaiting={live[b.id]?.awaiting?.reason ?? null} onSelect={selectBot} />
                 ))}

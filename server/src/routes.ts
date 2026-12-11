@@ -10,7 +10,8 @@ import { env } from './env.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
 import { closeGate, createSession, destroySession, hasGate, hasGateFromHeader, isAppPassword, isOwnerKey, openGate, requireUser, userFromCookieHeader, type AuthVars } from './lib/auth.js';
-import { allLive, appendRow, clearConversation, describeCron, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, toRoutine, updateRow } from './store.js';
+import { allLive, appendRow, clearConversation, describeCron, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, markRead, toRoutine, updateRow } from './store.js';
+import { hashToken, openInvites, sharesOf, usableBot, type ShareRole } from './access.js';
 import { enqueue, interrupt, resolveApproval } from './agent/loop.js';
 import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, suspendComputer, screensFor, stopComputer } from './computer.js';
 import { assignEngine, engineInfo, parkEngine, provisionEngine, removeEngine, syncPersona } from './engine.js';
@@ -205,9 +206,11 @@ const ownBot = (userId: string, id: string) => {
   return b && b.user_id === userId && !b.deleted_at ? b : null;
 };
 
-registerChat(api, ownBot);
-registerThreads(api, ownBot);
-registerBotSettings(api, ownBot);
+// Everything these three register is open to whoever may use the Bot; what only the owner may do
+// is checked inside, where it is defined.
+registerChat(api, usableBot);
+registerThreads(api, usableBot);
+registerBotSettings(api, usableBot);
 registerRoutines(api);
 registerDiagnostics(api);
 registerMail(api);
@@ -644,11 +647,66 @@ api.post('/bots/:id/primary', (c) => {
 });
 
 api.post('/bots/:id/read', (c) => {
-  const b = ownBot(c.get('user').id, c.req.param('id'));
+  const b = usableBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
-  db.prepare('UPDATE bots SET unread=0 WHERE id=?').run(b.id);
+  markRead(b.id, c.get('user').id);
   emitBot(b.id);
   return c.json({ ok: true });
+});
+
+// ---------- sharing a Bot ----------
+
+/** Who a Bot is shared with, and the invitations that can still be opened. */
+api.get('/bots/:id/shares', (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  return c.json({ shares: sharesOf(b.id), invites: openInvites(b.id) });
+});
+
+/** Invite someone: the link is shown once, and whoever opens it gets the Bot. */
+api.post('/bots/:id/shares', async (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const body = await c.req.json<{ role?: string }>().catch(() => ({} as { role?: string }));
+  const role: ShareRole = body.role === 'admin' ? 'admin' : 'collaborator';
+  const token = crypto.randomBytes(24).toString('base64url');
+  const id = newId('inv');
+  const expiresAt = now() + 7 * 86_400_000;
+  db.prepare('INSERT INTO bot_invites(id,bot_id,role,token_hash,expires_at,max_uses,used_count,created_by,created_at) VALUES (?,?,?,?,?,1,0,?,?)')
+    .run(id, b.id, role, hashToken(token), expiresAt, c.get('user').id, now());
+  return c.json({ id, role, token, expiresAt });
+});
+
+/** Take an invitation back before it is used. */
+api.delete('/bots/:id/shares/invites/:inviteId', (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  db.prepare('DELETE FROM bot_invites WHERE id=? AND bot_id=?').run(c.req.param('inviteId'), b.id);
+  return c.json({ ok: true });
+});
+
+/** Take someone's access away. */
+api.delete('/bots/:id/shares/:shareId', (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  db.prepare('UPDATE bot_shares SET revoked_at=? WHERE id=? AND bot_id=? AND revoked_at IS NULL').run(now(), c.req.param('shareId'), b.id);
+  emitBot(b.id);
+  return c.json({ ok: true });
+});
+
+/** Open an invitation: the Bot joins the person's list. */
+api.post('/invites/:token/accept', (c) => {
+  const user = c.get('user');
+  const inv = db.prepare('SELECT * FROM bot_invites WHERE token_hash=?').get(hashToken(c.req.param('token'))) as any;
+  if (!inv || inv.used_count >= inv.max_uses || inv.expires_at < now()) return c.json({ error: 'This invitation is no longer valid.' }, 404);
+  const b = getBotRow(inv.bot_id);
+  if (!b || b.deleted_at || b.user_id === user.id) return c.json({ error: 'This invitation is no longer valid.' }, 404);
+  // One share per person and Bot: an invitation never widens an access that already exists.
+  db.prepare(`INSERT INTO bot_shares(id,bot_id,user_id,role,created_at,created_by) VALUES (?,?,?,?,?,?)
+    ON CONFLICT(bot_id,user_id) DO UPDATE SET revoked_at=NULL, role=excluded.role`).run(newId('shr'), b.id, user.id, inv.role, now(), inv.created_by);
+  db.prepare('UPDATE bot_invites SET used_count=used_count+1 WHERE id=?').run(inv.id);
+  emitBot(b.id);
+  return c.json({ bot: { ...getBot(b.id), shared: true }, role: inv.role });
 });
 
 // ---------- conversation ----------
@@ -671,15 +729,16 @@ async function maybeWelcome(b: { id: string; kind?: string; is_primary?: number;
 }
 
 api.get('/bots/:id/rows', async (c) => {
-  const b = ownBot(c.get('user').id, c.req.param('id'));
+  const b = usableBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
-  await maybeWelcome(b);
+  // A Bot greets its owner once, not everyone it is shared with.
+  if (b.user_id === c.get('user').id) await maybeWelcome(b);
   const beforeSeq = c.req.query('beforeSeq') ? Number(c.req.query('beforeSeq')) : undefined;
   return c.json({ generation: b.generation, rows: listRows(b.id, { beforeSeq, limit: Number(c.req.query('limit') ?? 200) }) });
 });
 
 api.post('/bots/:id/messages', async (c) => {
-  const b = ownBot(c.get('user').id, c.req.param('id'));
+  const b = usableBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   const body = await c.req.json<{ text?: string; attachments?: unknown; quoteSeq?: number }>();
   const text = (body.text ?? '').trim();
@@ -713,14 +772,14 @@ api.post('/bots/:id/attachments', async (c) => {
 });
 
 api.post('/bots/:id/interrupt', (c) => {
-  const b = ownBot(c.get('user').id, c.req.param('id'));
+  const b = usableBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   interrupt(b.id);
   return c.json({ ok: true });
 });
 
 api.post('/bots/:id/fresh', (c) => {
-  const b = ownBot(c.get('user').id, c.req.param('id'));
+  const b = usableBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   interrupt(b.id);
   newConversation(b.id);
@@ -735,7 +794,7 @@ api.post('/approvals/:id', async (c) => {
 });
 
 api.post('/bots/:id/cards/:seq/answer', async (c) => {
-  const b = ownBot(c.get('user').id, c.req.param('id'));
+  const b = usableBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   const row = getRow(b.id, Number(c.req.param('seq')));
   const { answer } = await c.req.json<{ answer: string }>();
@@ -747,7 +806,7 @@ api.post('/bots/:id/cards/:seq/answer', async (c) => {
 });
 
 api.post('/bots/:id/cards/:seq/dismiss', (c) => {
-  const b = ownBot(c.get('user').id, c.req.param('id'));
+  const b = usableBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   const row = getRow(b.id, Number(c.req.param('seq')));
   if (!row || row.body.type !== 'card') return c.json({ error: 'not a card' }, 400);
@@ -760,7 +819,7 @@ api.post('/bots/:id/cards/:seq/dismiss', (c) => {
 // ---------- routines / tasks / memories ----------
 
 api.get('/bots/:id/routines', (c) => {
-  const b = ownBot(c.get('user').id, c.req.param('id'));
+  const b = usableBot(c.get('user').id, c.req.param('id'));
   return b ? c.json({ routines: listRoutines(b.id) }) : c.json({ error: 'not found' }, 404);
 });
 
@@ -793,7 +852,7 @@ api.delete('/routines/:id', async (c) => {
 });
 
 api.get('/bots/:id/tasks', (c) => {
-  const b = ownBot(c.get('user').id, c.req.param('id'));
+  const b = usableBot(c.get('user').id, c.req.param('id'));
   return b ? c.json({ tasks: listTasks(b.id) }) : c.json({ error: 'not found' }, 404);
 });
 
@@ -803,7 +862,7 @@ api.get('/tasks', (c) => {
 });
 
 api.get('/bots/:id/memories', (c) => {
-  const b = ownBot(c.get('user').id, c.req.param('id'));
+  const b = usableBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   return c.json({ memories: listMemories(b.id) });
 });
@@ -832,10 +891,11 @@ api.post('/computer/suspend', async (c) => {
 
 api.get('/bots/:id/screenshot', async (c) => {
   const user = c.get('user');
-  const b = ownBot(user.id, c.req.param('id'));
+  const b = usableBot(user.id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   const scr = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(b.id) as any;
-  if (computerState(user.id).status !== 'running' || !scr) return c.body(null, 204);
+  // The screen belongs to the owner's computer, whoever is watching.
+  if (computerState(b.user_id).status !== 'running' || !scr) return c.body(null, 204);
   try {
     const s = await screens.screenshot(scr.screen_id);
     return c.body(new Uint8Array(s.data), 200, { 'Content-Type': s.mime, 'Cache-Control': 'no-store' });

@@ -9,6 +9,8 @@ export type AvatarColor =
 export interface User { id: string; email: string; name: string; avatarUrl: string | null }
 
 export interface Bot {
+  /** Shared with this person by another account: it is not theirs. */
+  shared?: boolean;
   id: string;
   name: string;
   label: string;

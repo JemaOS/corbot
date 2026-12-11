@@ -151,6 +151,41 @@ CREATE TABLE IF NOT EXISTS composio_sessions (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   session_id TEXT NOT NULL
 );
+
+-- A Bot stays with its owner; sharing gives other accounts a way in, with a role. An invitation is
+-- a link that turns into one share when it is opened.
+CREATE TABLE IF NOT EXISTS bot_shares (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'collaborator',
+  created_at INTEGER NOT NULL,
+  created_by TEXT,
+  revoked_at INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS bot_shares_pair ON bot_shares(bot_id, user_id);
+
+CREATE TABLE IF NOT EXISTS bot_invites (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'collaborator',
+  token_hash TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  max_uses INTEGER NOT NULL DEFAULT 1,
+  used_count INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS bot_invites_token ON bot_invites(token_hash);
+
+-- Where each person stopped reading a Bot they were given: the owner's counter stays on the Bot.
+CREATE TABLE IF NOT EXISTS bot_reads (
+  bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  last_read_seq INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (bot_id, user_id)
+);
 `);
 
 // Idempotent column migrations for tables that predate a column.

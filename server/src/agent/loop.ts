@@ -6,6 +6,7 @@ import type { ActivityKind, MessageBody, ToolCallBody } from '../types.js';
 import { toolkitInfo } from '../composio.js';
 import { screenForWork } from '../computer.js';
 import { configProvider, engineFor } from '../engine.js';
+import { canUse } from '../access.js';
 import { env } from '../env.js';
 import { instructionsFor } from './prompt.js';
 import { activityFor, appToolName, humanizeSlug, policyFor } from './tools.js';
@@ -263,7 +264,7 @@ async function engineApproval(botId: string, userId: string, ev: any, engine: { 
 
 export function resolveApproval(userId: string, approvalId: string, decision: 'allow' | 'always' | 'deny') {
   const ap = db.prepare('SELECT a.*, b.user_id FROM approvals a JOIN bots b ON b.id=a.bot_id WHERE a.id=?').get(approvalId) as any;
-  if (!ap || ap.user_id !== userId) throw new Error('not found');
+  if (!ap || !canUse(userId, ap.bot_id)) throw new Error('not found');
   if (ap.status !== 'pending') return;
   const waiter = waiters.get(approvalId);
   if (!waiter) return expireApproval(approvalId);

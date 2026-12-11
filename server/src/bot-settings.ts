@@ -60,6 +60,8 @@ export function registerBotSettings(api: Hono<AuthVars>, ownBot: (userId: string
   api.post('/bots/:id/instructions/restore', async (c) => {
     const b = ownBot(c.get('user').id, c.req.param('id'));
     if (!b) return c.json({ error: 'not found' }, 404);
+    // Changing what a Bot is allowed to do is the owner's call.
+    if (b.user_id !== c.get('user').id) return c.json({ error: 'Only the owner can change this.' }, 403);
     const { version }: { version?: number } = await c.req.json<{ version?: number }>().catch(() => ({}));
     const row = db.prepare('SELECT text FROM bot_instructions WHERE bot_id=? AND version=?').get(b.id, Number(version)) as any;
     if (!row) return c.json({ error: 'not found' }, 404);
@@ -70,6 +72,8 @@ export function registerBotSettings(api: Hono<AuthVars>, ownBot: (userId: string
   api.post('/bots/:id/access', async (c) => {
     const b = ownBot(c.get('user').id, c.req.param('id'));
     if (!b) return c.json({ error: 'not found' }, 404);
+    // Changing what a Bot is allowed to do is the owner's call.
+    if (b.user_id !== c.get('user').id) return c.json({ error: 'Only the owner can change this.' }, 403);
     const { access }: { access?: string } = await c.req.json<{ access?: string }>().catch(() => ({}));
     if (!ACCESS.includes(access as Access)) return c.json({ error: 'bad-access' }, 400);
     db.prepare('UPDATE bots SET access=?, updated_at=? WHERE id=?').run(access, now(), b.id);
@@ -81,6 +85,8 @@ export function registerBotSettings(api: Hono<AuthVars>, ownBot: (userId: string
   api.post('/bots/:id/duplicate', (c) => {
     const b = ownBot(c.get('user').id, c.req.param('id'));
     if (!b) return c.json({ error: 'not found' }, 404);
+    // Changing what a Bot is allowed to do is the owner's call.
+    if (b.user_id !== c.get('user').id) return c.json({ error: 'Only the owner can change this.' }, 403);
     try {
       const copy = createBot(c.get('user').id, {
         name: `${b.name} (copy)`.slice(0, 60),

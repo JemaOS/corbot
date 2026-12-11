@@ -124,7 +124,7 @@ export function DetailsPanel() {
                 <MembersCard room={bot} />
               </section>
             )}
-            {bot.kind !== 'room' && !hideSuggested && (
+            {bot.kind !== 'room' && !bot.shared && !hideSuggested && (
               <section>
                 <div className="section-label section-label--row">
                   <span>{t('Suggested')}</span>
@@ -139,7 +139,8 @@ export function DetailsPanel() {
                 </div>
               </section>
             )}
-            {bot.kind !== 'room' && (
+            {/* What a Bot runs on, and how it speaks, belongs to its owner. */}
+            {bot.kind !== 'room' && !bot.shared && (
               <>
                 <section>
                   <div className="section-label">{t('Engine')}</div>

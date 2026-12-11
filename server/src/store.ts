@@ -1,5 +1,6 @@
 import { db, now } from './db.js';
 import { hub } from './lib/hub.js';
+import { participants } from './access.js';
 import type { Bot, LiveState, Row, RowBody, RowKind, Routine, Task } from './types.js';
 import { Cron } from 'croner';
 
@@ -47,12 +48,39 @@ export const getBot = (id: string) => {
   const r = getBotRow(id);
   return r ? toBot(r) : null;
 };
-export const listBots = (userId: string) =>
-  (db.prepare('SELECT * FROM bots WHERE user_id=? AND COALESCE(hidden,0)=0 AND deleted_at IS NULL ORDER BY is_primary DESC, created_at ASC').all(userId) as any[]).map(toBot);
+/** What a guest has not read yet: everything the Bot wrote since they last looked. */
+function unreadFor(userId: string, r: any): number {
+  if (r.user_id === userId) return r.unread;
+  const read = db.prepare('SELECT last_read_seq FROM bot_reads WHERE bot_id=? AND user_id=?').get(r.id, userId) as { last_read_seq: number } | undefined;
+  const since = read?.last_read_seq ?? 0;
+  const row = db.prepare(`SELECT COUNT(*) AS n FROM rows WHERE bot_id=? AND generation=? AND seq > ?
+    AND (kind IN ('card','notice') OR (kind='message' AND json_extract(body,'$.role')='assistant'))`).get(r.id, r.generation, since) as { n: number };
+  return row.n;
+}
+
+/** This person has read the conversation: the owner's counter goes to zero, a guest's position is kept. */
+export function markRead(botId: string, userId: string) {
+  const r = getBotRow(botId);
+  if (!r) return;
+  if (r.user_id === userId) { db.prepare('UPDATE bots SET unread=0 WHERE id=?').run(botId); return; }
+  const last = db.prepare('SELECT MAX(seq) AS seq FROM rows WHERE bot_id=? AND generation=?').get(botId, r.generation) as { seq: number | null };
+  db.prepare(`INSERT INTO bot_reads(bot_id,user_id,last_read_seq,updated_at) VALUES (?,?,?,?)
+    ON CONFLICT(bot_id,user_id) DO UPDATE SET last_read_seq=excluded.last_read_seq, updated_at=excluded.updated_at`).run(botId, userId, last?.seq ?? 0, now());
+}
+
+export const listBots = (userId: string) => {
+  const own = db.prepare('SELECT * FROM bots WHERE user_id=? AND COALESCE(hidden,0)=0 AND deleted_at IS NULL ORDER BY is_primary DESC, created_at ASC').all(userId) as any[];
+  // A Bot shared with this person comes after their own, and says so.
+  const shared = db.prepare(`SELECT b.* FROM bots b JOIN bot_shares s ON s.bot_id=b.id AND s.user_id=? AND s.revoked_at IS NULL
+    WHERE b.deleted_at IS NULL AND COALESCE(b.hidden,0)=0 ORDER BY b.updated_at DESC`).all(userId) as any[];
+  return [...own.map((r) => toBot(r)), ...shared.map((r) => ({ ...toBot(r), shared: true, unread: unreadFor(userId, r) }))];
+};
 
 export function emitBot(botId: string) {
   const r = getBotRow(botId);
-  if (r) hub.emit(r.user_id, { type: 'bot', bot: toBot(r) });
+  if (!r) return;
+  // Everyone who follows the Bot is told, each with the view that is theirs.
+  for (const u of participants(botId)) hub.emit(u, { type: 'bot', bot: u === r.user_id ? toBot(r) : { ...toBot(r), shared: true, unread: unreadFor(u, r) } });
 }
 
 // ---------- rows ----------

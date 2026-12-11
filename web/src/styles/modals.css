@@ -255,3 +255,7 @@
 .app-page__desc { margin-top: 2px; font-size: 13px; color: var(--color-text-secondary); }
 .app-page__cats { margin-top: 4px; font-size: 12px; color: var(--color-text-tertiary); }
 .app-page__bot { cursor: pointer; }
+
+/* An invitation to share a Bot. */
+.invite-modal { width: min(460px, 100%); }
+.invite-modal__body { display: flex; flex-direction: column; gap: 10px; padding: 16px; font-size: 13px; line-height: 20px; color: var(--color-text-secondary); overflow-y: auto; }
