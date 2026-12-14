@@ -6,7 +6,7 @@ import type { ActivityKind, MessageBody, ToolCallBody } from '../types.js';
 import { toolkitInfo } from '../composio.js';
 import { screenForWork, focusScreen } from '../computer.js';
 import { emit } from '../observer/bus.js';
-import { configProvider, engineFor, forgetInterruptedThread, kindOf, restartPrimary, stopEngine } from '../engine.js';
+import { configProvider, engineFor, forgetInterruptedThread, kindOf, restartPrimary, stopEngine, usesLocalModel } from '../engine.js';
 import { canUse } from '../access.js';
 import { env } from '../env.js';
 import { instructionsFor } from './prompt.js';
@@ -83,9 +83,13 @@ export function interrupt(botId: string) {
   // burning for nothing: the bot's engine is restarted, which closes what it had open with the model.
   // A gateway this app started itself is restarted here; the main bot's engine belongs to the machine
   // and is restarted through its own service.
+  // Only for a model that runs on a machine: one in a data centre stops as soon as its request is
+  // closed, and cutting its engine loose would only make the next answer wait for a restart.
   const kind = kindOf(botId);
-  if (kind === 'managed') void stopEngine(botId).then(() => forgetInterruptedThread(botId)).catch((e: any) => console.warn('[agent] the engine did not stop', e?.message ?? e));
-  else if (kind === 'primary') restartPrimary(botId);
+  if (usesLocalModel(botId)) {
+    if (kind === 'managed') void stopEngine(botId).then(() => forgetInterruptedThread(botId)).catch((e: any) => console.warn('[agent] the engine did not stop', e?.message ?? e));
+    else if (kind === 'primary') restartPrimary(botId);
+  }
 }
 
 /** Best effort: engines differ, and a refusal must never turn a stop into an error. */

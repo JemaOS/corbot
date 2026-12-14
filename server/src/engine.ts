@@ -608,6 +608,21 @@ const URL_ENV: Record<string, { env: string; url: string }> = {
   lmstudio: { env: 'LM_BASE_URL', url: 'http://127.0.0.1:1234/v1' },
 };
 
+/** The providers whose models run on a machine: only these keep working after a client is gone. */
+const LOCAL_PROVIDERS = new Set([...EXTRA_PROVIDERS.filter((p) => p.local).map((p) => p.id), ...Object.keys(URL_ENV)]);
+
+/**
+ * Is this bot's model served by a machine (Strata, Ollama, llama.cpp, LM Studio…)? A stop only has to
+ * cut the engine loose for those: a model in a data centre stops as soon as its request is closed.
+ */
+export function usesLocalModel(botId: string): boolean {
+  try {
+    const b = botRow(botId);
+    const provider = b?.provider || configProvider(botId) || '';
+    return !!provider && LOCAL_PROVIDERS.has(provider);
+  } catch { return false; }
+}
+
 /** Providers that are set up with their own tooling, not a key or a sign-in this app can start. */
 const HIDDEN = new Set(['custom']);
 
