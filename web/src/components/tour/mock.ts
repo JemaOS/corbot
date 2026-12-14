@@ -8,7 +8,7 @@ import { tx } from '../../i18n';
  * language of the app and the translation check still sees them.
  */
 
-export interface TourBot { id: string; name: string; label: string; color: string; shape: string; last: string; model: string }
+export interface TourBot { id: string; name: string; label: string; color: string; shape: string; last: string; model: string; fromCatalog?: boolean }
 export interface TourMessage { from: 'user' | 'agent'; text: string; time: string }
 export interface TourApp { slug: string; name: string; connected: boolean }
 export interface TourAgent { id: string; name: string; label: string; category: string }

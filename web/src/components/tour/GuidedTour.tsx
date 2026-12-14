@@ -58,6 +58,8 @@ export function GuidedTour() {
   const [email, setEmail] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [dockOpen, setDockOpen] = useState(true);
+  const [stuck, setStuck] = useState(false);
+  const [model, setModel] = useState<string | null>(null);
   const [rowMenu, setRowMenu] = useState<{ id: string; at: Anchor } | null>(null);
   const [pillMenu, setPillMenu] = useState<Anchor | null>(null);
   const [accountMenu, setAccountMenu] = useState(false);
@@ -67,19 +69,25 @@ export function GuidedTour() {
   const messages = data.messages[bot.id] ?? [];
 
   const steps: Step[] = useMemo(() => [
-    { id: 'welcome', text: t('This is Corbot, as it really is. Everything here is made up: no real data, no call to any service. Click a Bot on the left to open its conversation.'), target: 'bot', say: t('The agent is waiting for a task') },
+    { id: 'why', text: t('Corbot gives you AI teammates that each have their own computer. You hand one a task, it does it, and you watch what it does.') },
+    { id: 'words', text: t('Six words are enough to understand everything. Read them, then carry on.') },
+    { id: 'bot', text: t('This is Corbot, as it really is. Everything here is made up: no real data, no call to any service. Click a Bot on the left to open its conversation.'), target: 'bot', say: t('The agent is waiting for a task') },
     { id: 'message', text: t('Give your Bot a task: write it in the box at the bottom, then send it.'), target: 'send' },
     { id: 'answer', text: t('Your Bot works on it: you see its steps, then its answer. Click “Open” to watch its screen.'), target: 'open', say: t('The agent is sorting the inbox') },
     { id: 'screen', text: t('This is the Bot’s screen, live. It is where you watch it work. Click it to close it.'), target: 'close-screen', say: t('The agent is working in its browser') },
+    { id: 'model', text: t('A Bot cannot think without a model. Connect one: pick a provider, then connect it.'), target: 'model', friction: t('In the real app: Settings, then Engine. You paste a key or sign in to an account.') },
     { id: 'create', text: t('Create your first Bot: click “+” at the top of the left column, then give it a name.'), target: 'created', say: t('The agent is being created') },
+    { id: 'newchat', text: t('Starting over is one click: open the Bot’s menu (⋮) and choose “New conversation”.'), target: 'newchat' },
+    { id: 'stop', text: t('Sometimes a Bot goes round in circles. Click the square in the header to stop everything.'), target: 'stop' },
     { id: 'marketplace', text: t('The Marketplace holds ready-made agents. Click “Marketplace” on the left.'), target: 'marketplace', say: t('The agent is reading the catalogue') },
     { id: 'add', text: t('Add one: it becomes a Bot of your own, ready to work.'), target: 'add' },
     { id: 'apps', text: t('Apps connect to your own accounts. Click Gmail in “Suggested” to see how it works.'), target: 'gmail', friction: t('In the real app you connect your Gmail first: Settings, then Apps. It takes about thirty seconds.'), say: t('The agent is connecting Gmail') },
     { id: 'library', text: t('The Library keeps what your Bots produce. Click “Library” on the left, then open a file.'), target: 'library', say: t('The agent is saving a file') },
     { id: 'file', text: t('This is a file your Bot made. You can download it, rename it or delete it.'), target: 'file' },
+    { id: 'tasks', text: t('Tasks gathers what your Bots are doing. Planning, Threads and Mail are next to it.'), target: 'tasks' },
     { id: 'observer', text: t('The observer says in one sentence what your Bot is doing. Click “Observer”.'), target: 'observer', friction: t('In the real app it writes these sentences live, while your Bot works.'), say: t('The agent is sorting the inbox') },
     { id: 'persistent', text: t('Persistent mode (∞) keeps the Bot working until it judges the work finished.'), target: 'persistent' },
-    { id: 'signup', text: t('That is the tour. Create your own space to see it with your own data.') },
+    { id: 'signup', text: t('That is the tour. Create your own space, then connect a model and your apps.') },
   ], [t]);
 
   const step = steps[stepIndex];
@@ -90,6 +98,8 @@ export function GuidedTour() {
     timers.current.forEach(clearTimeout);
     timers.current = [];
     const s = steps[stepIndex];
+    setStuck(s?.id === 'stop');
+    if (s?.id === 'stop') say(t('The agent is going round in circles'));
     if (!s?.say) return;
     timers.current.push(setTimeout(() => say(s.say), 500));
     return () => timers.current.forEach(clearTimeout);
@@ -107,7 +117,7 @@ export function GuidedTour() {
   const canNext = !step.target || !!done[step.id];
 
   const pickBot = (b: TourBot) => { setBotId(b.id); setView('chat'); hit('bot'); };
-  const openIsland = (v: View) => { setView(v); hit(v === 'schedule' ? 'library' : v); };
+  const openIsland = (v: View) => { setView(v); hit(v); };
 
   const send = () => {
     const text = draft.trim();
@@ -130,11 +140,11 @@ export function GuidedTour() {
     setNote(t('Gmail is connected. In the real app, this is where you sign in to Google.'));
   };
 
-  const createBot = (name: string, label: string) => {
+  const createBot = (name: string, label: string, fromCatalog = false) => {
     const id = `bot-${data.bots.length + 1}`;
     setData((d) => ({
       ...d,
-      bots: [...d.bots, { id, name, label, color: 'purple', shape: 'disc', last: tx('Just created'), model: tx('a model you choose') }],
+      bots: [...d.bots, { id, name, label, color: 'purple', shape: 'disc', last: tx('Just created'), model: tx('a model you choose'), fromCatalog }],
       messages: { ...d.messages, [id]: [{ from: 'agent', text: tx('Hello. What should I take care of?'), time: 'now' }] },
     }));
     setCreating(false);
@@ -145,7 +155,7 @@ export function GuidedTour() {
   };
 
   const addAgent = (a: { id: string; name: string; label: string }) => {
-    createBot(a.name, a.label);
+    createBot(a.name, a.label, true);
     setNote(t('{name} was added. In the real app it becomes a Bot of your own.', { name: tr(a.name) }));
     hit('add');
   };
@@ -185,7 +195,7 @@ export function GuidedTour() {
                     <button type="button" className="bot-row__main" onClick={() => pickBot(b)}>
                       <span className="bot-row__avatar"><BotAvatar shape={b.shape} color={b.color} size={28} /></span>
                       <span className="bot-row__text">
-                        <span className="bot-row__name">{b.name}</span>
+                        <span className="bot-row__name">{b.fromCatalog ? tr(b.name) : b.name}</span>
                         <span className="bot-row__preview">{tr(b.last)}</span>
                       </span>
                     </button>
@@ -196,7 +206,7 @@ export function GuidedTour() {
                       at={rowMenu?.id === b.id ? rowMenu.at : null}
                       onClose={() => setRowMenu(null)}
                       items={[
-                        { label: t('New conversation'), onSelect: () => { setData((d) => ({ ...d, messages: { ...d.messages, [b.id]: [] } })); setRowMenu(null); } },
+                        { label: t('New conversation'), onSelect: () => { setData((d) => ({ ...d, messages: { ...d.messages, [b.id]: [] } })); setRowMenu(null); hit('newchat'); } },
                         { label: t('Pin'), onSelect: () => setRowMenu(null) },
                         { label: t('Mark as read'), onSelect: () => setRowMenu(null) },
                         { label: t('Duplicate'), onSelect: () => { createBot(`${b.name} (copy)`, b.label); setRowMenu(null); } },
@@ -244,7 +254,7 @@ export function GuidedTour() {
             <span className="chat__pill-anchor">
               <button type="button" className="chat__pill" onClick={(e) => setPillMenu(anchorOf(e.currentTarget))} aria-haspopup="menu" aria-expanded={!!pillMenu}>
                 <BotAvatar shape={bot.shape} color={bot.color} size={24} />
-                <span className="chat__pill-name">{bot.name}</span>
+                <span className="chat__pill-name">{bot.fromCatalog ? tr(bot.name) : bot.name}</span>
               </button>
             </span>
             <AnchoredMenu
@@ -258,6 +268,11 @@ export function GuidedTour() {
               ]}
             />
             <div className="chat__header-right">
+              {stuck && (
+                <button type="button" className="icon-btn icon-btn--bordered" onClick={() => { setStuck(false); hit('stop'); }} aria-label={t('Stop everything')} title={t('Stop everything: the Bot stops, and its engine is shut down so nothing keeps running')}>
+                  <Icon name="stop" size={13} />
+                </button>
+              )}
               <button type="button" className="icon-btn icon-btn--bordered" aria-label={t('Search this conversation')} title={t('Search this conversation')}><Icon name="search" opacity={0.66} /></button>
               <button
                 type="button"
@@ -274,7 +289,46 @@ export function GuidedTour() {
             </div>
           </header>
 
-          {view === 'chat' && (
+          {step.id === 'words' && (
+            <div className="transcript-wrap">
+              <div className="transcript">
+                <div className="transcript__col">
+                  <div className="section-label">{t('The words to know')}</div>
+                  <div className="panel-card">
+                    {([[tx('Bot'), tx('A teammate that works on its own computer.')], [tx('Model'), tx('The brain a Bot thinks with. It needs an account or a key.')], [tx('Skill'), tx('Something a Bot has learned to do well.')], [tx('Memory'), tx('What a Bot remembers between conversations.')], [tx('Thread'), tx('One conversation with a Bot.')], [tx('App'), tx('A service your Bot can use, like your mail.')]] as const).map(([word, about]) => (
+                      <div key={word} className="panel-row">
+                        <div className="panel-row__text">
+                          <div className="panel-row__title">{t(word)}</div>
+                          <div className="panel-row__meta">{t(about)}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step.id === 'model' && (
+            <div className="transcript-wrap">
+              <div className="transcript">
+                <div className="transcript__col">
+                  <div className="section-label">{t('Choose a provider')}</div>
+                  <div className="panel-card">
+                    {['Kilocode', 'OpenAI', 'Anthropic', 'Strata'].map((name) => (
+                      <button key={name} type="button" className="panel-row panel-row--link" onClick={() => { setModel(name); hit('model'); }}>
+                        <div className="panel-row__text"><div className="panel-row__title">{name}</div></div>
+                        <span className="cfg-badge">{model === name ? t('Connected') : t('Connect')}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {model && <div className="notice is-info">{t('{name} is connected. In the real app you paste a key or sign in.', { name: model })}</div>}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {view === 'chat' && step.id !== 'words' && step.id !== 'model' && (
             <div className="transcript-wrap">
               <div className="transcript">
                 <div className="transcript__col">
@@ -289,6 +343,15 @@ export function GuidedTour() {
                       </div>
                     </div>
                   ))}
+                  {stuck && (
+                    <div className="steps">
+                      <button type="button" className="steps__toggle">
+                        <span className="steps__count">{t('{n} steps', { n: 27 })}</span>
+                        <span className="steps__chev" />
+                      </button>
+                    </div>
+                  )}
+                  {stuck && <div className="notice is-error">{t('This Bot is going round in circles.')}</div>}
                   {working && (
                     <div className="steps">
                       <button type="button" className="steps__toggle">
@@ -303,7 +366,7 @@ export function GuidedTour() {
             </div>
           )}
 
-          {view === 'marketplace' && (
+          {view === 'marketplace' && step.id !== 'words' && step.id !== 'model' && (
             <div className="transcript-wrap">
               <div className="transcript">
                 <div className="transcript__col tour__grid">
@@ -324,7 +387,7 @@ export function GuidedTour() {
             </div>
           )}
 
-          {view === 'library' && (
+          {view === 'library' && step.id !== 'words' && step.id !== 'model' && (
             <div className="transcript-wrap">
               <div className="transcript">
                 <div className="transcript__col">
@@ -344,7 +407,7 @@ export function GuidedTour() {
             </div>
           )}
 
-          {view !== 'chat' && view !== 'marketplace' && view !== 'library' && (
+          {view !== 'chat' && view !== 'marketplace' && view !== 'library' && step.id !== 'words' && step.id !== 'model' && (
             <div className="transcript-wrap">
               <div className="transcript">
                 <div className="transcript__col">
@@ -383,10 +446,17 @@ export function GuidedTour() {
               <div className="tour-dock__text">{step.text}</div>
               {step.friction && <div className="tour-dock__friction">{step.friction}</div>}
               {step.id === 'signup' ? (
-                <form className="tour-dock__form" onSubmit={(e) => { e.preventDefault(); if (email.includes('@')) window.location.href = `/?email=${encodeURIComponent(email.trim())}`; }}>
+                <>
+                  <ul className="tour-dock__list">
+                    <li>{t('Connect a model')}</li>
+                    <li>{t('Connect your apps')}</li>
+                    <li>{t('Create your first Bot')}</li>
+                  </ul>
+                  <form className="tour-dock__form" onSubmit={(e) => { e.preventDefault(); if (email.includes('@')) window.location.href = `/?email=${encodeURIComponent(email.trim())}`; }}>
                   <input className="text-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('Your email')} aria-label={t('Your email')} />
                   <button type="submit" className="cfg-btn cfg-btn--primary" disabled={!email.includes('@')}>{t('Create my space')}</button>
-                </form>
+                  </form>
+                </>
               ) : (
                 <div className="tour-dock__actions">
                   {stepIndex > 0 && <button type="button" className="cfg-btn cfg-btn--secondary" onClick={() => go(stepIndex - 1)}>{t('Back')}</button>}
@@ -460,7 +530,7 @@ export function GuidedTour() {
                 <BotAvatar shape={bot.shape} color={bot.color} size={36} />
                 <div className="details__who-text">
                   <div className="details__who-head">
-                    <span className="details__who-name">{bot.name}</span>
+                    <span className="details__who-name">{bot.fromCatalog ? tr(bot.name) : bot.name}</span>
                     <span className="details__model">{tr(bot.model)}</span>
                   </div>
                   <div className="details__who-sub">{t('Computer awake')}</div>
@@ -485,7 +555,7 @@ export function GuidedTour() {
                     <div className="panel-card">
                       {data.routines.map((r) => (
                         <div key={r.id} className="panel-row panel-row--routine">
-                          <div className="panel-row__text"><div className="panel-row__title">{r.name}</div><div className="panel-row__meta">{r.when}</div></div>
+                          <div className="panel-row__text"><div className="panel-row__title">{tr(r.name)}</div><div className="panel-row__meta">{tr(r.when)}</div></div>
                         </div>
                       ))}
                     </div>

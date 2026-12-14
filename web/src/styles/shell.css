@@ -196,3 +196,6 @@
 .tour-dock__actions { display: flex; gap: 8px; justify-content: flex-end; }
 .tour-dock__form { display: flex; gap: 8px; }
 .tour-dock__form .text-input { flex: 1; min-width: 0; }
+
+/* What is left to do once the tour is over. */
+.tour-dock__list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 20px; color: var(--color-text-secondary); }
