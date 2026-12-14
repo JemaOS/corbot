@@ -150,6 +150,7 @@
 /* The way into the guided tour from the sign-in screen, and back from it. */
 .signin__tour { display: block; margin-top: 12px; font-size: 13px; line-height: 18px; text-align: center; color: var(--color-text-secondary); text-decoration: underline; text-underline-offset: 3px; }
 .signin__tour:hover { color: var(--color-text-primary); }
+.tour__lang { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); }
 .tour__back { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--color-text-primary); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- the guided tour: the app itself, with a banner on top and a bubble at the bottom ---------- */

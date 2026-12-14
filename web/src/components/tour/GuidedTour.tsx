@@ -3,10 +3,12 @@ import { LayoutGrid, Mail, PanelLeft, Plus, Search } from 'lucide-react';
 import { useT } from '../../i18n';
 import { BotAvatar } from '../../avatar/BotAvatar';
 import { Icon } from '../Icon';
+import { LanguagePicker } from '../LanguagePicker';
 import { AnchoredMenu, anchorOf, type Anchor } from '../AnchoredMenu';
 import { Menu } from '../Menu';
 import { SideIcon, type SideIconName } from '../config/SideIcon';
 import { createTourData, type TourBot, type TourData } from './mock';
+import { tx } from '../../i18n';
 
 /**
  * The guided tour: the real application, drawn with made-up data, and walked step by step.
@@ -36,6 +38,8 @@ const ISLANDS: { id: View; label: string; icon: SideIconName }[] = [
 export function GuidedTour() {
   const t = useT();
   const [data, setData] = useState<TourData>(() => createTourData());
+  /** The made-up data is kept in English and shown in the language of the app. */
+  const tr = (text: string) => t(text);
   const [botId, setBotId] = useState('camille');
   const [view, setView] = useState<View>('chat');
   const [tab, setTab] = useState<'activity' | 'tasks' | 'library'>('activity');
@@ -116,7 +120,7 @@ export function GuidedTour() {
     timers.current.push(setTimeout(() => say(t('The agent is sorting the inbox')), 900));
     timers.current.push(setTimeout(() => {
       setWorking(false);
-      setData((d) => ({ ...d, messages: { ...d.messages, [id]: [...(d.messages[id] ?? []), { from: 'agent', text: t('Done. I sorted what was waiting and put the rest in your Library.'), time: 'now' }] } }));
+      setData((d) => ({ ...d, messages: { ...d.messages, [id]: [...(d.messages[id] ?? []), { from: 'agent', text: tx('Done. I sorted what was waiting and put the rest in your Library.'), time: 'now' }] } }));
     }, 2600));
   };
 
@@ -130,8 +134,8 @@ export function GuidedTour() {
     const id = `bot-${data.bots.length + 1}`;
     setData((d) => ({
       ...d,
-      bots: [...d.bots, { id, name, label, color: 'purple', shape: 'disc', last: t('Just created'), model: t('a model you choose') }],
-      messages: { ...d.messages, [id]: [{ from: 'agent', text: t('Hello. What should I take care of?'), time: 'now' }] },
+      bots: [...d.bots, { id, name, label, color: 'purple', shape: 'disc', last: tx('Just created'), model: tx('a model you choose') }],
+      messages: { ...d.messages, [id]: [{ from: 'agent', text: tx('Hello. What should I take care of?'), time: 'now' }] },
     }));
     setCreating(false);
     setNewName('');
@@ -142,7 +146,7 @@ export function GuidedTour() {
 
   const addAgent = (a: { id: string; name: string; label: string }) => {
     createBot(a.name, a.label);
-    setNote(t('{name} was added. In the real app it becomes a Bot of your own.', { name: a.name }));
+    setNote(t('{name} was added. In the real app it becomes a Bot of your own.', { name: tr(a.name) }));
     hit('add');
   };
 
@@ -153,6 +157,7 @@ export function GuidedTour() {
       <div className="tour__banner">
         <a className="tour__back" href="/">{t('I already have an account')}</a>
         {t('Guided tour — Fictional data')}
+        <span className="tour__lang"><LanguagePicker compact /></span>
       </div>
 
       <div className="app has-details">
@@ -181,7 +186,7 @@ export function GuidedTour() {
                       <span className="bot-row__avatar"><BotAvatar shape={b.shape} color={b.color} size={28} /></span>
                       <span className="bot-row__text">
                         <span className="bot-row__name">{b.name}</span>
-                        <span className="bot-row__preview">{b.last}</span>
+                        <span className="bot-row__preview">{tr(b.last)}</span>
                       </span>
                     </button>
                     <button type="button" className="bot-row__more" onClick={(e) => { const at = anchorOf(e.currentTarget); setRowMenu((v) => (v?.id === b.id ? null : { id: b.id, at })); }} aria-label={t('Bot actions')} aria-haspopup="menu" aria-expanded={rowMenu?.id === b.id}>
@@ -278,7 +283,7 @@ export function GuidedTour() {
                     <div key={i} className={`group ${m.from === 'user' ? 'is-right' : 'is-left'}`}>
                       <div>
                         <div className={`bubble-wrap ${m.from === 'user' ? 'is-right' : 'is-left'}`}>
-                          <div className={`bubble ${m.from === 'user' ? 'is-user' : 'is-agent'}`}>{m.text}</div>
+                          <div className={`bubble ${m.from === 'user' ? 'is-user' : 'is-agent'}`}>{tr(m.text)}</div>
                           <span className="bubble__time">{m.time}</span>
                         </div>
                       </div>
@@ -307,8 +312,8 @@ export function GuidedTour() {
                     <div key={a.id} className="panel-card">
                       <div className="panel-row">
                         <div className="panel-row__text">
-                          <div className="panel-row__title">{a.name}</div>
-                          <div className="panel-row__meta">{a.category} · {a.label}</div>
+                          <div className="panel-row__title">{tr(a.name)}</div>
+                          <div className="panel-row__meta">{tr(a.category)} · {tr(a.label)}</div>
                         </div>
                         <button type="button" className="btn btn--sm btn--secondary" onClick={() => addAgent(a)}>{t('Add')}</button>
                       </div>
@@ -349,7 +354,7 @@ export function GuidedTour() {
                       <div key={x} className="panel-row"><div className="panel-row__text"><div className="panel-row__title">{x}</div></div></div>
                     ))}
                     {view === 'schedule' && data.routines.map((r) => (
-                      <div key={r.id} className="panel-row"><div className="panel-row__text"><div className="panel-row__title">{r.name}</div><div className="panel-row__meta">{r.when}</div></div></div>
+                      <div key={r.id} className="panel-row"><div className="panel-row__text"><div className="panel-row__title">{tr(r.name)}</div><div className="panel-row__meta">{tr(r.when)}</div></div></div>
                     ))}
                     {view === 'threads' && ['Fil de l’équipe', 'Fil du projet site'].map((x) => (
                       <div key={x} className="panel-row"><div className="panel-row__text"><div className="panel-row__title">{x}</div></div></div>
@@ -456,7 +461,7 @@ export function GuidedTour() {
                 <div className="details__who-text">
                   <div className="details__who-head">
                     <span className="details__who-name">{bot.name}</span>
-                    <span className="details__model">{bot.model}</span>
+                    <span className="details__model">{tr(bot.model)}</span>
                   </div>
                   <div className="details__who-sub">{t('Computer awake')}</div>
                 </div>
@@ -490,7 +495,7 @@ export function GuidedTour() {
                     <div className="panel-card">
                       {data.apps.map((a) => (
                         <button key={a.slug} type="button" className="panel-row panel-row--link" onClick={() => connectApp(a.slug)}>
-                          <div className="panel-row__text"><div className="panel-row__title">{a.name}</div></div>
+                          <div className="panel-row__text"><div className="panel-row__title">{tr(a.name)}</div></div>
                           <span className="cfg-badge">{a.connected ? t('Connected') : t('Connect')}</span>
                         </button>
                       ))}
@@ -500,7 +505,7 @@ export function GuidedTour() {
                     <div className="section-label">{t('Engine')}</div>
                     <div className="panel-card engine">
                       <div className="panel-row panel-row--setting">
-                        <div className="panel-row__text"><div className="panel-row__title">{t('Model')}</div><div className="panel-row__meta">{bot.model}</div></div>
+                        <div className="panel-row__text"><div className="panel-row__title">{t('Model')}</div><div className="panel-row__meta">{tr(bot.model)}</div></div>
                       </div>
                       <div className="panel-row panel-row--setting">
                         <div className="panel-row__text"><div className="panel-row__title">{t('Persistent mode')}</div><div className="panel-row__meta">{persistent ? t('On') : t('Off')}</div></div>
@@ -513,8 +518,8 @@ export function GuidedTour() {
                 <section>
                   <div className="section-label">{t('Tasks')}</div>
                   <div className="panel-card">
-                    {['Trier la boîte de réception', 'Répondre aux messages urgents'].map((x) => (
-                      <div key={x} className="panel-row"><div className="panel-row__text"><div className="panel-row__title">{x}</div></div></div>
+                    {data.tasks.slice(0, 2).map((x) => (
+                      <div key={x} className="panel-row"><div className="panel-row__text"><div className="panel-row__title">{tr(x)}</div></div></div>
                     ))}
                   </div>
                 </section>
