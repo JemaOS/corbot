@@ -39,7 +39,8 @@ interface State {
   sseConnected: boolean;
   /** The observer's sentences per Bot, newest last. */
   observer: Record<string, { text: string; at: number; error?: boolean }[]>;
-  observerOpen: boolean;
+  /** Whether the observer watches each Bot. */
+  observerOn: Record<string, boolean>;
 
   detailsOpen: boolean;
   sidebarCollapsed: boolean;
@@ -110,7 +111,7 @@ export const useStore = create<State>((set, get) => ({
   connectionsVersion: 0,
   sseConnected: false,
   observer: {},
-  observerOpen: false,
+  observerOn: {},
   // Below the three-column width the details panel covers the chat, so it starts closed there.
   detailsOpen: lsGet(LS_DETAILS) !== '0' && !(typeof window !== 'undefined' && window.matchMedia?.(OVERLAY_DETAILS).matches),
   sidebarCollapsed: lsGet(LS_SIDEBAR) === '1',

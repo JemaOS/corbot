@@ -16,6 +16,7 @@ import { NavButton } from './NavButton';
 import { Transcript } from './Transcript';
 import type { Row, Task } from '@shared/types';
 import { VoiceCallBar } from './VoiceCallBar';
+import { ObserverLine } from './ObserverLine';
 
 /**
  * What the Bots are doing, shown in the thread: the tasks they are on, grouped by where each one
@@ -67,6 +68,7 @@ export function ChatView() {
   const transcript = useStore((s) => (bot ? s.transcripts[bot.id] : undefined));
   const live = useStore((s) => (bot ? s.live[bot.id] : undefined));
   const detailsOpen = useStore((s) => s.detailsOpen);
+  const observerOn = useStore((s) => (bot ? s.observerOn[bot.id] ?? false : false));
   const set = useStore((s) => s.set);
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const pillRef = useRef<HTMLButtonElement>(null);
@@ -101,6 +103,7 @@ export function ChatView() {
       <VoiceCallBar />
       <AttentionBar bot={bot} />
       <ThreadTasks />
+      <ObserverLine botId={bot.id} />
       <Composer bot={bot} running={!!live?.isRunning} reply={reply} onCancelReply={() => setReply(null)} />
       <header className="chat__header">
         <NavButton />
@@ -131,7 +134,20 @@ export function ChatView() {
             </button>
           )}
           {/* Sharing is the owner's: a guest has nothing to share. */}
-          {!bot.shared && <button type="button" className="share-btn" onClick={() => useStore.setState({ observerOpen: true })}>{t('Observer')}</button>}
+          {!bot.shared && (
+            <button
+              type="button"
+              className={`share-btn${observerOn ? ' is-on' : ''}`}
+              aria-pressed={observerOn}
+              onClick={() => {
+                configApi.setObserver(bot.id, { enabled: !observerOn })
+                  .then((c) => useStore.setState((s) => ({ observerOn: { ...s.observerOn, [bot.id]: c.enabled } })))
+                  .catch(() => {});
+              }}
+            >
+              {t('Observer')}
+            </button>
+          )}
           {!bot.shared && <button type="button" className="share-btn" onClick={() => useConfigUI.getState().openShare(bot.id)}>{t('Share')}</button>}
         </div>
       </header>

@@ -12,7 +12,6 @@ import { SignIn } from './components/SignIn';
 import { Gate } from './components/Gate';
 import { UpdateBanner } from './components/UpdateBanner';
 import { ConnectionBanner } from './components/ConnectionBanner';
-import { ObserverPanel } from './components/ObserverPanel';
 import { GuidedTour } from './components/tour/GuidedTour';
 import { UndoDelete } from './components/UndoDelete';
 import { TeachBar } from './components/TeachBar';
@@ -169,7 +168,6 @@ function Shell() {
       </ErrorBoundary>
       {detailsOpen && hasBot && view === 'chat' && <div className="app__backdrop app__backdrop--details" onClick={() => useStore.setState({ detailsOpen: false })} aria-hidden />}
       {detailsOpen && hasBot && view === 'chat' && <DetailsPanel />}
-      <ObserverPanel />
       <ErrorBoundary silent>
         <Toasts />
         {modal === 'create' && <CreateBotModal />}
