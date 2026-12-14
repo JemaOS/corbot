@@ -844,3 +844,16 @@
 .cfg-inline-label { font-size: 12px; color: var(--color-text-tertiary); }
 .cfg-inline-input { width: 130px; height: 30px; }
 .share-audit { margin-top: 10px; }
+
+/* ---------- what a person can do to a file or a folder of a Bot's own library ---------- */
+.lib-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 2px 8px 8px 44px; }
+.lib-actions .text-input { flex: 1 1 140px; min-width: 0; height: 30px; }
+.lib-actions__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--color-text-secondary); }
+
+/* The data tab of a Bot: a hint line under the sections, and the tick boxes of a transfer. */
+.cfg-hint { margin: 4px 2px 0; font-size: 12px; line-height: 16px; color: var(--color-text-secondary); }
+.cfg-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-text-primary); white-space: nowrap; }
+
+/* The Bots a team pack adds, listed on its card. */
+.mp-card__members { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px; }
+.mp-card__members li { padding: 2px 8px; border-radius: var(--radius-full); background: var(--color-bg-tertiary); font-size: 11px; line-height: 16px; color: var(--color-text-secondary); }

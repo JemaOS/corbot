@@ -147,6 +147,33 @@ export const screens = {
   },
 
   /**
+   * Put what the Bot is working on in front of the person watching: the window that has the focus
+   * is shown and raised, and the browser tab it named (by title or by address) comes to the front.
+   * A Bot acting in a tab nobody sees is a Bot nobody can follow.
+   */
+  async focus(screenId: string, want: { title?: string; url?: string } = {}): Promise<{ window: string; tab: string | null }> {
+    const display = displayNumberOf(screenId);
+    // A minimised window has no focus to get: map it first, then raise and activate it.
+    await run('xdotool', ['getactivewindow', 'windowmap', 'windowraise', 'windowactivate'], { display, timeoutMs: 3000 });
+    const window = (await run('xdotool', ['getactivewindow', 'getwindowname'], { display, timeoutMs: 3000 })).out.toString().trim().slice(0, 120);
+    let tab: string | null = null;
+    if (want.title || want.url) {
+      const cdp = `http://127.0.0.1:${cdpPortFor(screenId)}`;
+      try {
+        const list = (await (await fetch(`${cdp}/json/list`, { signal: AbortSignal.timeout(3000) })).json()) as any[];
+        const pages = list.filter((t) => t?.type === 'page');
+        const wanted = want.url ? pages.find((t) => String(t.url ?? '').includes(want.url!)) : undefined;
+        const match = wanted ?? (want.title ? pages.find((t) => String(t.title ?? '').toLowerCase().includes(want.title!.toLowerCase())) : undefined);
+        if (match) {
+          await fetch(`${cdp}/json/activate/${encodeURIComponent(String(match.id))}`, { method: 'PUT', signal: AbortSignal.timeout(3000) });
+          tab = String(match.title || match.url || '').slice(0, 120);
+        }
+      } catch { /* no browser, or it does not answer: raising the window is all we can do */ }
+    }
+    return { window, tab };
+  },
+
+  /**
    * Touch and keyboard from a phone, played on the screen with xdotool. Coordinates are screen pixels.
    * Keys are limited to the editing and navigation keys a phone keyboard cannot type as text.
    */

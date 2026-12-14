@@ -191,6 +191,34 @@ CREATE TABLE IF NOT EXISTS library_placements (
   PRIMARY KEY (user_id, file_key)
 );
 CREATE INDEX IF NOT EXISTS library_placements_folder ON library_placements(folder_id);
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  lead_bot_id TEXT NOT NULL,
+  room_id TEXT,
+  created_at INTEGER NOT NULL,
+  closed_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS project_tasks (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL DEFAULT 'open',
+  bot_id TEXT,
+  handoffs INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS project_tasks_project ON project_tasks(project_id, created_at);
+CREATE TABLE IF NOT EXISTS team_installs (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  pack_id TEXT NOT NULL,
+  bot_ids TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
 `);
 
 /** Reusable skills of one account. Adding one to a Bot copies it into that Bot's own skills. */

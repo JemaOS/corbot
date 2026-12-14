@@ -28,6 +28,8 @@ export interface Bot {
   /** What the Bot may do on its own: nothing that changes anything, only after an approval, or anything. */
   access: 'workspace' | 'ask' | 'full';
   effort: 'low' | 'medium' | 'high' | 'xhigh';
+  /** Persistent mode: the Bot keeps working until it judges the work finished. */
+  persistent?: boolean;
   /** Voice chat settings: xAI voice id, speed multiplier (0.7–1.5), BCP-47 language or 'auto'. */
   voice: string;
   voiceSpeed: number;
@@ -141,7 +143,7 @@ export type CardBody =
 
 export interface EventBody {
   type: 'event';
-  event: 'routine-created' | 'routine-updated' | 'routine-run' | 'task-changed' | 'bot-message' | 'conversation-cleared' | 'computer' | 'voice-call';
+  event: 'routine-created' | 'routine-updated' | 'routine-run' | 'task-changed' | 'bot-message' | 'need-help' | 'conversation-cleared' | 'computer' | 'voice-call';
   text: string;
   ref?: string;
   /** voice-call only: the call record (set on the end-of-call row). */
@@ -266,6 +268,7 @@ export type ServerEvent =
   | { type: 'skills'; botId: string }
   | { type: 'connections' }
   | { type: 'row-meta'; botId: string; generation: number; seq: number; reactions: RowReaction[]; pinned: boolean }
+  | { type: 'observer'; botId: string; text: string; at: number; error?: boolean }
   | { type: 'ping' };
 
 // ---------- marketplace: ready-made agents ----------

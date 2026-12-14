@@ -12,6 +12,9 @@ import { Modal } from '../modals/Modal';
 import { Glyph } from './glyphs';
 import { ConfirmButton, Field, Segmented, Switch, nextRunLabel, shortDate } from './ui';
 import { SharePanel } from './SharePanel';
+import { BotDataTab } from './BotDataTab';
+import { BotAppsTab } from './BotAppsTab';
+import { BotProjectsTab } from './BotProjectsTab';
 
 const EFFORTS: { value: Bot['effort']; label: string }[] = [
   { value: 'low', label: tx('Low') },
@@ -57,6 +60,9 @@ export function BotSettingsModal() {
     { id: 'skills', label: t('Skills'), count: data?.skills.length },
     { id: 'memories', label: t('Memories'), count: data?.memories.length },
     { id: 'routines', label: t('Routines'), count: (routines ?? data?.routines)?.length },
+    { id: 'apps', label: t('Apps') },
+    { id: 'projects', label: t('Projects') },
+    { id: 'data', label: t('Data') },
   ];
 
   return (
@@ -99,6 +105,9 @@ export function BotSettingsModal() {
           {target.tab === 'skills' && <SkillsTab bot={bot} skills={data?.skills} onChange={reload} />}
           {target.tab === 'memories' && <MemoriesTab bot={bot} data={data} onChange={reload} />}
           {target.tab === 'routines' && <RoutinesTab bot={bot} routines={routines ?? data?.routines} />}
+          {target.tab === 'apps' && <BotAppsTab bot={bot} />}
+          {target.tab === 'projects' && <BotProjectsTab bot={bot} />}
+          {target.tab === 'data' && <BotDataTab bot={bot} />}
         </div>
         </>
         )}
@@ -190,6 +199,7 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
         <button type="button" className="cfg-btn cfg-btn--primary" disabled={!dirty || saving || !nameOk} onClick={save}>{saving ? t('Saving…') : t('Save changes')}</button>
       </div>
 
+      {owner && <PersistentSection bot={bot} />}
       {owner && <AccessSection bot={bot} />}
       {owner && (
         <section className="cfg-section">
@@ -564,6 +574,30 @@ function InstructionsEditor({ botId }: { botId: string }) {
 }
 
 /** What the Bot may do on its own. Widening always asks first. */
+function PersistentSection({ bot }: { bot: Bot }) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const set = async (on: boolean) => {
+    setBusy(true);
+    try {
+      const { bot: next } = await configApi.updateBot(bot.id, { persistent: on });
+      useStore.setState((s) => ({ bots: s.bots.map((b) => (b.id === next.id ? next : b)) }));
+    } catch { /* stays as it was */ } finally { setBusy(false); }
+  };
+  return (
+    <section className="cfg-section">
+      <div className="cfg-section__label">{t('Persistent mode')}</div>
+      <div className="cfg-row">
+        <div className="cfg-row__text">
+          <div className="cfg-row__title">{t('Keep working until it is done')}</div>
+          <div className="cfg-row__sub">{t('The Bot goes on by itself until it judges the work finished, then stops and tells you. You can stop it at any time; it also stops after two hours.')}</div>
+        </div>
+        <Switch on={!!bot.persistent} onChange={set} label={t('Persistent mode')} disabled={busy} />
+      </div>
+    </section>
+  );
+}
+
 function AccessSection({ bot }: { bot: Bot }) {
   const t = useT();
   const [busy, setBusy] = useState(false);

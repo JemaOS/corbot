@@ -10,6 +10,9 @@ import { createEventRoutine, deleteEventTrigger, describeEvent, listTriggerTypes
 import { setCheckins } from '../proactive.js';
 import { createRoom, postToRoom } from './rooms.js';
 import { createBot } from '../bots.js';
+import { focusScreen } from '../computer.js';
+import { addTask, createProject, handoff, listProjects, projectOf, rosterFor, updateTask } from '../projects.js';
+import { audit } from '../access.js';
 import { syncPersona } from '../engine.js';
 import { screens } from '../screens.js';
 import { openVault } from '../vault.js';
@@ -44,6 +47,9 @@ interface ToolDef {
 }
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false });
+
+/** Two Bots wait a little before one messages the other again: no ping-pong between them. */
+const pairCooldown = new Map<string, number>();
 
 function botByName(userId: string, name: string) {
   return db.prepare('SELECT * FROM bots WHERE user_id=? AND lower(name)=lower(?)').get(userId, name.trim()) as any;
@@ -143,6 +149,132 @@ const ALL_TOOLS: ToolDef[] = [
       } catch (e: any) {
         return { output: `Could not create the Bot: ${e?.message ?? e}` };
       }
+    },
+  },
+  {
+    name: 'show_on_screen',
+    description: 'Bring what you are working on to the front of your screen so the person watching sees it: the window you act in is raised, and the browser tab you name (by part of its title or its address) comes to the front. Call it before you start working in a window or a tab, and again whenever you switch to another one.',
+    parameters: obj({
+      title: { type: 'string', description: 'Optional: part of the title of the browser tab to bring to the front.' },
+      url: { type: 'string', description: 'Optional: part of the address of the browser tab to bring to the front.' },
+    }),
+    activity: 'on_its_computer',
+    label: 'Showing its work',
+    impl: async (a, ctx) => {
+      try {
+        const r = await focusScreen(ctx.userId, ctx.botId, { title: a.title ? String(a.title) : undefined, url: a.url ? String(a.url) : undefined });
+        return { output: JSON.stringify({ ok: true, window: r.window, tab: r.tab }), summary: r.tab ? `Showing ${r.tab}` : `In front: ${r.window || 'its screen'}` };
+      } catch (e: any) {
+        return { output: `Could not bring it to the front: ${e?.message ?? e}` };
+      }
+    },
+  },
+  {
+    name: 'need_help',
+    description: 'Say whether this work needs another Bot, and which one. Call it first when a task looks bigger than you: your answer is shown to the person, and you are told who could help.',
+    parameters: obj({
+      needs: { type: 'boolean', description: 'True when another Bot is needed.' },
+      bot_name: { type: 'string', description: 'Which Bot should help, when one is needed.' },
+      why: { type: 'string', description: 'One sentence: why it is needed, or why you can do it alone.' },
+    }, ['needs', 'why']),
+    activity: 'working',
+    label: 'Checking if it needs help',
+    impl: async (a, ctx) => {
+      const needs = !!a.needs;
+      const target = needs ? botByName(ctx.userId, String(a.bot_name ?? '')) : null;
+      if (needs && (!target || target.kind === 'room')) return { output: `No bot named "${a.bot_name}". Team:\n${rosterFor(ctx.userId, ctx.botId, false)}` };
+      audit(ctx.botId, ctx.userId, 'need-help', needs ? `yes: ${target.name} — ${a.why}` : `no — ${a.why}`);
+      appendRow(ctx.botId, 'event', { type: 'event', event: 'need-help', text: needs ? `Needs ${target.name}: ${a.why}` : `Can do it alone: ${a.why}` });
+      return { output: JSON.stringify({ ok: true, needs, bot: target ? { id: target.id, name: target.name } : null }), summary: needs ? `Needs ${target.name}` : 'Can do it alone' };
+    },
+  },
+  {
+    name: 'create_project',
+    description: 'Start a project with other Bots: a group chat where you talk, a task list you share, and you as the lead who hands out the work. Use it when the person asks for something several Bots must do together.',
+    parameters: obj({
+      name: { type: 'string', description: 'Short name of the project.' },
+      bot_names: { type: 'array', items: { type: 'string' }, description: 'The Bots that take part, by name.' },
+    }, ['name', 'bot_names']),
+    activity: 'working',
+    label: 'Starting a project',
+    impl: async (a, ctx) => {
+      const ids: string[] = [];
+      const missing: string[] = [];
+      for (const n of (a.bot_names ?? []) as string[]) {
+        const b = botByName(ctx.userId, n);
+        if (b && b.kind !== 'room' && b.id !== ctx.botId) ids.push(b.id); else missing.push(String(n));
+      }
+      if (!ids.length) return { output: `A project needs at least one other Bot. Team:\n${rosterFor(ctx.userId, ctx.botId, false)}` };
+      const p = createProject(ctx.userId, String(a.name), ctx.botId, ids);
+      return { output: JSON.stringify({ ok: true, project_id: p.id, room_id: p.roomId, missing }), summary: `Started project ${a.name}` };
+    },
+  },
+  {
+    name: 'project_tasks',
+    description: 'List the projects you take part in, with their tasks and who does each one.',
+    parameters: obj({}),
+    activity: 'working',
+    label: 'Reading the project',
+    impl: async (a, ctx) => {
+      const list = listProjects(ctx.userId, ctx.botId);
+      return { output: JSON.stringify(list.map((p) => ({ id: p.id, name: p.name, lead: p.leadName, closed: !!p.closedAt, tasks: p.tasks.map((t) => ({ id: t.id, title: t.title, state: t.state, bot: t.botName, handoffs: t.handoffs })) }))), summary: 'Read the project' };
+    },
+  },
+  {
+    name: 'add_project_task',
+    description: 'Add a task to a project, and say which Bot does it when you know.',
+    parameters: obj({
+      project_id: { type: 'string' },
+      title: { type: 'string', description: 'What has to be done, in a few words.' },
+      note: { type: 'string', description: 'What the Bot that does it has to know.' },
+      bot_name: { type: 'string', description: 'Optional: the Bot that does it.' },
+    }, ['project_id', 'title']),
+    activity: 'working',
+    label: 'Adding a task',
+    impl: async (a, ctx) => {
+      if (!projectOf(ctx.userId, String(a.project_id))) return { output: 'This project does not exist.' };
+      const b = a.bot_name ? botByName(ctx.userId, String(a.bot_name)) : null;
+      const id = addTask(ctx.userId, String(a.project_id), String(a.title), String(a.note ?? ''), b?.id ?? null);
+      return { output: JSON.stringify({ ok: true, task_id: id, bot: b?.name ?? null }), summary: `Added task ${a.title}` };
+    },
+  },
+  {
+    name: 'update_project_task',
+    description: 'Change a task of a project: its state (open, working, done, blocked), who does it, or its note.',
+    parameters: obj({
+      project_id: { type: 'string' },
+      task_id: { type: 'string' },
+      state: { type: 'string', description: 'open, working, done or blocked.' },
+      note: { type: 'string' },
+      bot_name: { type: 'string', description: 'Optional: the Bot that does it now.' },
+    }, ['project_id', 'task_id']),
+    activity: 'working',
+    label: 'Updating a task',
+    impl: async (a, ctx) => {
+      if (!projectOf(ctx.userId, String(a.project_id))) return { output: 'This project does not exist.' };
+      const b = a.bot_name ? botByName(ctx.userId, String(a.bot_name)) : undefined;
+      const ok = updateTask(String(a.project_id), String(a.task_id), { state: a.state ? String(a.state) : undefined, note: a.note ? String(a.note) : undefined, ...(b ? { botId: b.id } : {}) });
+      return { output: ok ? 'Updated.' : 'This task does not exist.' };
+    },
+  },
+  {
+    name: 'hand_over',
+    description: 'Hand a task of a project to another Bot of that project. A task can change hands only a few times: after that, ask the person instead of passing it on.',
+    parameters: obj({
+      project_id: { type: 'string' },
+      task_id: { type: 'string' },
+      bot_name: { type: 'string' },
+    }, ['project_id', 'task_id', 'bot_name']),
+    activity: 'messaging_named',
+    label: 'Handing over a task',
+    impl: async (a, ctx) => {
+      const target = botByName(ctx.userId, String(a.bot_name));
+      if (!target || target.kind === 'room') return { output: `No bot named "${a.bot_name}".` };
+      const task = db.prepare('SELECT title, note FROM project_tasks WHERE id=? AND project_id=?').get(String(a.task_id), String(a.project_id)) as any;
+      const r = handoff(ctx.userId, String(a.project_id), String(a.task_id), ctx.botId, target.id);
+      if (!r.ok) return { output: r.say, summary: r.escalate ? 'Asking the user' : undefined };
+      ctx.enqueueBotMessage(ctx.botId, target.id, `[Project ${a.project_id}] Your task: ${task?.title ?? ''}\n${task?.note ?? ''}`.trim(), ctx.depth + 1);
+      return { output: `Handed over to ${target.name}. Their reply comes back to you as a message.`, summary: `Handed a task to ${target.name}` };
     },
   },
   {
@@ -385,6 +517,11 @@ const ALL_TOOLS: ToolDef[] = [
       if (target.id === ctx.botId) return { output: 'That is you.' };
       if (target.kind === 'room') return { output: `"${target.name}" is a group chat; use post_to_group instead.` };
       if (ctx.depth >= 3) return { output: 'Too many hops between bots; answer the user directly instead.' };
+      const pair = [ctx.botId, target.id].sort().join(':');
+      const until = pairCooldown.get(pair) ?? 0;
+      if (Date.now() < until) return { output: `You just talked to ${target.name}. Wait ${Math.ceil((until - Date.now()) / 1000)} seconds before messaging it again.` };
+      pairCooldown.set(pair, Date.now() + 20_000);
+      audit(ctx.botId, ctx.userId, 'message-bot', `to ${target.name}`);
       ctx.enqueueBotMessage(ctx.botId, target.id, String(a.message), ctx.depth + 1);
       return { output: `Sent to ${target.name}. Their reply will come back to you as a message.`, summary: `Messaged ${target.name}` };
     },

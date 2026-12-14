@@ -55,7 +55,7 @@ export interface ComputerDetails {
   hibernation: { idleMinutes: number; viewers: number; dryRun: boolean };
 }
 
-export type BotPatch = Partial<Pick<Bot, 'name' | 'label' | 'description' | 'instructions' | 'avatarShape' | 'avatarColor' | 'effort' | 'mode'>>;
+export type BotPatch = Partial<Pick<Bot, 'name' | 'label' | 'description' | 'instructions' | 'avatarShape' | 'avatarColor' | 'effort' | 'mode' | 'persistent'>>;
 
 export const configApi = {
   settings: (botId: string) => req<BotSettingsBundle>('GET', `/bots/${botId}/settings`),
@@ -111,6 +111,32 @@ export const configApi = {
 
   files: (botId: string, path = '', wake = false) => req<LibraryListing>('GET', `/bots/${botId}/files?path=${encodeURIComponent(path)}${wake ? '&wake=1' : ''}`),
   downloadFile: (botId: string, path: string) => req<{ url: string }>('POST', `/bots/${botId}/files/download`, { path }),
+  /** Rename, move or delete a file or a folder of a Bot's own library. */
+  fileAction: (botId: string, a: { type: 'rename' | 'move' | 'delete'; path: string; name?: string; to?: string }) => req<{ ok: true; path?: string; trashKey?: string }>('POST', `/bots/${botId}/files/action`, a),
+  /** The projects this Bot takes part in, with their tasks and who does each one. */
+  botProjects: (botId: string) => req<{ projects: { id: string; name: string; leadBotId: string; leadName: string; closedAt: number | null; tasks: { id: string; title: string; note: string; state: string; botId: string | null; botName: string | null; handoffs: number }[] }[] }>('GET', `/bots/${botId}/projects`),
+  stopProject: (projectId: string) => req<{ ok: true }>('POST', `/projects/${projectId}/stop`),
+  /** The observer of a Bot: whether it watches, and with which model. */
+  observer: (botId: string) => req<{ enabled: boolean; model: string | null }>('GET', `/bots/${botId}/observer`),
+  setObserver: (botId: string, p: { enabled?: boolean; model?: string | null }) => req<{ enabled: boolean; model: string | null }>('POST', `/bots/${botId}/observer`, p),
+  /** The apps connected to the account, and whether this Bot may use each of them. */
+  botApps: (botId: string) => req<{ apps: { slug: string; name: string; logo: string; description: string; allowed: boolean }[] }>('GET', `/bots/${botId}/apps`),
+  /** Take an app away from this Bot, give it back, or disconnect it for the whole account. */
+  botApp: (botId: string, slug: string, body: { allowed?: boolean; disconnect?: boolean }) => req<{ ok: true; allowed?: boolean; disconnected?: boolean }>('POST', `/bots/${botId}/apps/${encodeURIComponent(slug)}`, body),
+  /** Give another Bot what this one knows. Nothing is ever replaced. */
+  transfer: (botId: string, body: { toBotId: string; skills: boolean; memories: boolean }) => req<{ ok: true; skills: number; memories: number }>('POST', `/bots/${botId}/transfer`, body),
+  /** Empty a Bot's library: its files, its folders and its trash. */
+  resetLibrary: (botId: string) => req<{ ok: true; files: number }>('POST', `/bots/${botId}/library/reset`),
+  /** A new Bot made from a backup file. */
+  importBackup: async (file: File) => {
+    const res = await fetch('/api/backups/import', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/zip' }, body: file });
+    if (!res.ok) {
+      let msg = res.statusText;
+      try { msg = ((await res.json()) as { error?: string }).error ?? msg; } catch { /* not json */ }
+      throw new ApiError(res.status, msg);
+    }
+    return res.json() as Promise<{ ok: true; bot: Bot }>;
+  },
 
   computerDetails: () => req<ComputerDetails>('GET', '/computer/details'),
   wake: () => req<{ computer: ComputerState }>('POST', '/computer/ensure'),

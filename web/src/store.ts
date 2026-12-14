@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Bot, ComputerState, LiveState, Routine, Row, RowReaction, ServerEvent, User } from '@shared/types';
-import { api, type Client, type Thread } from './lib/api';
+import { api, onSessionLost, type Client, type Thread } from './lib/api';
 import { OVERLAY_DETAILS } from './lib/responsive';
 
 export type ModalKind = 'create' | 'search' | 'apps' | 'group' | null;
@@ -37,6 +37,9 @@ interface State {
   /** Bumped on every `connections` event so open views can refetch. */
   connectionsVersion: number;
   sseConnected: boolean;
+  /** The observer's sentences per Bot, newest last. */
+  observer: Record<string, { text: string; at: number; error?: boolean }[]>;
+  observerOpen: boolean;
 
   detailsOpen: boolean;
   sidebarCollapsed: boolean;
@@ -81,6 +84,9 @@ const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { r
 const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
 const lsJson = <T,>(k: string, fallback: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? fallback; } catch { return fallback; } };
 
+// A lost app password or account session brings its own screen back, without closing the app.
+onSessionLost((kind) => useStore.setState(kind === 'gate' ? { gate: false } : { user: null }));
+
 export const useStore = create<State>((set, get) => ({
   user: null,
   client: null,
@@ -103,6 +109,8 @@ export const useStore = create<State>((set, get) => ({
   computer: null,
   connectionsVersion: 0,
   sseConnected: false,
+  observer: {},
+  observerOpen: false,
   // Below the three-column width the details panel covers the chat, so it starts closed there.
   detailsOpen: lsGet(LS_DETAILS) !== '0' && !(typeof window !== 'undefined' && window.matchMedia?.(OVERLAY_DETAILS).matches),
   sidebarCollapsed: lsGet(LS_SIDEBAR) === '1',
@@ -117,7 +125,9 @@ export const useStore = create<State>((set, get) => ({
       const { user, gate, gateRequired, devLogin, features, client, suggestion } = await api.me();
       set({ user, gate: gate !== false, gateRequired: !!gateRequired, devLogin, googleLogin: features?.googleLogin !== false, client: client ?? null, clientSuggestion: suggestion ?? null, authChecked: true });
     } catch {
-      set({ user: null, authChecked: true });
+      // The server could not be reached: this says nothing about who we are. Keep it, and let the
+      // connection banner say the app is offline instead of showing a sign-in form to someone signed in.
+      set({ authChecked: true });
     }
   },
 
@@ -233,6 +243,11 @@ export const useStore = create<State>((set, get) => ({
   handleEvent(ev) {
     const s = get();
     switch (ev.type) {
+      case 'observer': {
+        const list = [...(s.observer[ev.botId] ?? []), { text: ev.text, at: ev.at, error: ev.error }].slice(-40);
+        set({ observer: { ...s.observer, [ev.botId]: list } });
+        return;
+      }
       case 'hello':
       case 'ping':
         return;

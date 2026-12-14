@@ -26,6 +26,7 @@ import { attachmentNote, checkAttachments, saveUpload, UploadError } from './att
 import type { AvatarColor, AvatarShape, Toolkit } from './types.js';
 import { clientOf, clientSuggestion, createClientRow, deleteClientRow, signInLinks, updateClientRow } from './clients.js';
 import { getTemplate, listTemplates, templateCategories } from './marketplace.js';
+import { installBots, installPack, lastInstalls, listPacks } from './marketplace/teams.js';
 import { agentCount, createBot, UserError } from './bots.js';
 import { teachActive, teachRecord, teachStart, teachStop, teachWindow } from './teach.js';
 import { LIB_ROOT } from './library.js';
@@ -279,6 +280,35 @@ api.get('/marketplace/agents/:id', (c) => {
  * Add a ready-made agent: the bot with its look and instructions, then its skills and routines. If any
  * step fails the bot is taken away again, so the list never holds half an agent and the screen goes back.
  */
+/** A whole company in one click: the packs, what each one adds, and what was installed lately. */
+api.get('/marketplace/teams', (c) => {
+  const user = c.get('user');
+  return c.json({ teams: listPacks(), installs: lastInstalls(user.id), room: screensFor(user.id), bots: agentCount(user.id) });
+});
+
+api.post('/marketplace/teams/:id/install', (c) => {
+  const user = c.get('user');
+  try {
+    const r = installPack(user.id, c.req.param('id'), screensFor(user.id));
+    return c.json({ ok: true, installId: r.installId, added: r.created.length, skipped: r.skipped.length, reason: r.reason ?? null, bots: r.created.map((id) => getBot(id)).filter(Boolean) });
+  } catch (e: any) {
+    return c.json({ error: e?.message ?? 'This team could not be added.' }, e instanceof UserError ? 409 : 500);
+  }
+});
+
+/** Take back a whole installation: every Bot it added goes. */
+api.post('/marketplace/teams/:installId/undo', async (c) => {
+  const user = c.get('user');
+  try {
+    const ids = installBots(user.id, c.req.param('installId'));
+    for (const id of ids) await destroyBot(getBotRow(id) ?? { id, kind: 'agent', user_id: user.id }).catch(() => {});
+    hub.emit(user.id, { type: 'roster' });
+    return c.json({ ok: true, removed: ids.length });
+  } catch (e: any) {
+    return c.json({ error: e?.message ?? 'This could not be undone.' }, 409);
+  }
+});
+
 api.post('/marketplace/agents/:id/install', async (c) => {
   const user = c.get('user');
   const t = getTemplate(c.req.param('id'));
@@ -378,7 +408,7 @@ api.patch('/bots/:id', async (c) => {
   const b = adminBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   const p = await c.req.json();
-  const cols: Record<string, string> = { name: 'name', label: 'label', description: 'description', instructions: 'instructions', avatarShape: 'avatar_shape', avatarColor: 'avatar_color', mode: 'mode', effort: 'effort', pinned: 'pinned', hidden: 'hidden', voice: 'voice', voiceSpeed: 'voice_speed', voiceLanguage: 'voice_language' };
+  const cols: Record<string, string> = { name: 'name', label: 'label', description: 'description', instructions: 'instructions', avatarShape: 'avatar_shape', avatarColor: 'avatar_color', mode: 'mode', effort: 'effort', persistent: 'persistent', pinned: 'pinned', hidden: 'hidden', voice: 'voice', voiceSpeed: 'voice_speed', voiceLanguage: 'voice_language' };
   for (const [k, col] of Object.entries(cols)) {
     if (p[k] !== undefined) db.prepare(`UPDATE bots SET ${col}=?, updated_at=? WHERE id=?`).run(typeof p[k] === 'boolean' ? (p[k] ? 1 : 0) : p[k], now(), b.id);
   }

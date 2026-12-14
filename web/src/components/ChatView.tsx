@@ -131,6 +131,7 @@ export function ChatView() {
             </button>
           )}
           {/* Sharing is the owner's: a guest has nothing to share. */}
+          {!bot.shared && <button type="button" className="share-btn" onClick={() => useStore.setState({ observerOpen: true })}>{t('Observer')}</button>}
           {!bot.shared && <button type="button" className="share-btn" onClick={() => useConfigUI.getState().openShare(bot.id)}>{t('Share')}</button>}
         </div>
       </header>

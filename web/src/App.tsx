@@ -11,6 +11,9 @@ import { Sidebar } from './components/Sidebar';
 import { SignIn } from './components/SignIn';
 import { Gate } from './components/Gate';
 import { UpdateBanner } from './components/UpdateBanner';
+import { ConnectionBanner } from './components/ConnectionBanner';
+import { ObserverPanel } from './components/ObserverPanel';
+import { GuidedTour } from './components/tour/GuidedTour';
 import { UndoDelete } from './components/UndoDelete';
 import { TeachBar } from './components/TeachBar';
 import { ClientOnboarding } from './components/ClientOnboarding';
@@ -156,6 +159,7 @@ function Shell() {
   return (
     <div className={`app${collapsed ? ' is-sidebar-collapsed' : ''}${detailsOpen && hasBot && view === 'chat' ? ' has-details' : ''}${navOpen ? ' is-nav-open' : ''}`}>
       <UpdateBanner />
+      <ConnectionBanner />
       <Sidebar />
       {/* Backdrops for the drawers; responsive.css shows them only at the widths where the sidebar or the details panel floats. */}
       {navOpen && <div className="app__backdrop app__backdrop--nav" onClick={() => useStore.setState({ navOpen: false })} aria-hidden />}
@@ -165,6 +169,7 @@ function Shell() {
       </ErrorBoundary>
       {detailsOpen && hasBot && view === 'chat' && <div className="app__backdrop app__backdrop--details" onClick={() => useStore.setState({ detailsOpen: false })} aria-hidden />}
       {detailsOpen && hasBot && view === 'chat' && <DetailsPanel />}
+      <ObserverPanel />
       <ErrorBoundary silent>
         <Toasts />
         {modal === 'create' && <CreateBotModal />}
@@ -180,7 +185,16 @@ function Shell() {
   );
 }
 
+/**
+ * The guided tour is a public page: it is shown before anything else, so it never asks for a
+ * password and never calls the server.
+ */
 export function App() {
+  if (typeof location !== 'undefined' && location.pathname.startsWith('/visite')) return <GuidedTour />;
+  return <AppShell />;
+}
+
+function AppShell() {
   const authChecked = useStore((s) => s.authChecked);
   const user = useStore((s) => s.user);
   const gate = useStore((s) => s.gate);

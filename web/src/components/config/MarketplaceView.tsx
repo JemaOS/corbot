@@ -10,7 +10,7 @@ import { configApi, type LibrarySkill } from '../../lib/configApi';
 import { useConfigUI } from '../../configStore';
 import { tn, tx, useT } from '../../i18n';
 import { useStore } from '../../store';
-import { Bot as BotIcon, BookOpen, LayoutGrid } from 'lucide-react';
+import { Bot as BotIcon, BookOpen, LayoutGrid, Users } from 'lucide-react';
 import { ToolkitLogo } from '../ToolkitLogo';
 import { AppsBrowser } from './marketplace/AppsBrowser';
 import '../../styles/config.css';
@@ -51,7 +51,7 @@ const CATEGORY_LABEL: Record<string, string> = {
 const SECTION_LIMIT = 8;
 
 type Filter = 'all' | 'verified' | 'public';
-type Section = 'apps' | 'agents' | 'skills';
+type Section = 'apps' | 'agents' | 'skills' | 'teams';
 type SkillFilter = 'all' | 'verified' | 'imported';
 
 function useCatalog() {
@@ -164,6 +164,83 @@ function AgentDialog({ id, onClose, onAdded }: { id: string; onClose: () => void
         <button type="button" className="btn btn--primary btn--sm" onClick={add} disabled={!agent || busy}>{busy ? t('Adding…') : t('Add this agent')}</button>
       </div>
     </Modal>
+  );
+}
+
+
+/** A whole company in one click: the packs, what each one adds, and the way back. */
+function TeamsSection() {
+  const t = useT();
+  const [data, setData] = useState<Awaited<ReturnType<typeof api.marketplaceTeams>> | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  const load = () => { api.marketplaceTeams().then(setData).catch(() => setData({ teams: [], installs: [], room: 0, bots: 0 })); };
+  useEffect(() => { load(); }, []);
+
+  const install = async (id: string) => {
+    setBusy(id); setNote(null);
+    try {
+      const r = await api.installTeam(id);
+      const st = useStore.getState();
+      st.set({ bots: [...st.bots, ...r.bots.filter((b) => !st.bots.some((x) => x.id === b.id))] });
+      setNote(r.skipped ? t('{n} Bots added. {m} could not be: {reason}', { n: r.added, m: r.skipped, reason: r.reason ?? '' }) : t('{n} Bots added.', { n: r.added }));
+      load();
+    } catch (e) { setNote((e as Error).message); }
+    finally { setBusy(null); }
+  };
+
+  const undo = async (installId: string) => {
+    setBusy(installId); setNote(null);
+    try {
+      const r = await api.undoTeam(installId);
+      await useStore.getState().loadBots();
+      setNote(t('{n} Bots removed.', { n: r.removed }));
+      load();
+    } catch (e) { setNote((e as Error).message); }
+    finally { setBusy(null); }
+  };
+
+  return (
+    <>
+      <div className="mp-section__head">
+        <div>
+          <h2 className="mp-section__title">{t('Teams')}</h2>
+          <p className="mp-section__sub">{t('A whole company in one click: every Bot a team needs, added together.')}</p>
+        </div>
+      </div>
+      {note && <div className="cfg-hint">{note}</div>}
+      <div className="mp-grid">
+        {(data?.teams ?? []).map((team) => (
+          <article key={team.id} className="mp-card">
+            <div className="mp-card__head">
+              <div className="mp-card__titles"><div className="mp-card__name">{team.name}</div></div>
+              <button type="button" className="btn btn--secondary btn--sm" onClick={() => install(team.id)} disabled={busy === team.id || !team.agents.length}>
+                {busy === team.id ? t('Adding…') : t('Add')}
+              </button>
+            </div>
+            <p className="mp-card__desc">{team.description}</p>
+            <ul className="mp-card__members">
+              {team.agents.map((a) => <li key={a.id}>{a.name}</li>)}
+            </ul>
+          </article>
+        ))}
+      </div>
+      {(data?.installs ?? []).length > 0 && (
+        <section className="mp__section">
+          <div className="section-label">{t('Installed teams')}</div>
+          {data!.installs.map((i) => (
+            <div key={i.id} className="cfg-row">
+              <div className="cfg-row__text">
+                <div className="cfg-row__title">{data!.teams.find((x) => x.id === i.packId)?.name ?? i.packId}</div>
+                <div className="cfg-row__sub">{tn('{n} Bot', '{n} Bots', i.bots)}</div>
+              </div>
+              <button type="button" className="cfg-btn cfg-btn--ghost-danger" onClick={() => undo(i.id)} disabled={busy === i.id}>{t('Undo')}</button>
+            </div>
+          ))}
+        </section>
+      )}
+    </>
   );
 }
 
@@ -495,7 +572,7 @@ export function MarketplaceView() {
       </header>
       <div className="mp__body">
         <nav className="mp-nav" aria-label={t('Marketplace')}>
-          {([['apps', t('Apps'), LayoutGrid], ['agents', t('Agents'), BotIcon], ['skills', t('Skills'), BookOpen]] as [Section, string, typeof LayoutGrid][]).map(([id, label, Icon]) => (
+          {([['apps', t('Apps'), LayoutGrid], ['agents', t('Agents'), BotIcon], ['skills', t('Skills'), BookOpen], ['teams', t('Teams'), Users]] as [Section, string, typeof LayoutGrid][]).map(([id, label, Icon]) => (
             <button key={id} type="button" className={`mp-nav__item${section === id ? ' is-active' : ''}`} onClick={() => setSection(id)} aria-current={section === id || undefined}>
               <Icon size={17} strokeWidth={1.7} aria-hidden />
               <span className="mp-nav__text">{label}</span>
@@ -518,6 +595,7 @@ export function MarketplaceView() {
             )}
             {section === 'agents' && <AgentsSection />}
             {section === 'skills' && <SkillsSection />}
+            {section === 'teams' && <TeamsSection />}
           </div>
         </div>
       </div>

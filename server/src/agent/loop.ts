@@ -4,7 +4,8 @@ import { hub } from '../lib/hub.js';
 import { appendRow, emitBot, getBotRow, getLive, getRow, setLive, updateRow } from '../store.js';
 import type { ActivityKind, MessageBody, ToolCallBody } from '../types.js';
 import { toolkitInfo } from '../composio.js';
-import { screenForWork } from '../computer.js';
+import { screenForWork, focusScreen } from '../computer.js';
+import { emit } from '../observer/bus.js';
 import { configProvider, engineFor } from '../engine.js';
 import { canUse } from '../access.js';
 import { env } from '../env.js';
@@ -31,31 +32,71 @@ export type Trigger =
 // ---------- per-bot serial queue ----------
 
 const queues = new Map<string, Promise<void>>();
-/** Past this many tool calls in one turn, the turn is stopped: a Bot that loops is not working. */
-const MAX_STEPS = 80;
 
-const aborts = new Map<string, AbortController>();
+/** What a stop has to reach: the turn that is running, and the run the engine is still on. */
+interface Running { ctrl: AbortController; engine?: { url: string; key: string }; responseId?: string | null; runId?: string | null }
+const aborts = new Map<string, Running>();
+/** Bumped on every stop: a turn that was queued before it must not start. */
+const stopGen = new Map<string, number>();
+const genOf = (botId: string) => stopGen.get(botId) ?? 0;
+/** After a stop, what arrives on its own (a reply from another Bot, a routine) must not start the bot again. */
+const quietUntil = new Map<string, number>();
+const STOP_QUIET_MS = 60_000;
+const onItsOwn = (t: Trigger) => t.type === 'bot' || t.type === 'routine';
 
 export function enqueue(botId: string, trigger: Trigger) {
   // A new message from the user supersedes whatever is waiting for their approval.
   if (trigger.type === 'user') expireApprovals(botId);
+  if (onItsOwn(trigger) && Date.now() < (quietUntil.get(botId) ?? 0)) return;
+  const gen = genOf(botId);
   const prev = queues.get(botId) ?? Promise.resolve();
-  const next = prev.then(() => runTurn(botId, trigger)).catch((e) => console.error('[agent] turn failed', botId, e));
+  const next = prev.then(() => (genOf(botId) === gen ? runTurn(botId, trigger) : undefined)).catch((e) => console.error('[agent] turn failed', botId, e));
   queues.set(botId, next);
   next.finally(() => { if (queues.get(botId) === next) queues.delete(botId); });
 }
 
 /** Like enqueue, but resolves when the turn is over. Used by workflows, which run their steps one after the other. */
 export function enqueueAndWait(botId: string, trigger: Trigger): Promise<void> {
+  if (onItsOwn(trigger) && Date.now() < (quietUntil.get(botId) ?? 0)) return Promise.resolve();
+  const gen = genOf(botId);
   const prev = queues.get(botId) ?? Promise.resolve();
-  const next = prev.then(() => runTurn(botId, trigger)).catch((e) => console.error('[agent] turn failed', botId, e));
+  const next = prev.then(() => (genOf(botId) === gen ? runTurn(botId, trigger) : undefined)).catch((e) => console.error('[agent] turn failed', botId, e));
   queues.set(botId, next);
   next.finally(() => { if (queues.get(botId) === next) queues.delete(botId); });
   return next;
 }
 
-export function interrupt(botId: string) {  expireApprovals(botId);
-  aborts.get(botId)?.abort();
+/**
+ * Stop the bot. Three things have to happen, or it looks like it keeps working: the turn that is
+ * running is aborted, everything already queued for it is dropped, and the engine is told to drop
+ * the run it is still on (its tools act on the screen long after our stream is closed).
+ */
+export function interrupt(botId: string) {
+  expireApprovals(botId);
+  stopGen.set(botId, genOf(botId) + 1);
+  quietUntil.set(botId, Date.now() + STOP_QUIET_MS);
+  const live = aborts.get(botId);
+  if (!live) return;
+  live.ctrl.abort();
+  if (live.engine) void cancelRun(live.engine, live.responseId, live.runId);
+}
+
+/** Best effort: engines differ, and a refusal must never turn a stop into an error. */
+async function cancelRun(engine: { url: string; key: string }, responseId?: string | null, runId?: string | null) {
+  const tries = [
+    responseId ? `${engine.url}/v1/responses/${encodeURIComponent(responseId)}/cancel` : null,
+    runId ? `${engine.url}/v1/runs/${encodeURIComponent(runId)}/cancel` : null,
+  ].filter(Boolean) as string[];
+  for (const url of tries) {
+    try {
+      await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(engine.key ? { authorization: `Bearer ${engine.key}` } : {}) },
+        body: '{}',
+        signal: AbortSignal.timeout(5000),
+      });
+    } catch { /* this engine does not stop that way; the abort already ended our side */ }
+  }
 }
 
 /** Run a job in the bot's serial queue, after any running turn. */
@@ -353,13 +394,21 @@ function captionFrom(reasoning: string): string | null {
 
 /** Hermes' own tool lookup (it loads rarely used tools on demand). */
 const TOOLBOX = new Set(['tool_search', 'tool_describe']);
+/** Tools whose result shows on the Bot's screen: after one of them, what changed has to be in front. */
+const ON_SCREEN = new Set(['computer_use', 'terminal', 'process', 'execute_code', 'show_on_screen']);
+
+/** Persistent mode: the Bot goes on by itself until it says the work is done. */
+const PERSISTENT_MAX_MS = 2 * 60 * 60_000;
+const PERSISTENT_PROMPT = '[Persistent mode] Keep working on the task until you judge it finished: look at what is done, do the next step, and go on. When the work is finished, reply with exactly DONE and nothing else.';
+/** When the current stretch of persistent work started, per Bot. */
+const chains = new Map<string, number>();
 
 async function runTurn(botId: string, trigger: Trigger) {
   const bot = getBotRow(botId);
   if (!bot || bot.kind === 'room') return;
   const userId: string = bot.user_id;
   const ctrl = new AbortController();
-  aborts.set(botId, ctrl);
+  aborts.set(botId, { ctrl });
   const turn: Turn = { botId, userId, depth: trigger.type === 'bot' ? trigger.depth : 0, silent: false, tools: [], outcomes: new Map() };
   turns.set(botId, turn);
   setLive(botId, { isRunning: true, activity: { kind: 'thinking', since: now() }, awaiting: null, startedAt: now(), caption: null, steps: 0 });
@@ -375,9 +424,11 @@ async function runTurn(botId: string, trigger: Trigger) {
     else updateRow(botId, msgSeq, b);
     lastFlush = Date.now();
   };
+  let lastAnswer = '';
   const closeMessage = () => {
     if (msgSeq === null) return;
     if (text.trim()) {
+      lastAnswer = text.trim();
       flush(false);
       db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
     } else updateRow(botId, msgSeq, { type: 'message', role: 'assistant', text: '', streaming: false });
@@ -387,6 +438,7 @@ async function runTurn(botId: string, trigger: Trigger) {
   const say = (t: string) => {
     if (turn.silent || !t.trim()) return;
     closeMessage();
+    lastAnswer = t.trim();
     appendRow(botId, 'message', { type: 'message', role: 'assistant', text: t.trim(), streaming: false });
     db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
     wroteText = true;
@@ -402,7 +454,6 @@ async function runTurn(botId: string, trigger: Trigger) {
   };
   const outputsSeen = new Set<string>();
   let steps = 0;
-  let looped = false;
   let failed = false;
   let failure: string | null = null;
   const startedAt = Date.now();
@@ -413,6 +464,8 @@ async function runTurn(botId: string, trigger: Trigger) {
     // The screen first: the engine's browser and computer tools point at it.
     await screenForWork(userId, botId).catch((e) => console.warn(`[computer] screen not ready for ${botId}: ${e?.message ?? e}`));
     const engine = await engineFor(botId);
+    const running = aborts.get(botId);
+    if (running && running.ctrl === ctrl) running.engine = { url: engine.url, key: engine.key };
     if (ctrl.signal.aborted) throw new Error('interrupted');
 
     let input = triggerText(trigger);
@@ -447,6 +500,8 @@ async function runTurn(botId: string, trigger: Trigger) {
 
     for await (const ev of sseEvents(res.body)) {
       const d = ev.data;
+      // Remember what the engine calls this run, so a stop can ask it to drop the run.
+      if (running && typeof d?.response?.id === 'string') running.responseId = d.response.id;
       switch (ev.type) {
         case 'response.output_text.delta': {
           if (turn.silent || typeof d.delta !== 'string') break;
@@ -471,6 +526,7 @@ async function runTurn(botId: string, trigger: Trigger) {
 
         case 'approval.request': {
           // The engine asks the person before a call goes ahead; the turn keeps streaming meanwhile.
+          if (running && typeof d?.run_id === 'string') running.runId = d.run_id;
           void engineApproval(botId, userId, d, engine);
           break;
         }
@@ -501,8 +557,7 @@ async function runTurn(botId: string, trigger: Trigger) {
             const row = appendRow(botId, 'tool-call', { type: 'tool-call', callId: String(item.call_id ?? item.id ?? ''), name, label: act.label, status: 'running', args } satisfies ToolCallBody);
             turn.tools.push({ seq: row.seq, callId: String(item.call_id ?? item.id ?? ''), name, claimed: false, done: false });
             steps++;
-            // A turn that never ends helps nobody: past this many tool calls it is stopped, and said why.
-            if (steps > MAX_STEPS && !ctrl.signal.aborted) { looped = true; ctrl.abort(); }
+            void emit({ type: 'TOOL_CALL', payload: { botId, name, label: act.label, phase: 'start' }, timestamp: Date.now() });
             const kind: ActivityKind = name === 'send_to_bot' ? 'messaging_named' : act.kind;
             const detail = name === 'send_to_bot' ? String(args?.bot_name ?? '') || undefined : act.detail;
             // A call that is waiting for the user keeps its "waiting for you" state.
@@ -556,6 +611,11 @@ async function runTurn(botId: string, trigger: Trigger) {
           const guess = readOutcome(item);
           patchToolRow(botId, ref.seq, told?.status && told.status !== 'running' ? told : { status: guess.status, summary: told?.summary ?? guess.summary });
           if (!getLive(botId).awaiting) setLive(botId, { activity: { kind: 'thinking', since: now() } });
+          // What the Bot just did on its computer has to be in front of the person watching: a call
+          // that acted on a tab nobody sees looks like a Bot that does nothing.
+          if (ON_SCREEN.has(ref.name) || ref.name.startsWith('browser_')) void focusScreen(userId, botId).catch(() => {});
+          void emit({ type: 'TOOL_CALL', payload: { botId, name: ref.name, label: ref.name, phase: 'end', summary: guess.summary ?? undefined }, timestamp: Date.now() });
+          void emit({ type: 'STEP_CHANGE', payload: { botId, kind: 'thinking' }, timestamp: Date.now() });
         }
       }
     }
@@ -566,8 +626,8 @@ async function runTurn(botId: string, trigger: Trigger) {
     closeMessage();
     appendRow(botId, 'notice', {
       type: 'notice',
-      text: looped ? `Stopped after ${steps} steps: the Bot was going in circles.` : stopped ? 'Stopped.' : `Something went wrong: ${e?.message ?? e}`,
-      tone: looped || stopped ? 'info' : 'error',
+      text: stopped ? 'Stopped.' : `Something went wrong: ${e?.message ?? e}`,
+      tone: stopped ? 'info' : 'error',
     });
     if (!stopped) console.error('[agent]', botId, e);
   } finally {
@@ -595,11 +655,27 @@ async function runTurn(botId: string, trigger: Trigger) {
         console.warn('[usage] could not record this turn', e?.message ?? e);
       }
     }
-    if (aborts.get(botId) === ctrl) aborts.delete(botId);
+    if (aborts.get(botId)?.ctrl === ctrl) aborts.delete(botId);
     if (turns.get(botId) === turn) turns.delete(botId);
     // An approval asked for outside this turn may still be waiting; leave its state alone.
+    void emit({ type: 'STEP_CHANGE', payload: { botId, kind: failed ? 'failed' : 'done', done: true }, timestamp: Date.now() });
     if (!pendingApprovals(botId).length) setLive(botId, { isRunning: false, activity: null, awaiting: null, startedAt: null, caption: null });
     else setLive(botId, { isRunning: false, caption: null });
     emitBot(botId);
+  }
+
+  // Persistent mode: the Bot goes on by itself until it says the work is done, or someone stops it.
+  if (bot.persistent && !failed && !ctrl.signal.aborted && !/^\s*DONE\s*$/m.test(lastAnswer)) {
+    const since = trigger.type === 'user' ? startedAt : (chains.get(botId) ?? startedAt);
+    chains.set(botId, since);
+    if (Date.now() - since > PERSISTENT_MAX_MS) {
+      chains.delete(botId);
+      appendRow(botId, 'notice', { type: 'notice', text: 'Persistent mode stopped after two hours. Ask again if it should go on.', tone: 'info' });
+      emitBot(botId);
+    } else {
+      enqueue(botId, { type: 'system', text: PERSISTENT_PROMPT });
+    }
+  } else {
+    chains.delete(botId);
   }
 }

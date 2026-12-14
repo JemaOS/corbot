@@ -95,3 +95,57 @@
 
 /* The pages come after the Bots in the sidebar: the Bots are what the person works with. */
 .sidebar__islands { margin-top: 12px; padding-top: 10px; border-top: 0.5px solid var(--color-border-tertiary); display: flex; flex-direction: column; gap: 2px; }
+
+/* ---------- the app lost the server: say it, do not leave a frozen-looking screen ---------- */
+.conn-banner {
+  position: fixed; top: calc(10px + var(--safe-t, 0px)); left: 50%; transform: translateX(-50%); z-index: 320;
+  display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 6px 12px;
+  border-radius: var(--radius-full); background: #1C1C1CEB; color: #FFFFFF; font-size: 13px; line-height: 18px; white-space: nowrap;
+  box-shadow: 0 8px 28px #00000059, inset 0 0 0 0.5px #FFFFFF24;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.conn-banner__dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: #F5A524; }
+.conn-banner__sub { color: #FFFFFF99; overflow: hidden; text-overflow: ellipsis; }
+.conn-banner .link-btn { color: #FFFFFF; }
+
+/* ---------- the observer: what the agent is doing, said in one sentence ---------- */
+.observer-panel {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(360px, 100vw); z-index: 260;
+  display: flex; flex-direction: column; background: var(--color-bg-primary);
+  border-left: 0.5px solid var(--color-border-tertiary); box-shadow: -8px 0 32px #00000026;
+}
+.observer-panel__head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 0.5px solid var(--color-border-tertiary); }
+.observer-panel__title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
+.observer-panel__body { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.observer-panel__hint { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-tertiary); }
+.observer-panel__empty { font-size: 13px; color: var(--color-text-tertiary); }
+.observer-panel__line { font-size: 13px; line-height: 18px; color: var(--color-text-primary); }
+.observer-panel__line.is-error { color: var(--color-text-tertiary); font-style: italic; }
+.observer-panel__time { display: block; margin-top: 2px; font-size: 11px; color: var(--color-text-tertiary); }
+.observer-panel__foot { padding: 10px 14px; border-top: 0.5px solid var(--color-border-tertiary); }
+
+/* ---------- the guided tour: a public page where everything is made up ---------- */
+.tour { min-height: 100vh; display: flex; flex-direction: column; background: var(--color-bg-primary); color: var(--color-text-primary); }
+.tour__banner { padding: 8px 14px; text-align: center; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; background: var(--color-bg-tertiary); color: var(--color-text-secondary); }
+.tour__lang { position: absolute; top: 40px; right: 14px; z-index: 5; }
+.tour__body { flex: 1; display: grid; grid-template-columns: 180px 1fr min(360px, 90vw); gap: 16px; padding: 16px; min-height: 0; }
+.tour__side { display: flex; flex-direction: column; gap: 4px; }
+.tour__item { padding: 8px 12px; border-radius: 8px; text-align: left; font-size: 13px; }
+.tour__item.is-active { background: var(--color-bg-hover); font-weight: 600; }
+.tour__item.is-next { box-shadow: 0 0 0 1.5px var(--color-primary); }
+.tour__main { min-width: 0; overflow-y: auto; padding-bottom: 140px; }
+.tour__card { border: 0.5px solid var(--color-border-tertiary); border-radius: 12px; padding: 12px; }
+.tour__row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-top: 0.5px solid var(--color-border-tertiary); }
+.tour__row:first-of-type { border-top: 0; }
+.tour__row.is-done { opacity: .65; }
+.tour__row-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; }
+.tour__row-sub { font-size: 12px; color: var(--color-text-secondary); }
+.tour__empty { padding: 40px 12px; text-align: center; color: var(--color-text-tertiary); font-size: 13px; }
+.tour__observer { position: static; width: auto; box-shadow: none; border: 0.5px solid var(--color-border-tertiary); border-radius: 12px; }
+.tour__bubble { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); z-index: 300; padding: 12px 14px; border-radius: 14px; background: var(--color-bg-primary); border: 0.5px solid var(--color-border-tertiary); box-shadow: 0 10px 40px #00000033; display: flex; flex-direction: column; gap: 8px; }
+.tour__bubble-text { font-size: 14px; line-height: 20px; }
+.tour__bubble-friction { font-size: 12px; line-height: 16px; color: var(--color-text-secondary); border-left: 2px solid var(--color-border-secondary); padding-left: 8px; }
+.tour__bubble-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.tour__form { display: flex; gap: 8px; }
+.tour__form .text-input { flex: 1; min-width: 0; }
+@media (max-width: 860px) { .tour__body { grid-template-columns: 1fr; } .tour__observer { display: none; } }

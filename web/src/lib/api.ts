@@ -8,6 +8,14 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
+/**
+ * The app password or the account session can end while the app is open (the server restarted, the
+ * cookie expired). Whoever shows the right screen registers here; nothing else has to know.
+ */
+export type SessionLost = (kind: 'gate' | 'unauthenticated') => void;
+let sessionLost: SessionLost | null = null;
+export function onSessionLost(fn: SessionLost) { sessionLost = fn; }
+
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
@@ -18,6 +26,7 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   if (!res.ok) {
     let msg = res.statusText;
     try { msg = ((await res.json()) as { error?: string }).error ?? msg; } catch { /* not json */ }
+    if (res.status === 401 && (msg === 'gate' || msg === 'unauthenticated')) sessionLost?.(msg);
     throw new ApiError(res.status, msg);
   }
   if (res.status === 204) return undefined as T;
@@ -141,6 +150,9 @@ export const api = {
   marketplaceAgents: () => req<{ agents: AgentTemplateSummary[]; categories: string[] }>('GET', '/marketplace/agents'),
   marketplaceAgent: (id: string) => req<{ agent: AgentTemplate }>('GET', `/marketplace/agents/${id}`),
   installMarketplaceAgent: (id: string, name?: string) => req<{ bot: Bot; skills: number; routines: number }>('POST', `/marketplace/agents/${id}/install`, name ? { name } : {}),
+  marketplaceTeams: () => req<{ teams: { id: string; name: string; description: string; agents: { id: string; name: string; label: string; description: string }[]; missing: string[] }[]; installs: { id: string; packId: string; bots: number; createdAt: number }[]; room: number; bots: number }>('GET', '/marketplace/teams'),
+  installTeam: (id: string) => req<{ ok: true; installId: string; added: number; skipped: number; reason: string | null; bots: Bot[] }>('POST', `/marketplace/teams/${id}/install`),
+  undoTeam: (installId: string) => req<{ ok: true; removed: number }>('POST', `/marketplace/teams/${installId}/undo`),
   markRead: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/read`),
   rows: (id: string) => req<{ generation: number; rows: Row[] }>('GET', `/bots/${id}/rows`),
   send: (id: string, text: string, attachments: Attachment[] = [], quoteSeq?: number) => req<{ row: Row }>('POST', `/bots/${id}/messages`, { text, attachments, quoteSeq }),

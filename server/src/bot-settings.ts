@@ -6,6 +6,7 @@ import { newId } from './lib/ids.js';
 import type { AuthVars } from './lib/auth.js';
 import { emitBot, getBot, getBotRow } from './store.js';
 import { syncPersona } from './engine.js';
+import { readyScreen } from './computer.js';
 import { createBot, UserError } from './bots.js';
 
 /** What a Bot may do on its own: nothing that changes anything, only after an approval, or anything. */
@@ -83,7 +84,7 @@ export function registerBotSettings(api: Hono<AuthVars>, ownBot: (userId: string
   });
 
   /** A copy of a Bot: its look, its instructions and its skills. Routines are not copied: they would run twice. */
-  api.post('/bots/:id/duplicate', (c) => {
+  api.post('/bots/:id/duplicate', async (c) => {
     const b = ownBot(c.get('user').id, c.req.param('id'));
     if (!b) return c.json({ error: 'not found' }, 404);
     // Changing what a Bot is allowed to do is the owner's call.
@@ -102,6 +103,9 @@ export function registerBotSettings(api: Hono<AuthVars>, ownBot: (userId: string
         db.prepare('INSERT INTO skills(id,bot_id,name,description,body,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(newId('skl'), copy.id, s.name, s.description ?? '', s.body, now(), now());
       }
       db.prepare('UPDATE bots SET access=? WHERE id=?').run(accessOf(b.id), copy.id);
+      // A copy gets a screen of its own now, dressed as its own computer. Waiting for its first turn
+      // would leave it with no screen at all, and the person would be looking at the one they left.
+      await readyScreen(c.get('user').id, copy.id, { redress: true }).catch((e) => console.warn('[computer] the copy has no screen yet', e?.message ?? e));
       emitBot(copy.id);
       return c.json({ bot: getBot(copy.id) });
     } catch (e: any) {

@@ -5,7 +5,7 @@ import { useStore } from './store';
 /** UI state for bot settings, app settings, the Tasks view and the theme. Kept apart from store.ts on purpose. */
 
 export type Theme = 'system' | 'light' | 'dark';
-export type BotSettingsTab = 'general' | 'skills' | 'memories' | 'routines';
+export type BotSettingsTab = 'general' | 'skills' | 'memories' | 'routines' | 'apps' | 'projects' | 'data';
 export type AppSection = 'general' | 'computer' | 'permissions' | 'apps' | 'webhooks' | 'status' | 'diagnostics' | 'account' | 'clients';
 
 interface ConfigUI {

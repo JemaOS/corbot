@@ -381,3 +381,12 @@ export async function refreshComputer(userId: string): Promise<ComputerState> {
   }
   return computerState(userId);
 }
+
+/**
+ * Bring what the Bot is working on to the front of its screen, so the person watching sees it.
+ * `want` names a browser tab (by part of its title or address) when the Bot works in the browser.
+ */
+export async function focusScreen(userId: string, botId: string, want: { title?: string; url?: string } = {}): Promise<{ window: string; tab: string | null }> {
+  const s = await screenFor(userId, botId);
+  return screens.focus(s.screenId, want);
+}

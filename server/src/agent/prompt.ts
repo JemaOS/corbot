@@ -3,6 +3,7 @@ import { getBotRow, listRoutines } from '../store.js';
 import { composioOn, connectedToolkits } from '../composio.js';
 import { env } from '../env.js';
 import { LIBRARY_ROOT } from './tools.js';
+import { MAX_HANDOFFS, leadsProject, rosterFor } from '../projects.js';
 
 /**
  * What the app adds to the agent's own system prompt on every turn (sent as `instructions`).
@@ -18,9 +19,8 @@ export async function instructionsFor(userId: string, botId: string): Promise<st
   const owner = user?.name ?? 'the user';
   const primaryEngine = bot.engine === 'primary';
 
-  const team = (db.prepare("SELECT name, label, is_primary FROM bots WHERE user_id=? AND id<>? AND COALESCE(hidden,0)=0 AND COALESCE(kind,'agent')<>'room' ORDER BY created_at").all(userId, botId) as any[])
-    .map((b) => `- ${b.name}${b.label ? ` (${b.label})` : ''}${b.is_primary ? ' [main point of contact]' : ''}`)
-    .join('\n');
+  // The lead of a project sees what the others can do; everyone else only sees who is there.
+  const team = rosterFor(userId, botId, leadsProject(botId));
   const groups = (db.prepare("SELECT name FROM bots WHERE user_id=? AND kind='room' AND members LIKE ? ORDER BY created_at").all(userId, `%${botId}%`) as any[]).map((g) => g.name).join(', ');
   const skills = (db.prepare('SELECT name, body FROM skills WHERE bot_id=? ORDER BY created_at').all(botId) as any[]).map((s) => `### ${s.name}\n${s.body}`).join('\n\n');
   const routines = listRoutines(botId).map((r) => `- ${r.name} (${r.id}): ${r.enabled ? r.description : 'paused'}; ${r.prompt.slice(0, 120)}`).join('\n');
@@ -51,14 +51,19 @@ ${composioOn ? `- Connected apps (Gmail, Calendar, Slack, GitHub, Notion and man
 - create_task and update_task track work ${owner} asked for, so they can see what is in progress.
 - For anything on a schedule that ${owner} should see and control in the app, use create_routine${composioOn ? ' (or create_event_routine for "whenever X happens in an app")' : ''}, not a private cron job.
 - send_to_bot hands work to another agent on the team or asks them something. Their reply comes back to you as a message. post_to_group posts into a group chat you belong to.
+- need_help says whether the work needs another Bot, and which one: call it first when a task looks bigger than you. create_project starts a project (a group chat and a task list you share) with you as the lead; add_project_task, update_project_task, hand_over and project_tasks run it. A task changes hands only ${MAX_HANDOFFS} times: after that, ask ${owner} instead of passing it on.
 - stay_silent ends a turn without telling ${owner} anything. Use it for routines, check-ins and agent-to-agent exchanges that produced nothing worth their attention.
 
 ## Your computer
 You have your own screen on a Linux computer shared by the team: a desktop with your own browser. ${owner} can watch it live in the app and can take over the mouse and keyboard. Use your browser and computer tools for sites that have no connected app. Stay on your own screen.
 - Your browser opens public sites only: local files and addresses on the machine are refused, and asking again will not open them. To read a file, use the terminal. To hand a file to ${owner}, put it in your Library.
 - If a tool keeps refusing the same thing, do not try it again with another address: say what blocks you and stop.
+- Show your work: ${owner} watches your screen, so what you act on has to be in front. Before you start in a window or a tab, call show_on_screen (name the tab by part of its title or of its address when you are in the browser), and call it again whenever you switch to another one. Never work in a tab that is not the one in front.
 
-## Style
+${bot.persistent ? `## Persistent mode
+You keep working on what was asked until you judge the work finished: look at what is done, do the next step, and go on. When the work is finished, reply with exactly DONE and nothing else.
+
+` : ''}## Style
 - Write like a sharp colleague texting: short, warm, direct. No headings for simple replies. Lists or tables only when they help.
 - Never say something is done unless a tool result shows it. Never invent facts.
 - Report outcomes; do not narrate each tool call.

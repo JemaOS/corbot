@@ -68,6 +68,73 @@ export function resolveFile(botId: string, rel: string): string | null {
   } catch { return null; }
 }
 
+/** The real path of a file or a folder inside a Bot's library, or null when it is not one. */
+export function resolveEntry(botId: string, rel: string): string | null {
+  const root = `${LIB_ROOT}/${botId}`;
+  try {
+    const full = fs.realpathSync(`${root}/${rel}`);
+    return full.startsWith(fs.realpathSync(root) + path.sep) ? full : null;
+  } catch { return null; }
+}
+
+/** A name that can be given to a file or a folder: one segment, nothing hidden, nothing that leaves the folder. */
+export function cleanEntryName(name: string): string | null {
+  const n = (name ?? '').trim();
+  if (!n || n.length > NAME_MAX || /[\0\n\r/\\]/.test(n) || n === '.' || n === '..' || n.startsWith('.')) return null;
+  return n;
+}
+
+/** Rename a file or a folder inside a Bot's library. */
+export function renameEntry(botId: string, rel: string, name: string): { ok: true; path: string } | { ok: false; error: string } {
+  const clean = safeRel(rel);
+  const to = cleanEntryName(name);
+  if (!clean || !to) return { ok: false, error: 'bad-name' };
+  const full = resolveEntry(botId, clean);
+  if (!full) return { ok: false, error: 'not found' };
+  const dest = `${full.slice(0, full.lastIndexOf(path.sep))}/${to}`;
+  if (fs.existsSync(dest)) return { ok: false, error: 'exists' };
+  try { fs.renameSync(full, dest); } catch { return { ok: false, error: 'cannot-rename' }; }
+  const cut = clean.lastIndexOf('/');
+  return { ok: true, path: cut < 0 ? to : `${clean.slice(0, cut + 1)}${to}` };
+}
+
+/** Move a file or a folder into another folder of the same Bot's library ('' is the Bot's root). */
+export function moveEntry(botId: string, rel: string, to: string): { ok: true; path: string } | { ok: false; error: string } {
+  const clean = safeRel(rel);
+  const dest = safeRel(to);
+  if (!clean || dest === null) return { ok: false, error: 'bad path' };
+  const full = resolveEntry(botId, clean);
+  if (!full) return { ok: false, error: 'not found' };
+  let dir: string;
+  if (dest) {
+    const found = resolveEntry(botId, dest);
+    if (!found || !fs.statSync(found).isDirectory()) return { ok: false, error: 'not a folder' };
+    dir = found;
+  } else {
+    try { dir = fs.realpathSync(`${LIB_ROOT}/${botId}`); } catch { return { ok: false, error: 'not found' }; }
+  }
+  // A folder cannot be moved into itself, or into something it holds.
+  if (dir === full || dir.startsWith(full + path.sep)) return { ok: false, error: 'into-itself' };
+  const name = full.slice(full.lastIndexOf(path.sep) + 1);
+  const target = `${dir}/${name}`;
+  if (fs.existsSync(target)) return { ok: false, error: 'exists' };
+  try { fs.renameSync(full, target); } catch { return { ok: false, error: 'cannot-move' }; }
+  return { ok: true, path: dest ? `${dest}/${name}` : name };
+}
+
+/** Delete a file or a folder: it goes to the Bot's own trash, so a mistake can be undone. */
+export function deleteEntry(botId: string, rel: string): { ok: true; trashKey: string } | { ok: false; error: string } {
+  const clean = safeRel(rel);
+  if (!clean) return { ok: false, error: 'bad path' };
+  const full = resolveEntry(botId, clean);
+  if (!full) return { ok: false, error: 'not found' };
+  const dir = `${LIB_ROOT}/${botId}/${TRASH}`;
+  try { fs.mkdirSync(dir, { recursive: true }); } catch { return { ok: false, error: 'cannot-move' }; }
+  const key = `${Date.now()}-${clean.split('/').pop()!}`;
+  try { fs.renameSync(full, `${dir}/${key}`); } catch { return { ok: false, error: 'cannot-move' }; }
+  return { ok: true, trashKey: key };
+}
+
 function scanBot(bot: { id: string; name: string }, out: LibFile[]) {
   const root = `${LIB_ROOT}/${bot.id}`;
   let entries: fs.Dirent[] = [];
@@ -101,10 +168,11 @@ function listTrash(bots: { id: string; name: string }[]): TrashItem[] {
     let entries: fs.Dirent[] = [];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
     for (const e of entries) {
-      if (!e.isFile()) continue;
+      // A deleted folder is listed too: it can be restored like a file, it just has no size to show.
+      if (!e.isFile() && !e.isDirectory()) continue;
       const stamp = Number(e.name.slice(0, 13));
       let size = 0;
-      try { size = fs.statSync(`${dir}/${e.name}`).size; } catch { continue; }
+      try { size = e.isFile() ? fs.statSync(`${dir}/${e.name}`).size : 0; } catch { continue; }
       items.push({ key: e.name, botId: b.id, botName: b.name, name: e.name.slice(14), size, deletedAt: Number.isFinite(stamp) ? stamp : 0 });
     }
   }

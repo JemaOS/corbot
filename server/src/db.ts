@@ -233,6 +233,9 @@ addColumn('bots', 'provider', 'TEXT');
 addColumn('bots', 'engine', 'TEXT');
 addColumn('bots', 'engine_port', 'INTEGER');
 addColumn('bots', 'handback_at', 'INTEGER');
+addColumn('bots', 'persistent', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('bots', 'observer_on', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('bots', 'observer_model', 'TEXT');
 addColumn('screens', 'width', 'INTEGER');
 addColumn('screens', 'height', 'INTEGER');
 

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { env } from './env.js';
-import { emitBot, getBotRow, listBots, listRoutines, listTasks } from './store.js';
+import { emitBot, getBot, getBotRow, listBots, listRoutines, listTasks } from './store.js';
 import { seal } from './vault.js';
 import { computerState, readyScreen, resetBotScreen } from './computer.js';
 import { box } from './box.js';
@@ -17,7 +17,13 @@ import { configProvider, engineHome, engineInfo, engineKind, forgetEngineOptions
 import { contextUse, listMemories } from './engine-memory.js';
 import { idleConfig, viewerCount } from './idle.js';
 import type { LibraryFile, Skill } from './types.js';
-import { LIB_ROOT, registerLibrary, safeRel } from './library.js';
+import { LIB_ROOT, registerLibrary, safeRel, fileKey, renameEntry, moveEntry, deleteEntry } from './library.js';
+import { exportBot, importBot, resetLibrary, transferKnowledge } from './backup.js';
+import { UserError } from './bots.js';
+import { catalog, composioOn, connectedToolkits, disconnect } from './composio.js';
+import { accessRules, isAllowed, setAccess } from './app-access.js';
+import { observerConfig, setObserverConfig } from './observer/service.js';
+import { listProjects, stopProject } from './projects.js';
 import { adminBot, canAdmin } from './access.js';
 import { VERIFIED_SKILLS } from './marketplace/skills.js';
 import { bestOf, readStores } from './marketplace/stores.js';
@@ -501,6 +507,142 @@ configApi.get('/bots/:id/files', async (c) => {
   } catch (e: any) {
     return c.json({ status: 'error', path: rel, files: [], error: String(e?.message ?? e).slice(0, 300) });
   }
+});
+
+/** What a person can do to a file or a folder of a Bot's own library: rename it, move it, delete it. */
+configApi.post('/bots/:id/files/action', async (c) => {
+  const user = c.get('user');
+  const b = ownBot(user.id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const body = await c.req.json<{ type?: string; path?: string; name?: string; to?: string }>().catch(() => ({} as any));
+  const rel = safeRel(body.path);
+  if (!rel) return c.json({ error: 'bad path' }, 400);
+  if (body.type === 'rename') {
+    const r = renameEntry(b.id, rel, String(body.name ?? ''));
+    return r.ok ? c.json({ ok: true, path: r.path }) : c.json({ error: r.error }, r.error === 'not found' ? 404 : 400);
+  }
+  if (body.type === 'move') {
+    const r = moveEntry(b.id, rel, String(body.to ?? ''));
+    return r.ok ? c.json({ ok: true, path: r.path }) : c.json({ error: r.error }, r.error === 'not found' ? 404 : 400);
+  }
+  if (body.type === 'delete') {
+    const r = deleteEntry(b.id, rel);
+    if (!r.ok) return c.json({ error: r.error }, r.error === 'not found' ? 404 : 500);
+    // The folder a file was placed in remembers it by path: that memory goes with the file.
+    db.prepare('DELETE FROM library_placements WHERE user_id=? AND file_key=?').run(user.id, fileKey(b.id, rel));
+    return c.json({ ok: true, trashKey: r.trashKey });
+  }
+  return c.json({ error: 'unknown action' }, 400);
+});
+
+/** The projects this Bot takes part in, with their tasks and who does each one. */
+configApi.get('/bots/:id/projects', (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  return c.json({ projects: listProjects(c.get('user').id, b.id) });
+});
+
+/** A project stops: its open tasks are closed and nobody is handed anything else. */
+configApi.post('/projects/:id/stop', (c) => (stopProject(c.get('user').id, c.req.param('id')) ? c.json({ ok: true }) : c.json({ error: 'not found' }, 404)));
+
+/** The observer of a Bot: whether it watches, and with which model. */
+configApi.get('/bots/:id/observer', (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  return c.json(observerConfig(b.id));
+});
+
+configApi.post('/bots/:id/observer', async (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const body = await c.req.json<{ enabled?: boolean; model?: string | null }>().catch(() => ({} as any));
+  setObserverConfig(b.id, { enabled: body.enabled, model: body.model });
+  return c.json(observerConfig(b.id));
+});
+
+/** The apps connected to the account, and whether this Bot may use each of them. */
+configApi.get('/bots/:id/apps', async (c) => {
+  const user = c.get('user');
+  const b = ownBot(user.id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  if (!composioOn) return c.json({ apps: [] });
+  const [all, connected] = await Promise.all([catalog(), connectedToolkits(user.id).catch(() => new Set<string>())]);
+  const apps = all.filter((t) => connected.has(t.slug))
+    .map((t) => ({ slug: t.slug, name: t.name, logo: t.logo ?? '', description: t.description ?? '', allowed: isAllowed(b.id, t.slug) }));
+  return c.json({ apps });
+});
+
+/** Take an app away from this Bot, give it back, or disconnect it for the whole account. */
+configApi.post('/bots/:id/apps/:slug', async (c) => {
+  const user = c.get('user');
+  const b = ownBot(user.id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const slug = c.req.param('slug');
+  const body = await c.req.json<{ allowed?: boolean; disconnect?: boolean }>().catch(() => ({} as any));
+  if (body.disconnect) {
+    await disconnect(user.id, slug);
+    hub.emit(user.id, { type: 'connections' });
+    return c.json({ ok: true, disconnected: true });
+  }
+  // The first rule closes the app to every Bot that is not named in a rule: name them all first.
+  if (!accessRules(user.id, slug).length) for (const other of listBots(user.id)) if (other.kind !== 'room') setAccess(user.id, slug, other.id, true);
+  setAccess(user.id, slug, b.id, !!body.allowed);
+  return c.json({ ok: true, allowed: !!body.allowed });
+});
+
+/** Everything a Bot is and has, as one file the person can keep. */
+configApi.get('/bots/:id/export', (c) => {
+  const user = c.get('user');
+  const b = ownBot(user.id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  try {
+    const { filename, data } = exportBot(user.id, b.id);
+    return new Response(data, {
+      headers: {
+        'content-type': 'application/zip',
+        'content-length': String(data.length),
+        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
+        'x-content-type-options': 'nosniff',
+      },
+    });
+  } catch (e: any) {
+    return c.json({ error: e?.message ?? 'The backup could not be made.' }, 500);
+  }
+});
+
+/** A new Bot made from a backup file. */
+configApi.post('/backups/import', async (c) => {
+  const user = c.get('user');
+  const buf = Buffer.from(await c.req.arrayBuffer().catch(() => new ArrayBuffer(0)));
+  if (!buf.length) return c.json({ error: 'No file was sent.' }, 400);
+  try {
+    const { id } = importBot(user.id, buf);
+    return c.json({ ok: true, bot: getBot(id) });
+  } catch (e: any) {
+    return c.json({ error: e?.message ?? 'The backup could not be restored.' }, e instanceof UserError ? 409 : 400);
+  }
+});
+
+/** Empty a Bot's library: its files, its folders and its trash. Nothing else of the Bot is touched. */
+configApi.post('/bots/:id/library/reset', (c) => {
+  const user = c.get('user');
+  const b = ownBot(user.id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  try { return c.json({ ok: true, ...resetLibrary(user.id, b.id) }); }
+  catch (e: any) { return c.json({ error: e?.message ?? 'The library could not be emptied.' }, e instanceof UserError ? 409 : 500); }
+});
+
+/** Give another Bot what this one knows: its skills, its memories, or both. Nothing is ever replaced. */
+configApi.post('/bots/:id/transfer', async (c) => {
+  const user = c.get('user');
+  const b = ownBot(user.id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const body = await c.req.json<{ toBotId?: string; skills?: boolean; memories?: boolean }>().catch(() => ({} as any));
+  const to = ownBot(user.id, String(body.toBotId ?? ''));
+  if (!to) return c.json({ error: 'Choose a Bot to transfer to.' }, 400);
+  if (!body.skills && !body.memories) return c.json({ error: 'Choose skills, memories, or both.' }, 400);
+  try { return c.json({ ok: true, ...transferKnowledge(user.id, b.id, to.id, { skills: !!body.skills, memories: !!body.memories }) }); }
+  catch (e: any) { return c.json({ error: e?.message ?? 'The transfer could not be done.' }, e instanceof UserError ? 409 : 500); }
 });
 
 configApi.post('/bots/:id/files/download', async (c) => {

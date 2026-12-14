@@ -30,6 +30,7 @@ export function toBot(r: any): Bot {
     pinned: !!r.pinned,
     access: r.access === 'workspace' || r.access === 'ask' ? r.access : 'full',
     effort: r.effort,
+    persistent: !!r.persistent,
     voice: r.voice ?? 'luna',
     voiceSpeed: r.voice_speed ?? 1,
     voiceLanguage: r.voice_language ?? 'auto',
