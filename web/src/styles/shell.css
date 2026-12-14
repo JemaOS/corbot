@@ -178,3 +178,8 @@
 
 /* The banner of the guided tour, and the way back to the sign-in screen. */
 .tour__banner { position: relative; padding: 8px 14px; text-align: center; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; background: var(--color-bg-tertiary); color: var(--color-text-secondary); }
+
+/* On a phone the observer's card takes the width of the screen and stays short, so the conversation stays visible. */
+@media (max-width: 639.98px) {
+  .observer__card { left: 12px; right: 12px; width: auto; max-height: min(300px, 42vh); }
+}

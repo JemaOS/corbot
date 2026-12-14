@@ -70,6 +70,14 @@ export function ChatView() {
   const detailsOpen = useStore((s) => s.detailsOpen);
   const observerOn = useStore((s) => (bot ? s.observerOn[bot.id] ?? false : false));
   const persistent = !!bot?.persistent;
+  // On a phone the header has no room for the actions that are only words: they move into the Bot's menu.
+  const [narrow, setNarrow] = useState(() => (typeof matchMedia !== 'undefined' ? matchMedia('(max-width: 639.98px)').matches : false));
+  useEffect(() => {
+    const mq = matchMedia('(max-width: 639.98px)');
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
   // A Bot that was working a moment ago may still be busy on its machine: the way to stop everything stays for a while.
   const running = !!live?.isRunning;
   const [linger, setLinger] = useState(false);
@@ -131,6 +139,11 @@ export function ChatView() {
             { label: t('Open computer'), onSelect: () => set({ viewerOpen: true, viewerMode: 'watch', viewerHint: null }) },
             { label: t('New conversation'), onSelect: () => api.fresh(bot.id).then(() => flash(t('Started a new conversation'))).catch((e) => flash(e.message)) },
             { label: t('Bot settings'), onSelect: () => useConfigUI.getState().openBotSettings(bot.id) },
+            ...(narrow && !bot.shared ? [
+              { label: observerOn ? t('Observer') : t('Observer'), onSelect: () => { configApi.setObserver(bot.id, { enabled: !observerOn }).then((c) => useStore.setState((s) => ({ observerOn: { ...s.observerOn, [bot.id]: c.enabled } }))).catch(() => {}); } },
+              { label: t('Share'), onSelect: () => useConfigUI.getState().openShare(bot.id) },
+              ...(running || linger ? [{ label: t('Stop everything'), danger: true, onSelect: () => { api.stopEverything(bot.id).catch(() => {}); } }] : []),
+            ] : []),
           ]}
         />
         <div className="chat__header-right">
