@@ -161,7 +161,8 @@
 .tour-screen__bar { height: 10px; width: 38%; border-radius: 5px; background: #C5CEDB; }
 .tour-screen__line { height: 8px; width: 100%; border-radius: 4px; background: #D6DEE8; }
 .tour-screen__line.is-short { width: 55%; }
-.tour-fullscreen { position: fixed; inset: 0; z-index: 350; }
+.tour-fullscreen { position: fixed; inset: 0; z-index: 350; display: flex; align-items: center; justify-content: center; padding: 14px; background: #000000; cursor: zoom-out; }
+.tour-fullscreen .tour-screen { position: relative; inset: auto; width: min(100%, 1200px); aspect-ratio: 16 / 10; border-radius: 18px; overflow: hidden; }
 .tour__bubble { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); z-index: 400; padding: 12px 14px; border-radius: 14px; background: var(--color-bg-elevated); border: 0.5px solid var(--color-border-secondary); box-shadow: var(--shadow-modal); display: flex; flex-direction: column; gap: 8px; }
 .tour__bubble-text { font-size: 14px; line-height: 20px; }
 .tour__bubble-friction { font-size: 12px; line-height: 16px; color: var(--color-text-secondary); border-left: 2px solid var(--color-border-secondary); padding-left: 8px; }
@@ -170,8 +171,8 @@
 .tour__form .text-input { flex: 1; min-width: 0; }
 
 /* The Bot's screen in the tour: the same frame as the real one, with a drawn picture inside. */
-.tour .screen { aspect-ratio: 16 / 10; }
-.tour .screen__body, .tour .screen__view { height: 100%; }
+.tour .details .screen { aspect-ratio: 16 / 10; }
+.tour .details .screen__body, .tour .details .screen__view { height: 100%; }
 .tour-screen { position: absolute; inset: 0; }
 .tour-screen span { flex: none; display: block; }
 

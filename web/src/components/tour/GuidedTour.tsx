@@ -97,7 +97,7 @@ export function GuidedTour() {
     setDone((d) => ({ ...d, [s.id]: true }));
     if (stepIndex < steps.length - 1) setStepIndex((i) => i + 1);
   };
-  const go = (next: number) => setStepIndex(Math.max(0, Math.min(steps.length - 1, next)));
+  const go = (next: number) => { setFullscreen(false); setStepIndex(Math.max(0, Math.min(steps.length - 1, next))); };
   /** “Next” is only open once the step has been carried out. */
   const canNext = !step.target || !!done[step.id];
 
@@ -510,13 +510,10 @@ export function GuidedTour() {
       </div>
 
       {fullscreen && (
-        <div className="screen is-fullscreen tour-fullscreen">
-          <div className="screen__body">
-            <div className="screen__view">
-              <div className="tour-screen is-large"><span className="tour-screen__bar" /><span className="tour-screen__line" /><span className="tour-screen__line is-short" /><span className="tour-screen__line" /><span className="tour-screen__line" /></div>
-              <button type="button" className="screen__expand" onClick={() => { setFullscreen(false); hit('close-screen'); }} aria-label={t('Close')} />
-              <span className="screen__badge"><span>{t('Live')}</span><i className="screen__live-dot" /></span>
-            </div>
+        <div className="tour-fullscreen" onClick={() => { setFullscreen(false); hit('close-screen'); }} role="button" tabIndex={0} aria-label={t('Close')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { setFullscreen(false); hit('close-screen'); } }}>
+          <div className="tour-screen is-large">
+            <span className="tour-screen__bar" /><span className="tour-screen__line" /><span className="tour-screen__line is-short" /><span className="tour-screen__line" /><span className="tour-screen__line" />
+            <span className="screen__badge"><span>{t('Live')}</span><i className="screen__live-dot" /></span>
           </div>
         </div>
       )}
