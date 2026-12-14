@@ -67,6 +67,18 @@ export function enqueueAndWait(botId: string, trigger: Trigger): Promise<void> {
 }
 
 /**
+ * Stop everything: the turn, what is queued, and the engine itself, whatever model the Bot uses.
+ * The plain stop only cuts the engine loose for a model that runs on a machine; this one always does,
+ * so nothing can keep running behind the app's back.
+ */
+export function stopEverything(botId: string) {
+  interrupt(botId);
+  const kind = kindOf(botId);
+  if (kind === 'managed') void stopEngine(botId).then(() => forgetInterruptedThread(botId)).catch((e: any) => console.warn('[agent] the engine did not stop', e?.message ?? e));
+  else if (kind === 'primary') restartPrimary(botId);
+}
+
+/**
  * Stop the bot. Three things have to happen, or it looks like it keeps working: the turn that is
  * running is aborted, everything already queued for it is dropped, and the engine is told to drop
  * the run it is still on (its tools act on the screen long after our stream is closed).

@@ -1,5 +1,8 @@
 /** Translations: the English sentence is the key. Checked by tools/i18n-check.mjs. */
 const dict: Record<string, string> = {
+  "Stop everything": "Tout arrêter",
+  "Stop everything: the Bot stops, and its engine is shut down so nothing keeps running": "Tout arrêter : le Bot s’arrête et son moteur est coupé, pour que rien ne continue à tourner",
+
   "Do this step first": "Fais d’abord cette étape",
 
   "Add one: it becomes a Bot of your own, ready to work.": "Ajoutes-en un : il devient un Bot à toi, prêt à travailler.",

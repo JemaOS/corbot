@@ -12,7 +12,7 @@ import { hub } from './lib/hub.js';
 import { closeGate, createSession, destroySession, hasGate, hasGateFromHeader, isAppPassword, isOwnerKey, openGate, requireUser, userFromCookieHeader, type AuthVars } from './lib/auth.js';
 import { allLive, appendRow, clearConversation, describeCron, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, markRead, toRoutine, updateRow } from './store.js';
 import { adminBot, audit, auditOf, canAdmin, guestAccount, hashToken, isGuest, openInvites, quotaOf, setQuota, sharesOf, spentThisMonth, usableBot, type ShareRole } from './access.js';
-import { enqueue, interrupt, resolveApproval } from './agent/loop.js';
+import { enqueue, interrupt, resolveApproval, stopEverything } from './agent/loop.js';
 import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, suspendComputer, screensFor, stopComputer } from './computer.js';
 import { assignEngine, engineInfo, parkEngine, provisionEngine, removeEngine, syncPersona } from './engine.js';
 import { deleteMemory, listMemories, memoryBot } from './engine-memory.js';
@@ -878,6 +878,14 @@ api.post('/bots/:id/attachments', async (c) => {
     console.warn('[attachments] upload failed', e?.message ?? e);
     return c.json({ error: 'The file could not be saved.' }, 500);
   }
+});
+
+/** Stop everything: the turn, the queue, and the engine itself, so nothing keeps running. */
+api.post('/bots/:id/stop', (c) => {
+  const b = usableBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  stopEverything(b.id);
+  return c.json({ ok: true });
 });
 
 api.post('/bots/:id/interrupt', (c) => {

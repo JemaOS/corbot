@@ -70,6 +70,14 @@ export function ChatView() {
   const detailsOpen = useStore((s) => s.detailsOpen);
   const observerOn = useStore((s) => (bot ? s.observerOn[bot.id] ?? false : false));
   const persistent = !!bot?.persistent;
+  // A Bot that was working a moment ago may still be busy on its machine: the way to stop everything stays for a while.
+  const running = !!live?.isRunning;
+  const [linger, setLinger] = useState(false);
+  useEffect(() => {
+    if (running) { setLinger(true); return; }
+    const timer = setTimeout(() => setLinger(false), 120_000);
+    return () => clearTimeout(timer);
+  }, [running]);
   const set = useStore((s) => s.set);
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const pillRef = useRef<HTMLButtonElement>(null);
@@ -145,6 +153,11 @@ export function ChatView() {
               }}
             >
               <Icon name="persistent" opacity={persistent ? 1 : 0.66} />
+            </button>
+          )}
+          {!bot.shared && (running || linger) && (
+            <button type="button" className="icon-btn icon-btn--bordered" onClick={() => { api.stopEverything(bot.id).catch(() => {}); }} aria-label={t('Stop everything')} title={t('Stop everything: the Bot stops, and its engine is shut down so nothing keeps running')}>
+              <Icon name="stop" size={13} />
             </button>
           )}
           {!detailsOpen && (

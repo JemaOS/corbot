@@ -177,6 +177,8 @@ export const api = {
     return ((await res.json()) as { attachment: Attachment }).attachment;
   },
   interrupt: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/interrupt`),
+  /** Stop everything: the turn, the queue, and the engine itself. */
+  stopEverything: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/stop`),
   fresh: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/fresh`),
   threads: (id: string, deleted = false) => req<{ current: number; threads: Thread[] }>('GET', `/bots/${id}/threads${deleted ? '?deleted=1' : ''}`),
   newThread: (id: string) => req<{ generation: number }>('POST', `/bots/${id}/threads`),
