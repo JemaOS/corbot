@@ -50,6 +50,7 @@ export function GuidedTour() {
   const [working, setWorking] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
+  const [done, setDone] = useState<Record<string, boolean>>({});
   const [email, setEmail] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [rowMenu, setRowMenu] = useState<{ id: string; at: Anchor } | null>(null);
@@ -65,7 +66,7 @@ export function GuidedTour() {
     { id: 'message', text: t('Give your Bot a task: write it in the box at the bottom, then send it.'), target: 'send' },
     { id: 'answer', text: t('Your Bot works on it: you see its steps, then its answer. Click “Open” to watch its screen.'), target: 'open', say: t('The agent is sorting the inbox') },
     { id: 'screen', text: t('This is the Bot’s screen, live. It is where you watch it work. Click it to close it.'), target: 'close-screen', say: t('The agent is working in its browser') },
-    { id: 'create', text: t('Create your first Bot: click “+” at the top of the left column, then give it a name.'), target: 'plus', say: t('The agent is being created') },
+    { id: 'create', text: t('Create your first Bot: click “+” at the top of the left column, then give it a name.'), target: 'created', say: t('The agent is being created') },
     { id: 'marketplace', text: t('The Marketplace holds ready-made agents. Click “Marketplace” on the left.'), target: 'marketplace', say: t('The agent is reading the catalogue') },
     { id: 'add', text: t('Add one: it becomes a Bot of your own, ready to work.'), target: 'add' },
     { id: 'apps', text: t('Apps connect to your own accounts. Click Gmail in “Suggested” to see how it works.'), target: 'gmail', friction: t('In the real app you connect your Gmail first: Settings, then Apps. It takes about thirty seconds.'), say: t('The agent is connecting Gmail') },
@@ -89,8 +90,16 @@ export function GuidedTour() {
     return () => timers.current.forEach(clearTimeout);
   }, [stepIndex, steps]);
 
-  const hit = (target: string) => { if (steps[stepIndex]?.target === target && stepIndex < steps.length - 1) setStepIndex((i) => i + 1); };
+  /** Doing what the step asks for is the only way forward: the step is marked done and the tour moves on. */
+  const hit = (target: string) => {
+    const s = steps[stepIndex];
+    if (!s || s.target !== target) return;
+    setDone((d) => ({ ...d, [s.id]: true }));
+    if (stepIndex < steps.length - 1) setStepIndex((i) => i + 1);
+  };
   const go = (next: number) => setStepIndex(Math.max(0, Math.min(steps.length - 1, next)));
+  /** “Next” is only open once the step has been carried out. */
+  const canNext = !step.target || !!done[step.id];
 
   const pickBot = (b: TourBot) => { setBotId(b.id); setView('chat'); hit('bot'); };
   const openIsland = (v: View) => { setView(v); hit(v === 'schedule' ? 'library' : v); };
@@ -127,7 +136,7 @@ export function GuidedTour() {
     setNewName('');
     setBotId(id);
     setView('chat');
-    hit('plus');
+    hit('created');
   };
 
   const addAgent = (a: { id: string; name: string; label: string }) => {
@@ -151,7 +160,7 @@ export function GuidedTour() {
             <div className="sidebar__controls">
               <button type="button" className="icon-btn icon-btn--plain" aria-label={t('Toggle sidebar')} title={t('Toggle sidebar')}><PanelLeft size={18} strokeWidth={1.7} opacity={0.66} aria-hidden /></button>
               <button type="button" className="icon-btn" aria-label={t('Search')} title={t('Search')}><Search size={18} strokeWidth={1.7} opacity={0.66} aria-hidden /></button>
-              <button type="button" className="icon-btn" onClick={() => { setCreating(true); hit('plus'); }} aria-label={t('New Bot')} title={t('New Bot')}><Plus size={18} strokeWidth={1.7} opacity={0.66} aria-hidden /></button>
+              <button type="button" className="icon-btn" onClick={() => setCreating(true)} aria-label={t('New Bot')} title={t('New Bot')}><Plus size={18} strokeWidth={1.7} opacity={0.66} aria-hidden /></button>
             </div>
           </div>
           <div className="sidebar__scroll">
@@ -553,7 +562,7 @@ export function GuidedTour() {
         ) : (
           <div className="tour__bubble-actions">
             {stepIndex > 0 && <button type="button" className="cfg-btn cfg-btn--secondary" onClick={() => go(stepIndex - 1)}>{t('Back')}</button>}
-            <button type="button" className="cfg-btn cfg-btn--primary" onClick={() => go(stepIndex + 1)} disabled={stepIndex >= steps.length - 1}>{t('Next')}</button>
+            <button type="button" className="cfg-btn cfg-btn--primary" onClick={() => go(stepIndex + 1)} disabled={!canNext || stepIndex >= steps.length - 1} title={canNext ? undefined : t('Do this step first')}>{t('Next')}</button>
           </div>
         )}
       </div>

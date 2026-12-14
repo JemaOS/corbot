@@ -1,5 +1,7 @@
 /** Translations: the English sentence is the key. Checked by tools/i18n-check.mjs. */
 const dict: Record<string, string> = {
+  "Do this step first": "Haz primero este paso",
+
   "Add one: it becomes a Bot of your own, ready to work.": "Añade uno: se convierte en un Bot tuyo, listo para trabajar.",
   "Create your first Bot: click “+” at the top of the left column, then give it a name.": "Crea tu primer Bot: haz clic en «+» arriba de la columna de la izquierda y ponle un nombre.",
   "Done. I sorted what was waiting and put the rest in your Library.": "Hecho. Ordené lo que esperaba y guardé el resto en tu biblioteca.",
