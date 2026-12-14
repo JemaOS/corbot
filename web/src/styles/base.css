@@ -174,3 +174,6 @@ a { color: inherit; }
 .crash__title { font-size: 16px; font-weight: 600; color: var(--color-text-primary); }
 .crash__sub { max-width: 420px; font-size: 13px; line-height: 19px; color: var(--color-text-secondary); }
 .crash__actions { display: flex; gap: 8px; margin-top: 6px; }
+
+/* Nothing may push the page sideways: a view that is too wide is cut off, not scrolled. */
+html, body { overflow-x: hidden; max-width: 100%; }
