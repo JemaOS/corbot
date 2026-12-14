@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
+import Database from 'better-sqlite3';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -280,6 +281,26 @@ function gatewayPid(home: string): number | null {
   return pid;
 }
 
+/**
+ * Stop a gateway this app started, and do it fast: a stop has to end what the engine is doing now,
+ * not in ten seconds. It is not started again here: the next turn starts it.
+ */
+export async function stopEngine(botId: string): Promise<void> {
+  if (engineKind(botId) !== 'managed') return;
+  const home = homeFor(botId);
+  const pid = gatewayPid(home);
+  if (!pid) return;
+  const signal = (sig: NodeJS.Signals) => {
+    try { process.kill(-pid, sig); } catch { try { process.kill(pid, sig); } catch { /* gone */ } }
+  };
+  signal('SIGTERM');
+  for (let i = 0; i < 4; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    try { process.kill(pid, 0); } catch { return; }
+  }
+  signal('SIGKILL');
+}
+
 async function stopGateway(botId: string) {
   const home = homeFor(botId);
   const pid = gatewayPid(home);
@@ -463,16 +484,37 @@ export function provisionEngine(botId: string) {
 }
 
 /**
- * The main bot's engine belongs to the machine, not to this app: it is restarted through its own
- * service, which brings it back at once. Used when a stop has to be sure that nothing keeps running
- * behind the app's back, like a local model that does not notice its client is gone.
+ * After a hard stop, the engine's thread for a bot points at a response that never finished, and the
+ * next turn would fail on it. The thread is dropped: the engine starts a fresh one next time. What
+ * the app shows of the conversation stays; what the engine remembered of it does not.
  */
-export function restartPrimary(): void {
-  try {
-    execFile('systemctl', ['restart', 'corbot-hermes'], { timeout: 15_000 }, (e) => {
-      if (e) console.warn('[engine] the main engine did not restart after a stop', e.message);
-    });
-  } catch { /* no service manager here: the cancel requests are all there is to do */ }
+export function forgetInterruptedThread(botId: string): void {
+  const home = engineHome(botId);
+  if (!home) return;
+  const drop = (file: string, sql: string, arg?: string) => {
+    try {
+      const db = new Database(path.join(home, file));
+      try { arg ? db.prepare(sql).run(arg) : db.prepare(sql).run(); } finally { db.close(); }
+    } catch { /* nothing to forget, or a file the engine does not have */ }
+  };
+  drop('response_store.db', 'DELETE FROM conversations WHERE name LIKE ?', `corbot-${botId}-%`);
+  drop('state.db', 'DELETE FROM session_turn_leases');
+}
+
+/**
+ * The main bot's engine belongs to the machine, not to this app: it is stopped and started again
+ * through its own service. Used when a stop has to be sure that nothing keeps running behind the
+ * app's back, like a local model that does not notice its client is gone.
+ */
+export function restartPrimary(botId: string): void {
+  const run = (args: string[]) => new Promise<void>((resolve) => {
+    try { execFile('systemctl', args, { timeout: 20_000 }, () => resolve()); } catch { resolve(); }
+  });
+  void (async () => {
+    await run(['stop', 'corbot-hermes']);
+    forgetInterruptedThread(botId);
+    await run(['start', 'corbot-hermes']);
+  })();
 }
 
 export async function restartEngine(botId: string): Promise<void> {

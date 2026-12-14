@@ -6,7 +6,7 @@ import type { ActivityKind, MessageBody, ToolCallBody } from '../types.js';
 import { toolkitInfo } from '../composio.js';
 import { screenForWork, focusScreen } from '../computer.js';
 import { emit } from '../observer/bus.js';
-import { configProvider, engineFor, kindOf, restartEngine, restartPrimary } from '../engine.js';
+import { configProvider, engineFor, forgetInterruptedThread, kindOf, restartPrimary, stopEngine } from '../engine.js';
 import { canUse } from '../access.js';
 import { env } from '../env.js';
 import { instructionsFor } from './prompt.js';
@@ -84,8 +84,8 @@ export function interrupt(botId: string) {
   // A gateway this app started itself is restarted here; the main bot's engine belongs to the machine
   // and is restarted through its own service.
   const kind = kindOf(botId);
-  if (kind === 'managed') void restartEngine(botId).catch((e: any) => console.warn('[agent] the engine did not restart after a stop', e?.message ?? e));
-  else if (kind === 'primary') restartPrimary();
+  if (kind === 'managed') void stopEngine(botId).then(() => forgetInterruptedThread(botId)).catch((e: any) => console.warn('[agent] the engine did not stop', e?.message ?? e));
+  else if (kind === 'primary') restartPrimary(botId);
 }
 
 /** Best effort: engines differ, and a refusal must never turn a stop into an error. */
