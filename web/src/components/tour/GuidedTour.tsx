@@ -128,7 +128,10 @@ export function GuidedTour() {
 
   return (
     <div className="tour">
-      <div className="tour__banner">{t('Guided tour — Fictional data')}</div>
+      <div className="tour__banner">
+        <a className="tour__back" href="/">{t('I already have an account')}</a>
+        {t('Guided tour — Fictional data')}
+      </div>
       <div className="tour__lang"><LanguagePicker compact /></div>
 
       <div className="tour__body">

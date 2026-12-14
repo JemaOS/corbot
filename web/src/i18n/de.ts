@@ -1,5 +1,8 @@
 /** Translations: the English sentence is the key. Checked by tools/i18n-check.mjs. */
 const dict: Record<string, string> = {
+  "Take the guided tour": "Geführte Tour machen",
+  "I already have an account": "Ich habe schon ein Konto",
+
   "Persistent mode is on: the Bot keeps working until it judges the work finished.": "Dauermodus an: Der Bot arbeitet weiter, bis er die Arbeit für fertig hält.",
   "Persistent mode is off: turn it on and the Bot keeps working until it judges the work finished.": "Dauermodus aus: Schalte ihn ein, damit der Bot weiterarbeitet, bis er die Arbeit für fertig hält.",
 

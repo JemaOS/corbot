@@ -46,6 +46,7 @@ export function SignIn() {
           </form>
         )}
         <GuestSignIn />
+        <a className="signin__tour" href="/visite">{t('Take the guided tour')}</a>
         {error && <div className="card__error signin__error">{error}</div>}
         <p className="signin__foot">{t('Your team. Their own computers.')}</p>
       </div>
