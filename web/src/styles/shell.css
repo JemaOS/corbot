@@ -147,33 +147,33 @@
 .observer__time { display: block; margin-top: 1px; font-size: 10px; color: var(--color-text-tertiary); }
 .observer__foot { padding: 8px 12px; border-top: 0.5px solid var(--color-border-tertiary); }
 
-/* ---------- the guided tour: a public page where everything is made up ---------- */
-.tour { min-height: 100vh; display: flex; flex-direction: column; background: var(--color-bg-primary); color: var(--color-text-primary); }
-.tour__banner { position: relative; padding: 8px 14px; text-align: center; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; background: var(--color-bg-tertiary); color: var(--color-text-secondary); }
-.tour__lang { position: absolute; top: 40px; right: 14px; z-index: 5; }
-.tour__body { flex: 1; display: grid; grid-template-columns: 180px 1fr min(360px, 90vw); gap: 16px; padding: 16px; min-height: 0; }
-.tour__side { display: flex; flex-direction: column; gap: 4px; }
-.tour__item { padding: 8px 12px; border-radius: 8px; text-align: left; font-size: 13px; }
-.tour__item.is-active { background: var(--color-bg-hover); font-weight: 600; }
-.tour__item.is-next { box-shadow: 0 0 0 1.5px var(--color-primary); }
-.tour__main { min-width: 0; overflow-y: auto; padding-bottom: 140px; }
-.tour__card { border: 0.5px solid var(--color-border-tertiary); border-radius: 12px; padding: 12px; }
-.tour__row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-top: 0.5px solid var(--color-border-tertiary); }
-.tour__row:first-of-type { border-top: 0; }
-.tour__row.is-done { opacity: .65; }
-.tour__row-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; }
-.tour__row-sub { font-size: 12px; color: var(--color-text-secondary); }
-.tour__empty { padding: 40px 12px; text-align: center; color: var(--color-text-tertiary); font-size: 13px; }
-.tour__observer { position: static; width: auto; box-shadow: none; border: 0.5px solid var(--color-border-tertiary); border-radius: 12px; }
-.tour__bubble { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); z-index: 300; padding: 12px 14px; border-radius: 14px; background: var(--color-bg-primary); border: 0.5px solid var(--color-border-tertiary); box-shadow: 0 10px 40px #00000033; display: flex; flex-direction: column; gap: 8px; }
+/* The way into the guided tour from the sign-in screen, and back from it. */
+.signin__tour { display: block; margin-top: 12px; font-size: 13px; line-height: 18px; text-align: center; color: var(--color-text-secondary); text-decoration: underline; text-underline-offset: 3px; }
+.signin__tour:hover { color: var(--color-text-primary); }
+.tour__back { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--color-text-primary); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- the guided tour: the app itself, with a banner on top and a bubble at the bottom ---------- */
+.tour { height: 100vh; display: flex; flex-direction: column; background: var(--color-bg-primary); color: var(--color-text-primary); }
+.tour .app { flex: 1; min-height: 0; height: auto; }
+.tour__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-content: start; }
+.tour-screen { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 9px; padding: 18px; background: linear-gradient(180deg, #F5F7FA, #E6EBF2); }
+.tour-screen.is-large { padding: 40px; gap: 14px; }
+.tour-screen__bar { height: 10px; width: 38%; border-radius: 5px; background: #C5CEDB; }
+.tour-screen__line { height: 8px; width: 100%; border-radius: 4px; background: #D6DEE8; }
+.tour-screen__line.is-short { width: 55%; }
+.tour-fullscreen { position: fixed; inset: 0; z-index: 350; }
+.tour__bubble { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); z-index: 400; padding: 12px 14px; border-radius: 14px; background: var(--color-bg-elevated); border: 0.5px solid var(--color-border-secondary); box-shadow: var(--shadow-modal); display: flex; flex-direction: column; gap: 8px; }
 .tour__bubble-text { font-size: 14px; line-height: 20px; }
 .tour__bubble-friction { font-size: 12px; line-height: 16px; color: var(--color-text-secondary); border-left: 2px solid var(--color-border-secondary); padding-left: 8px; }
 .tour__bubble-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .tour__form { display: flex; gap: 8px; }
 .tour__form .text-input { flex: 1; min-width: 0; }
-@media (max-width: 860px) { .tour__body { grid-template-columns: 1fr; } .tour__observer { display: none; } }
 
-/* The way into the guided tour from the sign-in screen, and back from it. */
-.signin__tour { display: block; margin-top: 12px; font-size: 13px; line-height: 18px; text-align: center; color: var(--color-text-secondary); text-decoration: underline; text-underline-offset: 3px; }
-.signin__tour:hover { color: var(--color-text-primary); }
-.tour__back { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--color-text-secondary); text-decoration: underline; text-underline-offset: 3px; }
+/* The Bot's screen in the tour: the same frame as the real one, with a drawn picture inside. */
+.tour .screen { aspect-ratio: 16 / 10; }
+.tour .screen__body, .tour .screen__view { height: 100%; }
+.tour-screen { position: absolute; inset: 0; }
+.tour-screen span { flex: none; display: block; }
+
+/* The banner of the guided tour, and the way back to the sign-in screen. */
+.tour__banner { position: relative; padding: 8px 14px; text-align: center; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; background: var(--color-bg-tertiary); color: var(--color-text-secondary); }
