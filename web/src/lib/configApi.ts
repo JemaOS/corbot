@@ -162,6 +162,8 @@ export const configApi = {
   shares: (botId: string) => req<{ shares: { id: string; userId: string; role: string; createdAt: number; email: string; name: string; quota: number; spent: number }[]; invites: { id: string; role: string; expiresAt: number; maxUses: number; usedCount: number; createdAt: number }[]; audit: { id: string; action: string; detail: string; createdAt: number; email: string | null; name: string | null }[] }>('GET', `/bots/${botId}/shares`),
   createInvite: (botId: string, role: 'collaborator' | 'admin' = 'collaborator') => req<{ id: string; role: string; token: string; expiresAt: number }>('POST', `/bots/${botId}/shares`, { role }),
   revokeShare: (botId: string, shareId: string) => req<{ ok: true }>('DELETE', `/bots/${botId}/shares/${encodeURIComponent(shareId)}`),
+  /** Empty the recent activity of a Bot in one go. */
+  clearActivity: (botId: string) => req<{ ok: true; removed: number }>('DELETE', `/bots/${botId}/audit`),
   setQuota: (botId: string, shareId: string, monthlyTokens: number) => req<{ ok: true; monthlyTokens: number }>('POST', `/bots/${botId}/shares/${encodeURIComponent(shareId)}/quota`, { monthlyTokens }),
   revokeInvite: (botId: string, inviteId: string) => req<{ ok: true }>('DELETE', `/bots/${botId}/shares/invites/${encodeURIComponent(inviteId)}`),
   acceptInvite: (token: string, who?: { name: string; email: string }) => req<{ bot: Bot; role: string; guest: boolean }>('POST', `/auth/invite/${encodeURIComponent(token)}`, who ?? {}),

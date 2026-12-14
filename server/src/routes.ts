@@ -726,6 +726,14 @@ api.get('/bots/:id/shares', (c) => {
   return c.json({ shares, invites: openInvites(b.id), audit: auditOf(b.id) });
 });
 
+/** Empty the trail of a Bot: the owner decides what is kept of the recent activity. */
+api.delete('/bots/:id/audit', (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const removed = db.prepare('DELETE FROM bot_audit WHERE bot_id=?').run(b.id).changes;
+  return c.json({ ok: true, removed });
+});
+
 /** Invite someone: the link is shown once, and whoever opens it gets the Bot. */
 api.post('/bots/:id/shares', async (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));

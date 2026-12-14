@@ -117,7 +117,10 @@ export function SharePanel({ bot }: { bot: Bot }) {
       </div>
       {lines.length > 0 && (
         <div className="cfg-card share-audit">
-          <div className="cfg-row"><div className="cfg-row__text"><div className="cfg-row__title">{t('Recent activity')}</div></div></div>
+          <div className="cfg-row">
+            <div className="cfg-row__text"><div className="cfg-row__title">{t('Recent activity')}</div></div>
+            <button type="button" className="cfg-btn cfg-btn--ghost-danger" onClick={async () => { await configApi.clearActivity(bot.id).catch(() => {}); load(); }}>{t('Clear all')}</button>
+          </div>
           {lines.slice(0, 12).map((l) => (
             <div key={l.id} className="cfg-row">
               <div className="cfg-row__text">

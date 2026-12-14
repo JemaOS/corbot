@@ -1,5 +1,7 @@
 /** Translations: the English sentence is the key. Checked by tools/i18n-check.mjs. */
 const dict: Record<string, string> = {
+  "Clear all": "Borrar todo",
+
   "Tech company": "Empresa tecnológica",
   "A technical direction, a project lead, architecture, code review, tests and infrastructure.": "Una dirección técnica, un jefe de proyecto, arquitectura, revisión de código, pruebas e infraestructura.",
   "Marketing agency": "Agencia de marketing",
