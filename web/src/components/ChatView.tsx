@@ -184,16 +184,24 @@ export function ChatView() {
               type="button"
               className={`share-btn${observerOn ? ' is-on' : ''}`}
               aria-pressed={observerOn}
+              aria-label={t('Observer')}
+              title={t('Observer')}
               onClick={() => {
                 configApi.setObserver(bot.id, { enabled: !observerOn })
                   .then((c) => useStore.setState((s) => ({ observerOn: { ...s.observerOn, [bot.id]: c.enabled } })))
                   .catch(() => {});
               }}
             >
-              {t('Observer')}
+              <Icon name="eye" size={14} opacity={0.8} />
+              <span className="share-btn__label">{t('Observer')}</span>
             </button>
           )}
-          {!bot.shared && <button type="button" className="share-btn" onClick={() => useConfigUI.getState().openShare(bot.id)}>{t('Share')}</button>}
+          {!bot.shared && (
+            <button type="button" className="share-btn" onClick={() => useConfigUI.getState().openShare(bot.id)} aria-label={t('Share')} title={t('Share')}>
+              <Icon name="share" size={14} opacity={0.8} />
+              <span className="share-btn__label">{t('Share')}</span>
+            </button>
+          )}
         </div>
       </header>
       {toast && <div className="toast" role="status">{toast}</div>}

@@ -27,7 +27,13 @@
   background: var(--color-bg-pane); border: 1px solid var(--color-border-tertiary);
   font-size: 14px; line-height: 18px; letter-spacing: 0.14px; color: var(--color-ink);
 }
+.share-btn { display: inline-flex; align-items: center; gap: 6px; }
 .share-btn:hover { background: var(--color-bg-elevated-hover); }
+/* Between a phone and a wide screen the header has to leave room for the Bot's name: the words go. */
+@media (max-width: 1100px) {
+  .chat__header .share-btn__label { display: none; }
+  .chat__header .share-btn { padding: 0 11px; }
+}
 
 /* ---------- transcript ---------- */
 .transcript-wrap { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-top: 60px; }
