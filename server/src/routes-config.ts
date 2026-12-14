@@ -555,8 +555,8 @@ configApi.get('/bots/:id/observer', (c) => {
 configApi.post('/bots/:id/observer', async (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
-  const body = await c.req.json<{ enabled?: boolean; model?: string | null }>().catch(() => ({} as any));
-  setObserverConfig(b.id, { enabled: body.enabled, model: body.model });
+  const body = await c.req.json<{ enabled?: boolean; model?: string | null; lang?: string | null }>().catch(() => ({} as any));
+  setObserverConfig(b.id, { enabled: body.enabled, model: body.model, lang: body.lang });
   return c.json(observerConfig(b.id));
 });
 

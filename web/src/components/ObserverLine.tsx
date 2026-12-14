@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EngineInfo } from '@shared/types';
 import { configApi } from '../lib/configApi';
-import { useT } from '../i18n';
+import { useLang, useT } from '../i18n';
 import { useStore } from '../store';
 import { Icon } from './Icon';
 import { Select } from './Select';
@@ -24,6 +24,10 @@ export function ObserverLine({ botId }: { botId: string }) {
   const [engine, setEngine] = useState<EngineInfo | null>(null);
   const [model, setModel] = useState<string | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
+  const lang = useLang((s) => s.lang);
+
+  // The observer writes in the language of the app: it is told again whenever that changes.
+  useEffect(() => { configApi.setObserver(botId, { lang }).catch(() => {}); }, [botId, lang]);
 
   // The switch in the header changes the state; this reads it once per Bot.
   useEffect(() => {

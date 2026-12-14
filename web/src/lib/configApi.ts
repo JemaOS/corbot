@@ -117,8 +117,8 @@ export const configApi = {
   botProjects: (botId: string) => req<{ projects: { id: string; name: string; leadBotId: string; leadName: string; closedAt: number | null; tasks: { id: string; title: string; note: string; state: string; botId: string | null; botName: string | null; handoffs: number }[] }[] }>('GET', `/bots/${botId}/projects`),
   stopProject: (projectId: string) => req<{ ok: true }>('POST', `/projects/${projectId}/stop`),
   /** The observer of a Bot: whether it watches, and with which model. */
-  observer: (botId: string) => req<{ enabled: boolean; model: string | null }>('GET', `/bots/${botId}/observer`),
-  setObserver: (botId: string, p: { enabled?: boolean; model?: string | null }) => req<{ enabled: boolean; model: string | null }>('POST', `/bots/${botId}/observer`, p),
+  observer: (botId: string) => req<{ enabled: boolean; model: string | null; lang: string | null }>('GET', `/bots/${botId}/observer`),
+  setObserver: (botId: string, p: { enabled?: boolean; model?: string | null; lang?: string | null }) => req<{ enabled: boolean; model: string | null; lang: string | null }>('POST', `/bots/${botId}/observer`, p),
   /** The apps connected to the account, and whether this Bot may use each of them. */
   botApps: (botId: string) => req<{ apps: { slug: string; name: string; logo: string; description: string; allowed: boolean }[] }>('GET', `/bots/${botId}/apps`),
   /** Take an app away from this Bot, give it back, or disconnect it for the whole account. */

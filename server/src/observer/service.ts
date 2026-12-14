@@ -15,17 +15,20 @@ import { subscribe, type ObserverEvent } from './bus.js';
 const DEBOUNCE_MS = 2000;
 const MAX_BATCH = 40;
 const SYSTEM_PROMPT = 'You are an observer. Summarize in one sentence what the agent is doing.';
+/** The languages the app speaks, as the model understands them. */
+const LANGUAGE_NAMES: Record<string, string> = { en: 'English', fr: 'French', es: 'Spanish', it: 'Italian', de: 'German', pt: 'Portuguese' };
 
-export interface ObserverConfig { enabled: boolean; model: string | null }
+export interface ObserverConfig { enabled: boolean; model: string | null; lang: string | null }
 
 export function observerConfig(botId: string): ObserverConfig {
-  const r = db.prepare('SELECT observer_on, observer_model FROM bots WHERE id=?').get(botId) as any;
-  return { enabled: !!r?.observer_on, model: r?.observer_model ?? null };
+  const r = db.prepare('SELECT observer_on, observer_model, observer_lang FROM bots WHERE id=?').get(botId) as any;
+  return { enabled: !!r?.observer_on, model: r?.observer_model ?? null, lang: r?.observer_lang ?? null };
 }
 
-export function setObserverConfig(botId: string, p: { enabled?: boolean; model?: string | null }) {
+export function setObserverConfig(botId: string, p: { enabled?: boolean; model?: string | null; lang?: string | null }) {
   if (p.enabled !== undefined) db.prepare('UPDATE bots SET observer_on=? WHERE id=?').run(p.enabled ? 1 : 0, botId);
   if (p.model !== undefined) db.prepare('UPDATE bots SET observer_model=? WHERE id=?').run(p.model || null, botId);
+  if (p.lang !== undefined) db.prepare('UPDATE bots SET observer_lang=? WHERE id=?').run(p.lang || null, botId);
   if (p.enabled === false) {
     clearTimeout(timers.get(botId));
     timers.delete(botId);
@@ -77,7 +80,8 @@ async function flush(botId: string) {
       headers: { 'content-type': 'application/json', ...(engine.key ? { authorization: `Bearer ${engine.key}` } : {}) },
       body: JSON.stringify({
         ...(cfg.model ? { model: cfg.model } : {}),
-        instructions: SYSTEM_PROMPT,
+        // The observer speaks the language of the app, not the one the events happen to be written in.
+        instructions: LANGUAGE_NAMES[cfg.lang ?? ''] ? `${SYSTEM_PROMPT} Answer in ${LANGUAGE_NAMES[cfg.lang!]}.` : SYSTEM_PROMPT,
         input: `Here is what the agent just did, in order:\n${lines.join('\n')}\n\nSay in one short sentence what the agent is doing.`,
         stream: false,
         store: false,

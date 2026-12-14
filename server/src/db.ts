@@ -236,6 +236,7 @@ addColumn('bots', 'handback_at', 'INTEGER');
 addColumn('bots', 'persistent', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('bots', 'observer_on', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('bots', 'observer_model', 'TEXT');
+addColumn('bots', 'observer_lang', 'TEXT');
 addColumn('screens', 'width', 'INTEGER');
 addColumn('screens', 'height', 'INTEGER');
 
