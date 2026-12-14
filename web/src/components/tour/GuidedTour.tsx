@@ -53,6 +53,7 @@ export function GuidedTour() {
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [email, setEmail] = useState('');
   const [note, setNote] = useState<string | null>(null);
+  const [dockOpen, setDockOpen] = useState(true);
   const [rowMenu, setRowMenu] = useState<{ id: string; at: Anchor } | null>(null);
   const [pillMenu, setPillMenu] = useState<Anchor | null>(null);
   const [accountMenu, setAccountMenu] = useState(false);
@@ -365,7 +366,33 @@ export function GuidedTour() {
             </div>
           )}
 
-          {observerOn && (
+          <div className="tour-dock" role="status">
+          <div className="tour-dock__head">
+            <span className="tour-dock__count">{t('Step {n} of {m}', { n: stepIndex + 1, m: steps.length })}</span>
+            <button type="button" className="icon-btn icon-btn--plain" onClick={() => setDockOpen((v) => !v)} aria-label={dockOpen ? t('Hide') : t('Show')} title={dockOpen ? t('Hide') : t('Show')}>
+              <Icon name={dockOpen ? 'chev_down' : 'chev_right'} size={12} opacity={0.7} />
+            </button>
+          </div>
+          {dockOpen && (
+            <>
+              <div className="tour-dock__text">{step.text}</div>
+              {step.friction && <div className="tour-dock__friction">{step.friction}</div>}
+              {step.id === 'signup' ? (
+                <form className="tour-dock__form" onSubmit={(e) => { e.preventDefault(); if (email.includes('@')) window.location.href = `/?email=${encodeURIComponent(email.trim())}`; }}>
+                  <input className="text-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('Your email')} aria-label={t('Your email')} />
+                  <button type="submit" className="cfg-btn cfg-btn--primary" disabled={!email.includes('@')}>{t('Create my space')}</button>
+                </form>
+              ) : (
+                <div className="tour-dock__actions">
+                  {stepIndex > 0 && <button type="button" className="cfg-btn cfg-btn--secondary" onClick={() => go(stepIndex - 1)}>{t('Back')}</button>}
+                  <button type="button" className="cfg-btn cfg-btn--primary" onClick={() => go(stepIndex + 1)} disabled={!canNext || stepIndex >= steps.length - 1} title={canNext ? undefined : t('Do this step first')}>{t('Next')}</button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {observerOn && (
             <div className="observer">
               {observerOpen && (
                 <div className="observer__card" role="dialog" aria-label={t('Observer')}>
@@ -548,21 +575,6 @@ export function GuidedTour() {
         </div>
       )}
 
-      <div className="tour__bubble" role="status">
-        <div className="tour__bubble-text">{step.text}</div>
-        {step.friction && <div className="tour__bubble-friction">{step.friction}</div>}
-        {step.id === 'signup' ? (
-          <form className="tour__form" onSubmit={(e) => { e.preventDefault(); if (email.includes('@')) window.location.href = `/?email=${encodeURIComponent(email.trim())}`; }}>
-            <input className="text-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('Your email')} aria-label={t('Your email')} />
-            <button type="submit" className="cfg-btn cfg-btn--primary" disabled={!email.includes('@')}>{t('Create my space')}</button>
-          </form>
-        ) : (
-          <div className="tour__bubble-actions">
-            {stepIndex > 0 && <button type="button" className="cfg-btn cfg-btn--secondary" onClick={() => go(stepIndex - 1)}>{t('Back')}</button>}
-            <button type="button" className="cfg-btn cfg-btn--primary" onClick={() => go(stepIndex + 1)} disabled={!canNext || stepIndex >= steps.length - 1} title={canNext ? undefined : t('Do this step first')}>{t('Next')}</button>
-          </div>
-        )}
-      </div>
     </div>
   );
 }

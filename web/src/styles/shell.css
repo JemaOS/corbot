@@ -183,3 +183,13 @@
 @media (max-width: 639.98px) {
   .observer__card { left: 12px; right: 12px; width: auto; max-height: min(300px, 42vh); }
 }
+
+/* ---------- the tour's guidance: a dock at the bottom of the conversation, never over it ---------- */
+.tour-dock { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 16px; border-top: 0.5px solid var(--color-border-tertiary); background: var(--color-bg-elevated); }
+.tour-dock__head { display: flex; align-items: center; gap: 8px; }
+.tour-dock__count { flex: 1; min-width: 0; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-tertiary); }
+.tour-dock__text { font-size: 14px; line-height: 20px; }
+.tour-dock__friction { font-size: 12px; line-height: 16px; color: var(--color-text-secondary); border-left: 2px solid var(--color-border-secondary); padding-left: 8px; }
+.tour-dock__actions { display: flex; gap: 8px; justify-content: flex-end; }
+.tour-dock__form { display: flex; gap: 8px; }
+.tour-dock__form .text-input { flex: 1; min-width: 0; }

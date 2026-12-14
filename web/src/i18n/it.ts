@@ -1,5 +1,7 @@
 /** Translations: the English sentence is the key. Checked by tools/i18n-check.mjs. */
 const dict: Record<string, string> = {
+  "Step {n} of {m}": "Passaggio {n} di {m}",
+
   "Stop everything": "Ferma tutto",
   "Stop everything: the Bot stops, and its engine is shut down so nothing keeps running": "Ferma tutto: il Bot si ferma e il suo motore viene spento, così non continua nulla",
 
