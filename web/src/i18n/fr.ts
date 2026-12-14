@@ -1,5 +1,8 @@
 /** Translations: the English sentence is the key. Checked by tools/i18n-check.mjs. */
 const dict: Record<string, string> = {
+  "Persistent mode is on: the Bot keeps working until it judges the work finished.": "Mode persistant activé : le Bot continue jusqu’à ce qu’il juge le travail terminé.",
+  "Persistent mode is off: turn it on and the Bot keeps working until it judges the work finished.": "Mode persistant désactivé : activez-le pour que le Bot continue jusqu’à ce qu’il juge le travail terminé.",
+
   "Clear all": "Tout effacer",
 
   "Tech company": "Entreprise tech",

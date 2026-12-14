@@ -69,6 +69,7 @@ export function ChatView() {
   const live = useStore((s) => (bot ? s.live[bot.id] : undefined));
   const detailsOpen = useStore((s) => s.detailsOpen);
   const observerOn = useStore((s) => (bot ? s.observerOn[bot.id] ?? false : false));
+  const persistent = !!bot?.persistent;
   const set = useStore((s) => s.set);
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const pillRef = useRef<HTMLButtonElement>(null);
@@ -128,6 +129,24 @@ export function ChatView() {
           <button type="button" className="icon-btn icon-btn--bordered" onClick={() => setSearching((v) => !v)} aria-label={t('Search this conversation')} aria-pressed={searching} title={t('Search this conversation')}>
             <Icon name="search" opacity={0.66} />
           </button>
+          {!bot.shared && (
+            <button
+              type="button"
+              className={`icon-btn icon-btn--bordered${persistent ? ' is-on' : ''}`}
+              aria-pressed={persistent}
+              aria-label={t('Persistent mode')}
+              title={persistent
+                ? t('Persistent mode is on: the Bot keeps working until it judges the work finished.')
+                : t('Persistent mode is off: turn it on and the Bot keeps working until it judges the work finished.')}
+              onClick={() => {
+                configApi.updateBot(bot.id, { persistent: !persistent })
+                  .then(({ bot: next }) => useStore.setState((s) => ({ bots: s.bots.map((b) => (b.id === next.id ? next : b)) })))
+                  .catch(() => {});
+              }}
+            >
+              <Icon name="pin" opacity={persistent ? 1 : 0.66} />
+            </button>
+          )}
           {!detailsOpen && (
             <button type="button" className="icon-btn icon-btn--bordered" onClick={() => set({ detailsOpen: true })} aria-label={t('Show details')} title={t('Show details')}>
               <Icon name="sidebar" opacity={0.66} style={{ transform: 'scaleX(-1)' }} />
