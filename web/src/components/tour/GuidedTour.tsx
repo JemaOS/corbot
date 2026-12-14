@@ -58,6 +58,8 @@ export function GuidedTour() {
   const [email, setEmail] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [dockOpen, setDockOpen] = useState(true);
+  const [panel, setPanel] = useState<{ title: string; lines: string[] } | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
   const [stuck, setStuck] = useState(false);
   const [model, setModel] = useState<string | null>(null);
   const [rowMenu, setRowMenu] = useState<{ id: string; at: Anchor } | null>(null);
@@ -171,11 +173,11 @@ export function GuidedTour() {
       </div>
 
       <div className="app has-details">
-        <aside className="sidebar">
+        <aside className={`sidebar${collapsed ? ' is-collapsed' : ''}`}>
           <div className="sidebar__titlebar">
             <div className="sidebar__controls">
-              <button type="button" className="icon-btn icon-btn--plain" aria-label={t('Toggle sidebar')} title={t('Toggle sidebar')}><PanelLeft size={18} strokeWidth={1.7} opacity={0.66} aria-hidden /></button>
-              <button type="button" className="icon-btn" aria-label={t('Search')} title={t('Search')}><Search size={18} strokeWidth={1.7} opacity={0.66} aria-hidden /></button>
+              <button type="button" className="icon-btn icon-btn--plain" onClick={() => setCollapsed((v) => !v)} aria-label={t('Toggle sidebar')} title={t('Toggle sidebar')}><PanelLeft size={18} strokeWidth={1.7} opacity={0.66} aria-hidden /></button>
+              <button type="button" className="icon-btn" onClick={() => setPanel({ title: t('Search'), lines: data.bots.map((b) => `${b.fromCatalog ? tr(b.name) : b.name} — ${tr(b.last)}`) })} aria-label={t('Search')} title={t('Search')}><Search size={18} strokeWidth={1.7} opacity={0.66} aria-hidden /></button>
               <button type="button" className="icon-btn" onClick={() => setCreating(true)} aria-label={t('New Bot')} title={t('New Bot')}><Plus size={18} strokeWidth={1.7} opacity={0.66} aria-hidden /></button>
             </div>
           </div>
@@ -237,15 +239,15 @@ export function GuidedTour() {
               </button>
               {accountMenu && (
                 <Menu placement="above" onClose={() => setAccountMenu(false)} items={[
-                  { label: t('Settings'), onSelect: () => setAccountMenu(false) },
-                  { label: t('Connect apps'), onSelect: () => { setAccountMenu(false); setView('chat'); } },
-                  { label: t('Log out'), danger: true, onSelect: () => setAccountMenu(false) },
+                  { label: t('Settings'), onSelect: () => { setAccountMenu(false); setPanel({ title: t('Settings'), lines: [t('Here you choose your language, your apps and your account.')] }); } },
+                  { label: t('Connect apps'), onSelect: () => { setAccountMenu(false); setPanel({ title: t('Connect apps'), lines: data.apps.map((a) => a.name) }); } },
+                  { label: t('Log out'), danger: true, onSelect: () => { setAccountMenu(false); setPanel({ title: t('Log out'), lines: [t('In the real app this takes you back to the sign-in screen.')] }); } },
                 ]}>
                   <div className="menu__header">vous@exemple.fr</div>
                 </Menu>
               )}
             </div>
-            <button type="button" className="icon-btn icon-btn--bordered" aria-label={t('Connect apps')} title={t('Connect apps')}><LayoutGrid size={18} strokeWidth={1.7} aria-hidden /></button>
+            <button type="button" className="icon-btn icon-btn--bordered" onClick={() => setPanel({ title: t('Connect apps'), lines: data.apps.map((a) => `${a.name} — ${a.connected ? t('Connected') : t('Connect')}`) })} aria-label={t('Connect apps')} title={t('Connect apps')}><LayoutGrid size={18} strokeWidth={1.7} aria-hidden /></button>
           </div>
         </aside>
 
@@ -273,7 +275,7 @@ export function GuidedTour() {
                   <Icon name="stop" size={13} />
                 </button>
               )}
-              <button type="button" className="icon-btn icon-btn--bordered" aria-label={t('Search this conversation')} title={t('Search this conversation')}><Icon name="search" opacity={0.66} /></button>
+              <button type="button" className="icon-btn icon-btn--bordered" onClick={() => setPanel({ title: t('Search this conversation'), lines: messages.map((m) => tr(m.text)) })} aria-label={t('Search this conversation')} title={t('Search this conversation')}><Icon name="search" opacity={0.66} /></button>
               <button
                 type="button"
                 className={`icon-btn icon-btn--bordered${persistent ? ' is-on' : ''}`}
@@ -285,7 +287,7 @@ export function GuidedTour() {
                 <Icon name="persistent" opacity={persistent ? 1 : 0.66} />
               </button>
               <button type="button" className={`share-btn${observerOn ? ' is-on' : ''}`} aria-pressed={observerOn} onClick={() => { setObserverOn((v) => !v); setObserverOpen(true); hit('observer'); }}>{t('Observer')}</button>
-              <button type="button" className="share-btn">{t('Share')}</button>
+              <button type="button" className="share-btn" onClick={() => setPanel({ title: t('Share'), lines: [t('In the real app you get a link that gives someone access to this Bot.')] })} aria-label={t('Share')} title={t('Share')}>{t('Share')}</button>
             </div>
           </header>
 
@@ -330,6 +332,12 @@ export function GuidedTour() {
 
           {view === 'chat' && step.id !== 'words' && step.id !== 'model' && (
             <div className="transcript-wrap">
+              <div className="thread-strip">
+                <div className="thread-tabs">
+                  <button type="button" className="thread-tab is-active">{tr(tx('This conversation'))}</button>
+                  <button type="button" className="thread-tab thread-tab--new" onClick={() => { setData((d) => ({ ...d, messages: { ...d.messages, [bot.id]: [] } })); hit('newchat'); }} aria-label={t('New conversation')} title={t('New conversation')}>+</button>
+                </div>
+              </div>
               <div className="transcript">
                 <div className="transcript__col">
                   <div className="divider">{t('Today')}</div>
@@ -434,7 +442,21 @@ export function GuidedTour() {
             </div>
           )}
 
-          <div className="tour-dock" role="status">
+          {panel && (
+        <div className="modal-backdrop" onClick={() => setPanel(null)}>
+          <div className="modal create-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal__header"><div className="modal__title">{panel.title}</div></div>
+            <div className="create-modal__body">
+              {panel.lines.map((l, i) => <p key={i} className="cfg-row__sub">{l}</p>)}
+            </div>
+            <div className="modal__footer">
+              <button type="button" className="cfg-btn cfg-btn--secondary" onClick={() => setPanel(null)}>{t('Close')}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="tour-dock" role="status">
           <div className="tour-dock__head">
             <span className="tour-dock__count">{t('Step {n} of {m}', { n: stepIndex + 1, m: steps.length })}</span>
             <button type="button" className="icon-btn icon-btn--plain" onClick={() => setDockOpen((v) => !v)} aria-label={dockOpen ? t('Hide') : t('Show')} title={dockOpen ? t('Hide') : t('Show')}>
@@ -494,7 +516,7 @@ export function GuidedTour() {
 
           <div className="composer">
             <div className="composer__left">
-              <span className="composer__plus-anchor"><button type="button" className="composer__btn" aria-label={t('Add')}><Icon name="plus" /></button></span>
+              <span className="composer__plus-anchor"><button type="button" className="composer__btn" onClick={() => setPanel({ title: t('Add'), lines: [t('In the real app you can attach a file or a skill to your message.')] })} aria-label={t('Add')}><Icon name="plus" /></button></span>
               <textarea
                 className="composer__input"
                 placeholder={t('Write to {name}', { name: bot.name })}
@@ -505,7 +527,7 @@ export function GuidedTour() {
               />
             </div>
             <div className="composer__right">
-              <button type="button" className="composer__btn" aria-label={t('Voice')}><Icon name="mic" /></button>
+              <button type="button" className="composer__btn" onClick={() => setPanel({ title: t('Voice'), lines: [t('In the real app you speak, and the words are written for you.')] })} aria-label={t('Voice')}><Icon name="mic" /></button>
               <button type="button" className="composer__cta" aria-label={t('Send')} onClick={send}><Icon name="arrow_up" /></button>
             </div>
           </div>
@@ -513,7 +535,7 @@ export function GuidedTour() {
 
         <aside className="details">
           <div className="details__top">
-            <button type="button" className="icon-btn icon-btn--bordered details__gear" aria-label={t('Bot settings')}><Icon name="apps" /></button>
+            <button type="button" className="icon-btn icon-btn--bordered details__gear" onClick={() => setPanel({ title: t('Bot settings'), lines: [t('Here you change the Bot’s name, its model, its skills and who can use it.')] })} aria-label={t('Bot settings')}><Icon name="apps" /></button>
           </div>
           <div className="details__scroll">
             <div className="details__hero">
@@ -551,7 +573,7 @@ export function GuidedTour() {
               {tab === 'activity' && (
                 <>
                   <section>
-                    <div className="section-label section-label--row"><span>{t('Coming up')}</span><button type="button" className="link-btn link-btn--small">{t('Manage')}</button></div>
+                    <div className="section-label section-label--row"><span>{t('Coming up')}</span><button type="button" className="link-btn link-btn--small" onClick={() => setPanel({ title: t('Routines'), lines: data.routines.map((r) => `${tr(r.name)} — ${tr(r.when)}`) })}>{t('Manage')}</button></div>
                     <div className="panel-card">
                       {data.routines.map((r) => (
                         <div key={r.id} className="panel-row panel-row--routine">

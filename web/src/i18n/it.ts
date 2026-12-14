@@ -1,5 +1,15 @@
 /** Translations: the English sentence is the key. Checked by tools/i18n-check.mjs. */
 const dict: Record<string, string> = {
+  "This conversation": "Questa conversazione",
+
+  "In the real app you get a link that gives someone access to this Bot.": "Nell’app vera ottieni un link che dà accesso a questo Bot a qualcuno.",
+
+  "Here you change the Bot’s name, its model, its skills and who can use it.": "Qui cambi il nome del Bot, il suo modello, le sue competenze e chi può usarlo.",
+  "Here you choose your language, your apps and your account.": "Qui scegli la tua lingua, le tue app e il tuo account.",
+  "In the real app this takes you back to the sign-in screen.": "Nell’app vera, questo ti riporta alla schermata di accesso.",
+  "In the real app you can attach a file or a skill to your message.": "Nell’app vera puoi allegare un file o una competenza al tuo messaggio.",
+  "In the real app you speak, and the words are written for you.": "Nell’app vera parli, e le parole vengono scritte per te.",
+
   "{name} is connected. In the real app you paste a key or sign in.": "{name} è collegato. Nell’app vera incolli una chiave o accedi.",
   "A Bot cannot think without a model. Connect one: pick a provider, then connect it.": "Un Bot non può pensare senza un modello. Collegalne uno: scegli un provider e collegalo.",
   "Choose a provider": "Scegli un provider",
