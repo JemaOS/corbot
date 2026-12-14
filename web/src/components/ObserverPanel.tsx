@@ -7,6 +7,9 @@ import { Icon } from './Icon';
 import { Select } from './Select';
 import { Switch } from './config/ui';
 
+/** One empty list, so a selector never hands React a new array on every render. */
+const NO_LINES: { text: string; at: number; error?: boolean }[] = [];
+
 /**
  * The observer: a second, tiny agent that watches what the main one does and says it in one sentence.
  * What it says lands here. It can fail (the model is down, the key is wrong): the panel says so in a
@@ -16,7 +19,8 @@ export function ObserverPanel() {
   const t = useT();
   const open = useStore((s) => s.observerOpen);
   const botId = useStore((s) => s.selectedBotId);
-  const lines = useStore((s) => (botId ? s.observer[botId] ?? [] : []));
+  const byBot = useStore((s) => s.observer);
+  const lines = useMemo(() => (botId ? byBot[botId] ?? NO_LINES : NO_LINES), [byBot, botId]);
   const [cfg, setCfg] = useState<{ enabled: boolean; model: string | null } | null>(null);
   const [engine, setEngine] = useState<EngineInfo | null>(null);
   const [busy, setBusy] = useState(false);
