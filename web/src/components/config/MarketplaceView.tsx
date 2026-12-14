@@ -9,6 +9,7 @@ import { api } from '../../lib/api';
 import { configApi, type LibrarySkill } from '../../lib/configApi';
 import { useConfigUI } from '../../configStore';
 import { tn, tx, useT } from '../../i18n';
+import { TEAM_TEXT } from './marketplace/teamText';
 import { useStore } from '../../store';
 import { Bot as BotIcon, BookOpen, LayoutGrid, Users } from 'lucide-react';
 import { ToolkitLogo } from '../ToolkitLogo';
@@ -176,6 +177,8 @@ function TeamsSection() {
   const [note, setNote] = useState<string | null>(null);
 
   const load = () => { api.marketplaceTeams().then(setData).catch(() => setData({ teams: [], installs: [], room: 0, bots: 0 })); };
+  const packName = (id: string, fallback: string) => t(TEAM_TEXT[id]?.name ?? fallback);
+  const packAbout = (id: string, fallback: string) => t(TEAM_TEXT[id]?.description ?? fallback);
   useEffect(() => { load(); }, []);
 
   const install = async (id: string) => {
@@ -214,12 +217,12 @@ function TeamsSection() {
         {(data?.teams ?? []).map((team) => (
           <article key={team.id} className="mp-card">
             <div className="mp-card__head">
-              <div className="mp-card__titles"><div className="mp-card__name">{team.name}</div></div>
+              <div className="mp-card__titles"><div className="mp-card__name">{packName(team.id, team.name)}</div></div>
               <button type="button" className="btn btn--secondary btn--sm" onClick={() => install(team.id)} disabled={busy === team.id || !team.agents.length}>
                 {busy === team.id ? t('Adding…') : t('Add')}
               </button>
             </div>
-            <p className="mp-card__desc">{team.description}</p>
+            <p className="mp-card__desc">{packAbout(team.id, team.description)}</p>
             <ul className="mp-card__members">
               {team.agents.map((a) => <li key={a.id}>{a.name}</li>)}
             </ul>
@@ -232,7 +235,7 @@ function TeamsSection() {
           {data!.installs.map((i) => (
             <div key={i.id} className="cfg-row">
               <div className="cfg-row__text">
-                <div className="cfg-row__title">{data!.teams.find((x) => x.id === i.packId)?.name ?? i.packId}</div>
+                <div className="cfg-row__title">{packName(i.packId, data!.teams.find((x) => x.id === i.packId)?.name ?? i.packId)}</div>
                 <div className="cfg-row__sub">{tn('{n} Bot', '{n} Bots', i.bots)}</div>
               </div>
               <button type="button" className="cfg-btn cfg-btn--ghost-danger" onClick={() => undo(i.id)} disabled={busy === i.id}>{t('Undo')}</button>
