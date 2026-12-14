@@ -7,7 +7,7 @@ export type IconName =
   // inline extras not in the icon font export
   | 'arrow_up' | 'stop' | 'more' | 'monitor' | 'refresh' | 'menu'
   // inline outline glyphs
-  | 'eye' | 'pointer' | 'expand' | 'shrink' | 'pin' | 'send';
+  | 'eye' | 'pointer' | 'expand' | 'shrink' | 'pin' | 'send' | 'persistent';
 
 const INLINE: Partial<Record<IconName, string>> = {
   menu: 'M4 6.5a1 1 0 0 1 1-1h14a1 1 0 1 1 0 2H5a1 1 0 0 1-1-1Zm0 5.5a1 1 0 0 1 1-1h14a1 1 0 1 1 0 2H5a1 1 0 0 1-1-1Zm1 4.5a1 1 0 1 0 0 2h14a1 1 0 1 0 0-2H5Z',
@@ -26,6 +26,8 @@ const OUTLINE: Partial<Record<IconName, string>> = {
   shrink: 'M19.5 9.7h-5.2V4.5 M14.3 9.7l5.4-5.4 M4.5 14.3h5.2v5.2 M9.7 14.3l-5.4 5.4',
   send: 'M4.4 3.5 20.2 11a.7.7 0 0 1 0 1.3L4.4 20.5a.7.7 0 0 1-1-.8L5.6 12 3.4 4.3a.7.7 0 0 1 1-.8Z',
   pin: 'M9 4h6 M12 4v6 M7.5 10h9l1 4h-3.5v6h-4v-6H6.5l1-4Z',
+  // A loop that never ends: the Bot keeps working until it judges the work done.
+  persistent: 'M12 12C10.4 9.9 9 8.5 7.2 8.5A3.5 3.5 0 0 0 7.2 15.5C9 15.5 10.4 14.1 12 12C13.6 9.9 15 8.5 16.8 8.5A3.5 3.5 0 0 1 16.8 15.5C15 15.5 13.6 14.1 12 12Z',
 };
 
 interface Props { name: IconName; size?: number; opacity?: number; className?: string; style?: CSSProperties; color?: string }

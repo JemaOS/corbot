@@ -144,7 +144,7 @@ export function ChatView() {
                   .catch(() => {});
               }}
             >
-              <Icon name="pin" opacity={persistent ? 1 : 0.66} />
+              <Icon name="persistent" opacity={persistent ? 1 : 0.66} />
             </button>
           )}
           {!detailsOpen && (
