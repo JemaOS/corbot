@@ -87,6 +87,11 @@ function freePort(): number {
 }
 
 /** Give a new agent bot its engine: the existing agent if nobody has it yet, otherwise one of our own. */
+/** Which engine runs a Bot, deciding it once when the row does not say. */
+export function kindOf(botId: string): EngineKind | null {
+  try { return engineKind(botId) ?? assignEngine(botId); } catch { return null; }
+}
+
 export function assignEngine(botId: string): EngineKind {
   const b = botRow(botId);
   if (!b) throw new Error('bot not found');
@@ -455,6 +460,19 @@ export function stopOwnScreen(botId: string): Promise<void> {
 /** Start the gateway in the background (after creating a bot, or on server start). */
 export function provisionEngine(botId: string) {
   if (engineKind(botId) === 'managed') ensureManaged(botId).catch(() => {});
+}
+
+/**
+ * The main bot's engine belongs to the machine, not to this app: it is restarted through its own
+ * service, which brings it back at once. Used when a stop has to be sure that nothing keeps running
+ * behind the app's back, like a local model that does not notice its client is gone.
+ */
+export function restartPrimary(): void {
+  try {
+    execFile('systemctl', ['restart', 'corbot-hermes'], { timeout: 15_000 }, (e) => {
+      if (e) console.warn('[engine] the main engine did not restart after a stop', e.message);
+    });
+  } catch { /* no service manager here: the cancel requests are all there is to do */ }
 }
 
 export async function restartEngine(botId: string): Promise<void> {

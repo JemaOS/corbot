@@ -6,7 +6,7 @@ import type { ActivityKind, MessageBody, ToolCallBody } from '../types.js';
 import { toolkitInfo } from '../composio.js';
 import { screenForWork, focusScreen } from '../computer.js';
 import { emit } from '../observer/bus.js';
-import { configProvider, engineFor } from '../engine.js';
+import { configProvider, engineFor, kindOf, restartEngine, restartPrimary } from '../engine.js';
 import { canUse } from '../access.js';
 import { env } from '../env.js';
 import { instructionsFor } from './prompt.js';
@@ -79,6 +79,13 @@ export function interrupt(botId: string) {
   if (!live) return;
   live.ctrl.abort();
   if (live.engine) void cancelRun(live.engine, live.responseId, live.runId);
+  // A local model can keep generating after the engine let go of it, and nobody wants a graphics card
+  // burning for nothing: the bot's engine is restarted, which closes what it had open with the model.
+  // A gateway this app started itself is restarted here; the main bot's engine belongs to the machine
+  // and is restarted through its own service.
+  const kind = kindOf(botId);
+  if (kind === 'managed') void restartEngine(botId).catch((e: any) => console.warn('[agent] the engine did not restart after a stop', e?.message ?? e));
+  else if (kind === 'primary') restartPrimary();
 }
 
 /** Best effort: engines differ, and a refusal must never turn a stop into an error. */
