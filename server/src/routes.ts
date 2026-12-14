@@ -27,6 +27,7 @@ import type { AvatarColor, AvatarShape, Toolkit } from './types.js';
 import { clientOf, clientSuggestion, createClientRow, deleteClientRow, signInLinks, updateClientRow } from './clients.js';
 import { getTemplate, listTemplates, templateCategories } from './marketplace.js';
 import { installBots, installPack, lastInstalls, listPacks } from './marketplace/teams.js';
+import { releaseLocalModel } from './local-model.js';
 import { agentCount, createBot, UserError } from './bots.js';
 import { teachActive, teachRecord, teachStart, teachStop, teachWindow } from './teach.js';
 import { LIB_ROOT } from './library.js';
@@ -892,6 +893,8 @@ api.post('/bots/:id/fresh', (c) => {
   interrupt(b.id);
   newConversation(b.id);
   emitBot(b.id);
+  // The conversation is over: a model running on the machine is asked to let go of what it computed for it.
+  void releaseLocalModel(b.id);
   return c.json({ ok: true });
 });
 
