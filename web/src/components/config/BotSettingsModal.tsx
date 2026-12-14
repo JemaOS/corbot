@@ -156,6 +156,7 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
 
   return (
     <div className="cfg-page">
+      {owner && <PersistentSection bot={bot} />}
       <section className="cfg-section">
         <div className="cfg-look">
           <BotAvatar shape={draft.avatarShape} color={draft.avatarColor} size={72} />
@@ -199,7 +200,6 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
         <button type="button" className="cfg-btn cfg-btn--primary" disabled={!dirty || saving || !nameOk} onClick={save}>{saving ? t('Saving…') : t('Save changes')}</button>
       </div>
 
-      {owner && <PersistentSection bot={bot} />}
       {owner && <AccessSection bot={bot} />}
       {owner && (
         <section className="cfg-section">
