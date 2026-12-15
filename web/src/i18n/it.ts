@@ -662,7 +662,6 @@ const dict: Record<string, string> = {
   "Folder": "Cartella",
   "Folders": "Cartelle",
   "To handle": "Da gestire",
-  "What your Bots are doing": "Cosa stanno facendo i tuoi Bot",
   "Forget": "Dimentica",
   "Forget this": "Dimentica questo",
   "French": "Francese",

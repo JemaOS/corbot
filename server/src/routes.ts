@@ -436,6 +436,7 @@ export async function destroyBot(b: { id: string; kind?: string; user_id: string
     unscheduleRoutine(r.id);
     await deleteEventTrigger(r.id).catch(() => {});
   }
+  db.prepare('UPDATE routines SET enabled=0 WHERE bot_id=?').run(b.id);
   if (b.kind !== 'room') {
     await removeEngine(b.id).catch((e) => console.warn('[engine] remove failed', e?.message ?? e));
     await releaseScreen(b.id).catch((e) => console.warn('[computer] release failed', e?.message ?? e));
@@ -451,6 +452,9 @@ const TRASH_MS = 30 * 24 * 3600_000;
 
 /** Bots deleted long enough ago are gone for good. */
 export async function purgeDeletedBots() {
+  // What a Bot that is gone left open is closed for good: nothing keeps running for it.
+  db.prepare("DELETE FROM tasks WHERE state<>'done' AND bot_id IN (SELECT id FROM bots WHERE deleted_at IS NOT NULL)").run();
+  db.prepare("UPDATE routines SET enabled=0 WHERE bot_id IN (SELECT id FROM bots WHERE deleted_at IS NOT NULL)").run();
   const old = db.prepare('SELECT * FROM bots WHERE deleted_at IS NOT NULL AND deleted_at < ?').all(now() - TRASH_MS) as any[];
   for (const b of old) {
     await destroyBot(b).catch((e) => console.warn('[trash] purge failed', b.id, e?.message ?? e));
