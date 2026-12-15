@@ -133,18 +133,6 @@ function ComputerSection() {
   const [details, setDetails] = useState<ComputerDetails | null>(null);
   const [busy, setBusy] = useState<'wake' | 'sleep' | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [wipeOpen, setWipeOpen] = useState(false);
-  const [wiping, setWiping] = useState(false);
-  const wipe = async () => {
-    setWiping(true); setNote(null);
-    try {
-      const r = await api.wipeComputers();
-      setWipeOpen(false);
-      setNote(t('{n} Bots wiped: {files} files erased.', { n: r.bots, files: r.files }));
-      load();
-    } catch (e) { setNote((e as Error).message); }
-    finally { setWiping(false); }
-  };
   const load = useCallback(() => { configApi.computerDetails().then(setDetails).catch(() => {}); }, []);
   useEffect(() => { load(); }, [load, computer?.status, computer?.screens.length]);
 
@@ -215,40 +203,6 @@ function ComputerSection() {
         <div className="cfg-field__hint">{t('Reset closes every window on that Bot’s screen, so it starts clean next time.')}{maxScreens ? ' ' : ''}{!maxScreens ? '' : details && details.screens.length >= maxScreens ? t('Up to {n} Bots can have a screen at once; reset one to free it for another Bot.', { n: maxScreens }) : t('Up to {n} Bots can have a screen at once.', { n: maxScreens })}</div>
       </section>
 
-      <section className="cfg-section">
-        <div className="cfg-section__label">{t('What the Bots keep on their computer')}</div>
-        <div className="cfg-card">
-          <div className="cfg-row">
-            <div className="cfg-row__text">
-              <div className="cfg-row__title">{t('Erase everything on the Bots’ computers')}</div>
-              <div className="cfg-row__sub">{t('Empties what each Bot saved, its browser profile and the windows it left open.')}</div>
-            </div>
-            <button type="button" className="cfg-btn cfg-btn--ghost-danger" onClick={() => setWipeOpen(true)} disabled={wiping}>{t('Erase everything…')}</button>
-          </div>
-        </div>
-      </section>
-
-      {wipeOpen && (
-        <Modal onClose={() => !wiping && setWipeOpen(false)} className="vt-modal" label={t('Erase everything on the Bots’ computers')}>
-          <div className="modal__header">
-            <div className="modal__title">{t('Erase everything on the Bots’ computers')}</div>
-            <button type="button" className="modal__close" onClick={() => setWipeOpen(false)} aria-label={t('Close')}><Icon name="close" size={14} opacity={0.68} /></button>
-          </div>
-          <div className="wipe">
-            <div className="wipe__intro">{t('This erases, for every Bot:')}</div>
-            <ul className="wipe__list">
-              <li>{t('the files it saved in its Library;')}</li>
-              <li>{t('its browser profile — its open sessions and saved passwords;')}</li>
-              <li>{t('the windows left open on its screen.')}</li>
-            </ul>
-            <div className="wipe__warning">{t('This cannot be undone. Nothing else is touched: conversations, memories, skills, settings and connected apps stay.')}</div>
-            <div className="modal__footer">
-              <button type="button" className="cfg-btn cfg-btn--secondary" onClick={() => setWipeOpen(false)} disabled={wiping}>{t('Cancel')}</button>
-              <button type="button" className="cfg-btn cfg-btn--danger" onClick={wipe} disabled={wiping}>{wiping ? t('Erasing…') : t('Erase everything')}</button>
-            </div>
-          </div>
-        </Modal>
-      )}
     </>
   );
 }
@@ -334,6 +288,18 @@ function AccountSection() {
   const t = useT();
   const user = useStore((s) => s.user);
   const [busy, setBusy] = useState(false);
+  const [wipeOpen, setWipeOpen] = useState(false);
+  const [wiping, setWiping] = useState(false);
+  const [wipeNote, setWipeNote] = useState<string | null>(null);
+  const wipe = async () => {
+    setWiping(true); setWipeNote(null);
+    try {
+      const r = await api.wipeComputers();
+      setWipeOpen(false);
+      setWipeNote(t('{n} Bots wiped: {files} files erased.', { n: r.bots, files: r.files }));
+    } catch (e) { setWipeNote((e as Error).message); }
+    finally { setWiping(false); }
+  };
   const initials = (user?.name ?? user?.email ?? '?').trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
   return (
     <>
@@ -369,6 +335,41 @@ function AccountSection() {
           </div>
         </div>
       </section>
+      <section className="cfg-section">
+        <div className="cfg-section__label">{t('What the Bots keep on their computer')}</div>
+        <div className="cfg-card">
+          <div className="cfg-row">
+            <div className="cfg-row__text">
+              <div className="cfg-row__title">{t('Erase everything on the Bots’ computers')}</div>
+              <div className="cfg-row__sub">{t('Empties what each Bot saved, its browser profile and the windows it left open.')}</div>
+            </div>
+            <button type="button" className="cfg-btn cfg-btn--ghost-danger" onClick={() => setWipeOpen(true)} disabled={wiping}>{t('Erase everything…')}</button>
+          </div>
+        </div>
+      </section>
+
+      {wipeNote && <div className="cfg-hint">{wipeNote}</div>}
+      {wipeOpen && (
+        <Modal onClose={() => !wiping && setWipeOpen(false)} className="vt-modal" label={t('Erase everything on the Bots’ computers')}>
+          <div className="modal__header">
+            <div className="modal__title">{t('Erase everything on the Bots’ computers')}</div>
+            <button type="button" className="modal__close" onClick={() => setWipeOpen(false)} aria-label={t('Close')}><Icon name="close" size={14} opacity={0.68} /></button>
+          </div>
+          <div className="wipe">
+            <div className="wipe__intro">{t('This erases, for every Bot:')}</div>
+            <ul className="wipe__list">
+              <li>{t('the files it saved in its Library;')}</li>
+              <li>{t('its browser profile — its open sessions and saved passwords;')}</li>
+              <li>{t('the windows left open on its screen.')}</li>
+            </ul>
+            <div className="wipe__warning">{t('This cannot be undone. Nothing else is touched: conversations, memories, skills, settings and connected apps stay.')}</div>
+            <div className="modal__footer">
+              <button type="button" className="cfg-btn cfg-btn--secondary" onClick={() => setWipeOpen(false)} disabled={wiping}>{t('Cancel')}</button>
+              <button type="button" className="cfg-btn cfg-btn--danger" onClick={wipe} disabled={wiping}>{wiping ? t('Erasing…') : t('Erase everything')}</button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
