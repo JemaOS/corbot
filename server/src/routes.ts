@@ -476,6 +476,8 @@ api.delete('/bots/:id', async (c) => {
   await parkEngine(b.id).catch((e) => console.warn('[engine] park failed', e?.message ?? e));
   await releaseScreen(b.id).catch((e) => console.warn('[computer] release failed', e?.message ?? e));
   db.prepare('UPDATE bots SET deleted_at=? WHERE id=?').run(now(), b.id);
+  // A Bot that is gone cannot finish what was on its list: its open tasks go with it.
+  db.prepare("DELETE FROM tasks WHERE bot_id=? AND state<>'done'").run(b.id);
   hub.emit(user.id, { type: 'roster' });
   return c.json({ ok: true, undoForMs: UNDO_MS });
 });
@@ -978,7 +980,7 @@ api.get('/bots/:id/tasks', (c) => {
 });
 
 api.get('/tasks', (c) => {
-  const rows = db.prepare('SELECT t.* FROM tasks t JOIN bots b ON b.id=t.bot_id WHERE b.user_id=? ORDER BY t.updated_at DESC LIMIT 200').all(c.get('user').id) as any[];
+  const rows = db.prepare('SELECT t.* FROM tasks t JOIN bots b ON b.id=t.bot_id WHERE b.user_id=? AND b.deleted_at IS NULL ORDER BY t.updated_at DESC LIMIT 200').all(c.get('user').id) as any[];
   return c.json({ tasks: rows.map((r) => ({ id: r.id, botId: r.bot_id, title: r.title, state: r.state, note: r.note, updatedAt: r.updated_at })) });
 });
 

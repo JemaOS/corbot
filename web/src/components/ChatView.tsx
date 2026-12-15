@@ -32,14 +32,23 @@ function ThreadTasks() {
     configApi.tasks().then((r) => { if (alive) setTasks(r.tasks); }).catch(() => { if (alive) setTasks([]); });
     return () => { alive = false; };
   }, [version]);
-  const open = (tasks ?? []).filter((x) => x.state !== 'done');
-  if (!open.length) return null;
   const byId = new Map(bots.map((b) => [b.id, b]));
-  const groups: [Task['state'], string][] = [['needs_input', t('To handle')], ['working', t('In progress')], ['done', t('Done')]];
+  // Only what a Bot that still exists is working on: a finished task, or one left by a Bot that is gone,
+  // has no place in the conversation.
+  const open = (tasks ?? []).filter((x) => x.state !== 'done' && byId.has(x.botId));
+  const [folded, setFolded] = useState(false);
+  if (!open.length) return null;
+  const groups: [Task['state'], string][] = [['needs_input', t('To handle')], ['working', t('In progress')]];
+  const count = open.length;
   return (
-    <section className="thread-tasks" aria-label={t('What your Bots are doing')}>
+    <section className={`thread-tasks${folded ? ' is-folded' : ''}`} aria-label={t('What your Bots are doing')}>
+      <button type="button" className="thread-tasks__fold" onClick={() => setFolded((v) => !v)} aria-expanded={!folded} title={folded ? t('Show') : t('Hide')}>
+        <span className="thread-tasks__fold-label">{t('What your Bots are doing')}</span>
+        <span className="thread-tasks__fold-count">{count}</span>
+        <span className="thread-tasks__fold-chev">{folded ? '▸' : '▾'}</span>
+      </button>
       {groups.map(([state, label]) => {
-        const list = (tasks ?? []).filter((x) => x.state === state).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4);
+        const list = open.filter((x) => x.state === state).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4);
         if (!list.length) return null;
         return (
           <div key={state} className="thread-tasks__group">

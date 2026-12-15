@@ -422,7 +422,7 @@ const ON_SCREEN = new Set(['computer_use', 'terminal', 'process', 'execute_code'
 
 /** Persistent mode: the Bot goes on by itself until it says the work is done. */
 const PERSISTENT_MAX_MS = 2 * 60 * 60_000;
-const PERSISTENT_PROMPT = '[Persistent mode] Keep working on the task until you judge it finished: look at what is done, do the next step, and go on. When the work is finished, reply with exactly DONE and nothing else.';
+const PERSISTENT_PROMPT = '[Persistent mode] Check what you did (the result, the files, the page): fix or finish what is missing, then go on. Only when everything is done and verified, reply with exactly DONE and nothing else.';
 /** When the current stretch of persistent work started, per Bot. */
 const chains = new Map<string, number>();
 
@@ -688,7 +688,14 @@ async function runTurn(botId: string, trigger: Trigger) {
   }
 
   // Persistent mode: the Bot goes on by itself until it says the work is done, or someone stops it.
-  if (bot.persistent && !failed && !ctrl.signal.aborted && !/^\s*DONE\s*$/m.test(lastAnswer)) {
+  const saidDone = /^\s*DONE\s*$/m.test(lastAnswer);
+  if (bot.persistent && saidDone && !failed && !ctrl.signal.aborted) {
+    // Said out loud, so the person sees that persistent mode did its job and stopped on its own.
+    appendRow(botId, 'notice', { type: 'notice', text: 'Persistent mode: the Bot judges the work finished.', tone: 'info' });
+    emitBot(botId);
+    chains.delete(botId);
+  }
+  if (bot.persistent && !failed && !ctrl.signal.aborted && !saidDone) {
     const since = trigger.type === 'user' ? startedAt : (chains.get(botId) ?? startedAt);
     chains.set(botId, since);
     if (Date.now() - since > PERSISTENT_MAX_MS) {

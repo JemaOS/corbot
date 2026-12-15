@@ -28,7 +28,7 @@ export function threadsPage(userId: string) {
 
   // What waits for the person: a task that needs an answer, and a card that is still pending.
   const toHandle: { id: string; botId: string; botName: string; kind: 'task' | 'card'; title: string; note: string; since: number }[] = [];
-  for (const t of db.prepare("SELECT * FROM tasks WHERE state='needs_input' ORDER BY updated_at DESC LIMIT 50").all() as any[]) {
+  for (const t of db.prepare("SELECT t.* FROM tasks t JOIN bots b ON b.id=t.bot_id WHERE t.state='needs_input' AND b.deleted_at IS NULL ORDER BY t.updated_at DESC LIMIT 50").all() as any[]) {
     const b = bots.find((x) => x.id === t.bot_id);
     if (b) toHandle.push({ id: `task:${t.id}`, botId: t.bot_id, botName: b.name, kind: 'task', title: t.title, note: t.note ?? '', since: t.updated_at });
   }
@@ -48,13 +48,13 @@ export function threadsPage(userId: string) {
 
   // What is running: the task it is on, when there is one, and what the Bot is doing right now.
   const inProgress = threads.filter((t) => t.running).map((t) => {
-    const task = db.prepare("SELECT title, note FROM tasks WHERE bot_id=? AND state='working' ORDER BY updated_at DESC LIMIT 1").get(t.botId) as any;
+    const task = db.prepare("SELECT t.title, t.note FROM tasks t JOIN bots b ON b.id=t.bot_id WHERE t.bot_id=? AND t.state='working' AND b.deleted_at IS NULL ORDER BY t.updated_at DESC LIMIT 1").get(t.botId) as any;
     return { botId: t.botId, botName: t.name, title: task?.title ?? '', note: task?.note ?? '', detail: t.activity ?? '', steps: t.steps, since: live.get(t.botId)?.startedAt ?? 0 };
   });
 
   // What was finished lately, so the page says what became of the work.
   const done: { id: string; botId: string; botName: string; title: string; note: string; since: number }[] = [];
-  for (const t of db.prepare("SELECT * FROM tasks WHERE state='done' ORDER BY updated_at DESC LIMIT 6").all() as any[]) {
+  for (const t of db.prepare("SELECT t.* FROM tasks t JOIN bots b ON b.id=t.bot_id WHERE t.state='done' AND b.deleted_at IS NULL ORDER BY t.updated_at DESC LIMIT 6").all() as any[]) {
     const b = bots.find((x) => x.id === t.bot_id);
     if (b) done.push({ id: `task:${t.id}`, botId: t.bot_id, botName: b.name, title: t.title, note: t.note ?? '', since: t.updated_at });
   }

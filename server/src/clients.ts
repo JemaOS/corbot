@@ -77,7 +77,7 @@ clientsApi.get('/', requireUser, (c) => {
   const rows = db.prepare(
     `SELECT cl.*, u.email AS email,
             (SELECT COUNT(*) FROM bots b WHERE b.user_id=cl.user_id AND COALESCE(b.hidden,0)=0 AND COALESCE(b.kind,'agent')<>'room') AS bots,
-            (SELECT COUNT(*) FROM tasks t JOIN bots b ON b.id=t.bot_id WHERE b.user_id=cl.user_id AND t.state<>'done') AS open_tasks,
+            (SELECT COUNT(*) FROM tasks t JOIN bots b ON b.id=t.bot_id WHERE b.user_id=cl.user_id AND t.state<>'done' AND b.deleted_at IS NULL) AS open_tasks,
             (SELECT MAX(b.updated_at) FROM bots b WHERE b.user_id=cl.user_id) AS last_activity
        FROM clients cl JOIN users u ON u.id=cl.user_id
       ORDER BY cl.created_at DESC`,

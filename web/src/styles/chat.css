@@ -361,3 +361,11 @@
 .thread-task__note { flex: none; max-width: 38%; font-size: 13px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-primary); }
 .thread-task__note.is-needs_input { color: var(--color-bot-blue); }
 .thread-task__note.is-done { color: var(--color-text-tertiary); }
+
+/* The tasks of the conversation: only while a Bot is working on one, and foldable. */
+.thread-tasks__fold { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 8px; text-align: left; font-size: 12px; line-height: 18px; color: var(--color-text-tertiary); }
+.thread-tasks__fold-label { flex: 1; min-width: 0; }
+.thread-tasks__fold-count { color: var(--color-text-secondary); }
+.thread-tasks__fold-chev { font-size: 10px; }
+.thread-tasks.is-folded { max-height: none; gap: 0; padding-bottom: 6px; }
+.thread-tasks.is-folded .thread-tasks__group { display: none; }
