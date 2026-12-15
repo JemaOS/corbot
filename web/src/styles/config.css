@@ -865,3 +865,10 @@
 .app-row__picker-title { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-tertiary); }
 .app-row__picker-bot { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--color-text-primary); }
 .app-row__picker-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+/* The warning shown before erasing what the Bots keep on their computer. */
+.wipe { display: flex; flex-direction: column; gap: 10px; padding: 4px 16px 0; }
+.wipe__intro { font-size: 13px; font-weight: 500; color: var(--color-text-primary); }
+.wipe__list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 20px; color: var(--color-text-secondary); }
+.wipe__warning { padding: 10px 12px; border-radius: 10px; background: var(--color-error-bg, #FDECEC); color: var(--color-error, #B42318); font-size: 12px; line-height: 17px; }
+.wipe .modal__footer { margin: 0 -16px; }

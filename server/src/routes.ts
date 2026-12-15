@@ -13,7 +13,8 @@ import { closeGate, createSession, destroySession, hasGate, hasGateFromHeader, i
 import { allLive, appendRow, clearConversation, describeCron, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, markRead, toRoutine, updateRow } from './store.js';
 import { adminBot, audit, auditOf, canAdmin, guestAccount, hashToken, isGuest, openInvites, quotaOf, setQuota, sharesOf, spentThisMonth, usableBot, type ShareRole } from './access.js';
 import { enqueue, interrupt, resolveApproval, stopEverything } from './agent/loop.js';
-import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, suspendComputer, screensFor, stopComputer } from './computer.js';
+import { resetLibrary } from './backup.js';
+import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, resetBotScreen, suspendComputer, screensFor, stopComputer } from './computer.js';
 import { assignEngine, engineInfo, parkEngine, provisionEngine, removeEngine, syncPersona } from './engine.js';
 import { deleteMemory, listMemories, memoryBot } from './engine-memory.js';
 import { screens, INPUT_KEYS, type ScreenInput } from './screens.js';
@@ -1014,6 +1015,26 @@ api.post('/computer/ensure', (c) => {
 api.post('/computer/suspend', async (c) => {
   await suspendComputer(c.get('user').id);
   return c.json({ computer: computerState(c.get('user').id) });
+});
+
+/**
+ * Empty what every Bot keeps on its computer: the files it saved, its browser profile (so its sessions
+ * and saved passwords) and the windows it left open. What a Bot is — its conversations, its memories,
+ * its skills, its settings, its connected apps — is not touched.
+ */
+api.post('/computer/wipe', async (c) => {
+  const user = c.get('user');
+  const bots = listBots(user.id).filter((b) => b.kind !== 'room');
+  let files = 0;
+  for (const b of bots) {
+    // Only a screen that exists: resetting one would start it for a Bot that was not using it.
+    const mine = db.prepare('SELECT 1 FROM screens WHERE bot_id=?').get(b.id);
+    if (mine) await resetBotScreen(user.id, b.id).catch(() => {});
+    try { files += resetLibrary(user.id, b.id).files; } catch { /* nothing to count */ }
+    await forgetBotFiles(b.id).catch((e) => console.warn('[computer] wipe failed', b.id, e?.message ?? e));
+  }
+  hub.emit(user.id, { type: 'computer', state: computerState(user.id) });
+  return c.json({ ok: true, bots: bots.length, files });
 });
 
 /** The computer of the Bot's owner: what a guest sees when they watch a Bot that was shared with them. */

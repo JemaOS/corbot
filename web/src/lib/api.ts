@@ -199,6 +199,8 @@ export const api = {
   /** The computer of the account, or of a Bot's owner when that Bot was shared with this person. */
   computer: (botId?: string) => req<{ computer: ComputerState }>('GET', botId ? `/bots/${botId}/computer` : '/computer'),
   ensureComputer: (botId?: string) => req<{ computer: ComputerState }>('POST', botId ? `/bots/${botId}/computer/ensure` : '/computer/ensure'),
+  /** Empty what every Bot keeps on its computer: its files, its browser profile and the windows left open. */
+  wipeComputers: () => req<{ ok: true; bots: number; files: number }>('POST', '/computer/wipe'),
   /** A tap, scroll, text or key from a phone, played on the bot's screen. x and y are fractions (0..1). */
   screenInput: (botId: string, input: ScreenInput) => req<{ ok: true; keyboard?: boolean }>('POST', `/bots/${botId}/input`, input),
 

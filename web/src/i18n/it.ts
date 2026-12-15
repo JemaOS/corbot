@@ -1,5 +1,18 @@
 /** Translations: the English sentence is the key. Checked by tools/i18n-check.mjs. */
 const dict: Record<string, string> = {
+  "What the Bots keep on their computer": "Cosa tengono i Bot sul loro computer",
+  "Erase everything on the Bots’ computers": "Cancella tutto sui computer dei Bot",
+  "Empties what each Bot saved, its browser profile and the windows it left open.": "Svuota ciò che ogni Bot ha salvato, il suo profilo del browser e le finestre lasciate aperte.",
+  "Erase everything…": "Cancella tutto…",
+  "This erases, for every Bot:": "Questo cancella, per ogni Bot:",
+  "the files it saved in its Library;": "i file salvati nella sua libreria;",
+  "its browser profile — its open sessions and saved passwords;": "il suo profilo del browser — le sessioni aperte e le password salvate;",
+  "the windows left open on its screen.": "le finestre lasciate aperte sul suo schermo.",
+  "This cannot be undone. Nothing else is touched: conversations, memories, skills, settings and connected apps stay.": "Non si può annullare. Nient’altro viene toccato: conversazioni, ricordi, competenze, impostazioni e app collegate restano.",
+  "Erasing…": "Cancellazione…",
+  "Erase everything": "Cancella tutto",
+  "{n} Bots wiped: {files} files erased.": "{n} Bot ripuliti: {files} file cancellati.",
+
   "This conversation": "Questa conversazione",
 
   "In the real app you get a link that gives someone access to this Bot.": "Nell’app vera ottieni un link che dà accesso a questo Bot a qualcuno.",
