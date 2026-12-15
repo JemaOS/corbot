@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Toolkit } from '@shared/types';
 import { BotAvatarFor } from '../../../avatar/BotAvatar';
 import { api, openPopup, type AppsResponse } from '../../../lib/api';
@@ -22,13 +22,26 @@ const pillLabel = (cat: string) => { const pill = PILLS.find((p) => p.category =
 
 export type View = { kind: 'all' } | { kind: 'category'; category: string } | { kind: 'connected' };
 
-function AppRow({ app, onChanged }: { app: Toolkit; onChanged: () => void }) {
+function AppRow({ app, bots, onChanged }: { app: Toolkit; bots: { id: string; name: string }[]; onChanged: () => void }) {
   const t = useT();
   const [state, setState] = useState<'idle' | 'busy' | 'waiting' | 'confirm'>('idle');
   const [error, setError] = useState<string | null>(null);
+  /** The Bots chosen before signing in: applied once the app is connected. */
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const pending = useRef<Record<string, boolean> | null>(null);
   useEffect(() => { setState('idle'); }, [app.connected]);
 
-  const connect = async () => {
+  useEffect(() => {
+    if (!app.connected || !pending.current) return;
+    const choice = pending.current;
+    pending.current = null;
+    void Promise.all(Object.entries(choice).map(([botId, allowed]) => api.setAppAccess(app.slug, botId, allowed).catch(() => {}))).then(() => onChanged());
+  }, [app.connected, app.slug, onChanged]);
+
+  const connect = async (choice: Record<string, boolean>) => {
+    pending.current = choice;
+    setPicking(false);
     setState('busy'); setError(null);
     const popup = openPopup('about:blank');
     try {
@@ -37,6 +50,7 @@ function AppRow({ app, onChanged }: { app: Toolkit; onChanged: () => void }) {
       setState('waiting');
     } catch (e) {
       popup?.close();
+      pending.current = null;
       setError((e as Error).message || t('Couldn’t start the connection'));
       setState('idle');
     }
@@ -61,27 +75,42 @@ function AppRow({ app, onChanged }: { app: Toolkit; onChanged: () => void }) {
       ) : app.noAuth ? (
         <span className="app-row__connected is-static"><Icon name="check" size={12} opacity={0.56} />{t('Built in')}</span>
       ) : (
-        <button type="button" className="app-row__connect" onClick={connect} disabled={state === 'busy'}>
+        <button type="button" className="app-row__connect" onClick={(e) => { e.stopPropagation(); setPicked(Object.fromEntries(bots.map((b) => [b.id, true]))); setPicking((v) => !v); }} onMouseDown={(e) => e.stopPropagation()} disabled={state === 'busy'} aria-expanded={picking}>
           {state === 'busy' ? t('Opening…') : state === 'waiting' ? t('Waiting…') : t('Connect')}
         </button>
+      )}
+      {picking && !app.connected && (
+        <div className="app-row__picker" onClick={(e) => e.stopPropagation()}>
+          <div className="app-row__picker-title">{t('Which Bots may use it')}</div>
+          {bots.map((b) => (
+            <label key={b.id} className="app-row__picker-bot">
+              <input type="checkbox" checked={picked[b.id] ?? true} onChange={(e) => setPicked((p) => ({ ...p, [b.id]: e.target.checked }))} />
+              <span>{b.name}</span>
+            </label>
+          ))}
+          <div className="app-row__picker-actions">
+            <button type="button" className="btn btn--sm btn--secondary" onClick={() => setPicking(false)}>{t('Cancel')}</button>
+            <button type="button" className="btn btn--sm btn--primary" onClick={() => connect(picked)}>{t('Connect')}</button>
+          </div>
+        </div>
       )}
     </div>
   );
 }
 
-function Grid({ apps, onChanged, onOpen }: { apps: Toolkit[]; onChanged: () => void; onOpen: (slug: string) => void }) {
+function Grid({ apps, bots, onChanged, onOpen }: { apps: Toolkit[]; bots: { id: string; name: string }[]; onChanged: () => void; onOpen: (slug: string) => void }) {
   return (
     <div className="app-grid">
       {apps.map((a) => (
         <div key={a.slug} className="app-row-wrap" onClick={() => onOpen(a.slug)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(a.slug); }}>
-          <AppRow app={a} onChanged={onChanged} />
+          <AppRow app={a} bots={bots} onChanged={onChanged} />
         </div>
       ))}
     </div>
   );
 }
 
-function Section({ title, apps, onViewAll, onChanged, onOpen }: { title: string; apps: Toolkit[]; onViewAll?: () => void; onChanged: () => void; onOpen: (slug: string) => void }) {
+function Section({ title, apps, bots, onViewAll, onChanged, onOpen }: { title: string; apps: Toolkit[]; bots: { id: string; name: string }[]; onViewAll?: () => void; onChanged: () => void; onOpen: (slug: string) => void }) {
   const t = useT();
   if (!apps.length) return null;
   return (
@@ -90,7 +119,7 @@ function Section({ title, apps, onViewAll, onChanged, onOpen }: { title: string;
         <span className="apps-section__title">{title}</span>
         {onViewAll && <button type="button" className="link-btn link-btn--small" onClick={onViewAll}>{t('View all')}</button>}
       </div>
-      <Grid apps={apps} onChanged={onChanged} onOpen={onOpen} />
+      <Grid apps={apps} bots={bots} onChanged={onChanged} onOpen={onOpen} />
     </section>
   );
 }
@@ -99,6 +128,7 @@ export function AppsBrowser({ inModal = false }: { inModal?: boolean }) {
   const t = useT();
   const connectionsVersion = useStore((s) => s.connectionsVersion);
   const primary = useStore((s) => s.bots.find((b) => b.isPrimary));
+  const bots = useStore((s) => s.bots).filter((b) => b.kind !== 'room').map((b) => ({ id: b.id, name: b.name }));
   const [view, setView] = useState<View>({ kind: 'all' });
   const [page, setPage] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -152,18 +182,18 @@ export function AppsBrowser({ inModal = false }: { inModal?: boolean }) {
   if (page) body = <AppPage slug={page} onClose={() => setPage(null)} onChanged={refresh} />;
   else if (error) body = <div className="apps-empty">{t('Couldn’t load apps. {error}', { error })}</div>;
   else if (!data && loading) body = <div className="apps-empty">{t('Loading apps…')}</div>;
-  else if (view.kind === 'connected') body = connectedApps.length ? <Section title={t('Connected')} apps={connectedApps} onChanged={refresh} onOpen={setPage} /> : <div className="apps-empty">{t('No apps connected yet.')}</div>;
+  else if (view.kind === 'connected') body = connectedApps.length ? <Section title={t('Connected')} apps={connectedApps} bots={bots} onChanged={refresh} onOpen={setPage} /> : <div className="apps-empty">{t('No apps connected yet.')}</div>;
   else if (searching || view.kind === 'category') {
     body = apps.length ? (
-      <Section title={searching ? (activeCategory ? t('Results in {category}', { category: pillLabel(activeCategory) }) : t('Results')) : pillLabel(activeCategory!)} apps={apps} onChanged={refresh} onOpen={setPage} />
+      <Section title={searching ? (activeCategory ? t('Results in {category}', { category: pillLabel(activeCategory) }) : t('Results')) : pillLabel(activeCategory!)} apps={apps} bots={bots} onChanged={refresh} onOpen={setPage} />
     ) : <div className="apps-empty">{t('No apps match “{query}”.', { query: debounced })}</div>;
   } else {
     body = (
       <>
-        <Section title={t('Picked for you')} apps={apps.slice(0, 6)} onChanged={refresh} onOpen={setPage} />
+        <Section title={t('Picked for you')} apps={apps.slice(0, 6)} bots={bots} onChanged={refresh} onOpen={setPage} />
         {PILLS.map((p) => {
           const list = apps.filter((a) => a.categories.includes(p.category));
-          return <Section key={p.category} title={t(p.label)} apps={list.slice(0, 4)} onViewAll={list.length > 2 ? () => setView({ kind: 'category', category: p.category }) : undefined} onChanged={refresh} onOpen={setPage} />;
+          return <Section key={p.category} title={t(p.label)} apps={list.slice(0, 4)} bots={bots} onViewAll={list.length > 2 ? () => setView({ kind: 'category', category: p.category }) : undefined} onChanged={refresh} onOpen={setPage} />;
         })}
       </>
     );

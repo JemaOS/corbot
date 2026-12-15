@@ -858,3 +858,10 @@
 /* The Bots a team pack adds, listed on its card. */
 .mp-card__members { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px; }
 .mp-card__members li { padding: 2px 8px; border-radius: var(--radius-full); background: var(--color-bg-tertiary); font-size: 11px; line-height: 16px; color: var(--color-text-secondary); }
+
+/* Choosing the Bots an app is for, before signing in to it. */
+.app-row { position: relative; }
+.app-row__picker { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 240px; max-width: calc(100vw - 40px); padding: 10px; border-radius: 12px; background: var(--color-bg-pane); border: 0.5px solid var(--color-border-secondary); box-shadow: 0 12px 30px rgba(0, 0, 0, .32); display: flex; flex-direction: column; gap: 6px; cursor: default; }
+.app-row__picker-title { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-tertiary); }
+.app-row__picker-bot { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--color-text-primary); }
+.app-row__picker-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }

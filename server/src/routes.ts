@@ -1201,7 +1201,13 @@ api.get('/apps/callback', async (c) => {
   const ok = c.req.query('status') !== 'failed';
   const userExists = db.prepare('SELECT 1 FROM users WHERE id=?').get(userId);
   if (userExists && ok) {
-    const connected = await connectedToolkits(userId).catch(() => new Set<string>());
+    // Composio can take a moment to list a fresh connection: wait for it instead of making the person
+    // sign in a second time because the app still looked unconnected.
+    let connected = await connectedToolkits(userId).catch(() => new Set<string>());
+    for (let i = 0; i < 10 && !connected.has(slug); i++) {
+      await new Promise((r) => setTimeout(r, 800));
+      connected = await connectedToolkits(userId).catch(() => new Set<string>());
+    }
     if (connected.has(slug)) {
       hub.emit(userId, { type: 'connections' });
       if (botId && ownBot(userId, botId)) {
