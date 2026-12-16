@@ -23,6 +23,9 @@ type CatalogItem = Omit<Toolkit, 'connected'>;
 let catalogCache: { at: number; items: CatalogItem[] } | null = null;
 
 function toCatalogItem(t: any): CatalogItem {
+  const schemes: string[] = Array.isArray(t.auth_schemes)
+    ? t.auth_schemes.map((s: any) => String(s).toUpperCase())
+    : (t.auth_config_details ?? []).map((a: any) => String(a.mode ?? '').toUpperCase());
   return {
     slug: t.slug,
     name: t.name,
@@ -31,6 +34,8 @@ function toCatalogItem(t: any): CatalogItem {
     categories: (t.meta?.categories ?? []).map((c: any) => c.name ?? c.id),
     managedAuth: (t.composio_managed_auth_schemes ?? []).length > 0,
     noAuth: !!t.no_auth,
+    apiKey: schemes.includes('API_KEY'),
+    oauth: schemes.includes('OAUTH2'),
   };
 }
 
@@ -137,6 +142,50 @@ export async function sessionFor(userId: string): Promise<any> {
   }
   sessionCache.set(userId, session);
   return session;
+}
+
+/**
+ * Connect a toolkit with an API key the person typed (Vercel, Resend...): use (or create once) the
+ * project's own API_KEY auth config for it, then create the connected account with that key and wait
+ * for it to become ACTIVE.
+ */
+export async function connectWithApiKey(userId: string, slug: string, key: string): Promise<void> {
+  if (!composioOn) throw new Error(OFF);
+  const list: any = await rest(`/auth_configs?toolkit_slug=${encodeURIComponent(slug)}&limit=100`);
+  const existing = ((list.items ?? []) as any[]).find(
+    (a) => String(a.auth_scheme ?? '').toUpperCase() === 'API_KEY' && String(a.status ?? '').toUpperCase() !== 'DISABLED',
+  );
+  let authConfigId: string | undefined = existing?.id;
+  if (!authConfigId) {
+    const created: any = await composio.authConfigs.create(slug, {
+      type: 'use_custom_auth', name: `${slug}_api_key`, authScheme: 'API_KEY', credentials: {},
+    } as any);
+    authConfigId = created?.id ?? created?.nanoid ?? created?.authConfigId ?? created?.auth_config?.id;
+  }
+  if (!authConfigId) throw new Error('Composio did not give an API key auth config for this app.');
+  const req: any = await composio.connectedAccounts.initiate(userId, authConfigId, {
+    allowMultiple: true,
+    config: { authScheme: 'API_KEY', toolkitSlug: slug, val: { api_key: key } } as any,
+  } as any);
+  const id = req?.id ? String(req.id) : undefined;
+  // Composio answers ACTIVE at once for most keys; a refused key ends FAILED/EXPIRED: wait a moment for it.
+  for (let i = 0; i < 15; i++) {
+    try {
+      const r: any = await composio.connectedAccounts.list({ userIds: [userId], authConfigIds: [authConfigId] } as any);
+      const items: any[] = r.items ?? [];
+      const mine = (id ? items.find((x) => x.id === id) : undefined) ?? items.find((x) => x.id === id) ?? items[items.length - 1];
+      const st = String(mine?.status ?? req?.state?.status ?? '').toUpperCase();
+      if (st === 'ACTIVE') { sessionCache.delete(userId); return; }
+      if (st === 'FAILED' || st === 'EXPIRED' || st === 'INACTIVE' || st === 'REVOKED') {
+        throw new Error(`This app refused the API key (${st.toLowerCase()}). Check it and try again.`);
+      }
+    } catch (e: any) {
+      if (/refused the API key/.test(String(e?.message))) throw e;
+      /* list hiccup: try again */
+    }
+    await new Promise((r) => setTimeout(r, 600));
+  }
+  sessionCache.delete(userId);
 }
 
 /** Start a connect flow; returns the hosted Connect Link URL. */

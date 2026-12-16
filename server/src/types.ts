@@ -253,6 +253,8 @@ export interface EngineInfo {
 export interface Toolkit {
   slug: string; name: string; logo?: string; description?: string; categories: string[];
   managedAuth: boolean; noAuth: boolean; connected: boolean;
+  /** It can be connected with an API key the person types (kept in the Vault); and/or with its own sign-in. */
+  apiKey?: boolean; oauth?: boolean;
 }
 
 /** Server-sent events on GET /api/events */

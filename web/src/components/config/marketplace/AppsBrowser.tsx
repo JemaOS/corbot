@@ -29,6 +29,7 @@ function AppRow({ app, bots, onChanged }: { app: Toolkit; bots: { id: string; na
   /** The Bots chosen before signing in: applied once the app is connected. */
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const [key, setKey] = useState('');
   const pending = useRef<Record<string, boolean> | null>(null);
   useEffect(() => { setState('idle'); }, [app.connected]);
 
@@ -51,6 +52,19 @@ function AppRow({ app, bots, onChanged }: { app: Toolkit; bots: { id: string; na
     } catch (e) {
       popup?.close();
       pending.current = null;
+      setError((e as Error).message || t('Couldn’t start the connection'));
+      setState('idle');
+    }
+  };
+  /** Connect with an API key the person types: kept in the Vault, and the Bots chosen get access. */
+  const connectWithKey = async (choice: Record<string, boolean>) => {
+    setState('busy'); setError(null);
+    try {
+      const allowed = Object.entries(choice).filter(([, v]) => v).map(([id]) => id);
+      await api.connectAppKey(app.slug, key.trim(), allowed);
+      await Promise.all(Object.entries(choice).map(([botId, ok]) => api.setAppAccess(app.slug, botId, ok).catch(() => {})));
+      setKey(''); setPicking(false); setState('idle'); onChanged();
+    } catch (e) {
       setError((e as Error).message || t('Couldn’t start the connection'));
       setState('idle');
     }
@@ -88,10 +102,20 @@ function AppRow({ app, bots, onChanged }: { app: Toolkit; bots: { id: string; na
               <span>{b.name}</span>
             </label>
           ))}
+          {app.apiKey && (
+            <>
+              <div className="app-row__picker-title">{t('API key')}</div>
+              <input type="password" className="text-input" value={key} onChange={(e) => setKey(e.target.value)} placeholder={t('Paste the API key of {app}', { app: app.name })} aria-label={t('API key')} autoComplete="off" />
+              <div className="app-row__hint">{t('Kept encrypted in your Vault.')}</div>
+            </>
+          )}
           <div className="app-row__picker-actions">
             <button type="button" className="btn btn--sm btn--secondary" onClick={() => setPicking(false)}>{t('Cancel')}</button>
-            <button type="button" className="btn btn--sm btn--primary" onClick={() => connect(picked)}>{t('Connect')}</button>
+            <button type="button" className="btn btn--sm btn--primary" disabled={state === 'busy' || (!!app.apiKey && !key.trim())} onClick={() => (app.apiKey ? connectWithKey(picked) : connect(picked))}>{t('Connect')}</button>
           </div>
+          {app.apiKey && app.oauth && (
+            <button type="button" className="link-btn link-btn--small" onClick={() => connect(picked)}>{t('Or sign in with {app}', { app: app.name })}</button>
+          )}
         </div>
       )}
     </div>

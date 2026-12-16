@@ -11,6 +11,7 @@ export function AppPage({ slug, onClose, onChanged }: { slug: string; onClose: (
   const [data, setData] = useState<{ app: Toolkit; bots: { id: string; name: string; allowed: boolean }[]; policies: { tool: string; mode: string }[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [key, setKey] = useState('');
   const load = () => api.app(slug).then(setData).catch((e) => setError((e as Error).message));
   useEffect(() => { load(); }, [slug]);
 
@@ -21,6 +22,16 @@ export function AppPage({ slug, onClose, onChanged }: { slug: string; onClose: (
     setBusy(false);
   };
   const toggle = async (botId: string, allowed: boolean) => { await api.setAppAccess(slug, botId, allowed).catch((e) => setError((e as Error).message)); load(); };
+  /** Connect with an API key the person types: kept in the Vault, Composio gets a connected account with it. */
+  const connectKey = async () => {
+    setBusy(true); setError(null);
+    try {
+      const allowed = (data?.bots ?? []).filter((b) => b.allowed).map((b) => b.id);
+      await api.connectAppKey(slug, key.trim(), allowed);
+      setKey(''); onChanged(); load();
+    } catch (e) { setError((e as Error).message || t('Couldn’t start the connection')); }
+    setBusy(false);
+  };
 
   if (!data) return <div className="apps-empty">{error ?? t('Loading…')}</div>;
   const app = data.app;
@@ -38,6 +49,13 @@ export function AppPage({ slug, onClose, onChanged }: { slug: string; onClose: (
           <button type="button" className="app-row__connected" onClick={async () => { await api.disconnect(slug); onChanged(); load(); }}><Icon name="check" size={12} opacity={0.56} />{t('Connected')}</button>
         ) : app.noAuth ? (
           <span className="app-row__connected is-static">{t('Built in')}</span>
+        ) : app.apiKey ? (
+          <div className="app-page__connect">
+            <input type="password" className="text-input" value={key} onChange={(e) => setKey(e.target.value)} placeholder={t('Paste the API key of {app}', { app: app.name })} aria-label={t('API key')} autoComplete="off" />
+            <button type="button" className="app-row__connect" onClick={connectKey} disabled={busy || !key.trim()}>{busy ? t('Opening…') : t('Connect')}</button>
+            {app.oauth && <button type="button" className="link-btn link-btn--small" onClick={connect}>{t('Or sign in with {app}', { app: app.name })}</button>}
+            <div className="app-row__hint">{t('Kept encrypted in your Vault.')}</div>
+          </div>
         ) : (
           <button type="button" className="app-row__connect" onClick={connect} disabled={busy}>{busy ? t('Opening…') : t('Connect')}</button>
         )}

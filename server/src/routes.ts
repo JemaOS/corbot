@@ -19,7 +19,8 @@ import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComp
 import { assignEngine, engineInfo, parkEngine, provisionEngine, removeEngine, syncPersona } from './engine.js';
 import { deleteMemory, listMemories, memoryBot } from './engine-memory.js';
 import { screens, INPUT_KEYS, type ScreenInput } from './screens.js';
-import { catalog, catalogFor, composioOn, connectedToolkits, deleteConnection, disconnect, googleProfile, startConnect, startGoogleLogin, toolkitInfo, searchCatalog } from './composio.js';
+import { catalog, catalogFor, composioOn, connectWithApiKey, connectedToolkits, deleteConnection, disconnect, googleProfile, startConnect, startGoogleLogin, toolkitInfo, searchCatalog } from './composio.js';
+import { seal } from './vault.js';
 import { runRoutine, scheduleRoutine, unscheduleRoutine } from './routines.js';
 import { deleteEventTrigger } from './triggers.js';
 import { dispatchRoomMessage } from './agent/rooms.js';
@@ -1270,6 +1271,38 @@ api.get('/apps', async (c) => {
     return { ...t, connected: true, closed: rules.length > 0 && !bots.some((b) => rules.find((r) => r.botId === b.id)?.allowed) };
   });
   return c.json({ apps: items.slice(0, Number(c.req.query('limit') ?? 120)), connected: [...connected], connectedApps, categories, total: items.length });
+});
+
+/**
+ * Connect an app that takes an API key (Vercel, Resend...) from the key the person types: the key is
+ * kept in the Vault (encrypted, never read back) and Composio gets a connected account made with it.
+ */
+api.post('/apps/:slug/key', async (c) => {
+  const user = c.get('user');
+  const slug = c.req.param('slug');
+  const body = await c.req.json<{ key?: string; bots?: string[] }>().catch(() => ({} as any));
+  const key = String(body.key ?? '').trim();
+  if (!key) return c.json({ error: 'Paste the API key first.' }, 400);
+  const info = await toolkitInfo(slug).catch(() => undefined);
+  if (!info) return c.json({ error: 'not found' }, 404);
+  if (!info.apiKey) return c.json({ error: 'This app connects with its own sign-in, not an API key.' }, 400);
+  try {
+    await connectWithApiKey(user.id, slug, key);
+  } catch (e: any) {
+    return c.json({ error: String(e?.message ?? e).slice(0, 300) }, 400);
+  }
+  const bots = listBots(user.id)
+    .filter((b) => b.kind !== 'room' && Array.isArray(body.bots) && body.bots!.includes(b.id))
+    .map((b) => b.id);
+  const existing = db.prepare("SELECT * FROM vault_items WHERE user_id=? AND kind='api_key' AND lower(name)=lower(?)").get(user.id, info.name) as any;
+  if (existing) {
+    db.prepare('UPDATE vault_items SET secret=?, bots=?, updated_at=? WHERE id=?').run(seal(key), JSON.stringify(bots), now(), existing.id);
+  } else {
+    db.prepare('INSERT INTO vault_items(id,user_id,name,kind,username,secret,url,bots,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(newId('vlt'), user.id, info.name, 'api_key', '', seal(key), '', JSON.stringify(bots), now(), now());
+  }
+  hub.emit(user.id, { type: 'connections' });
+  return c.json({ ok: true, connected: true });
 });
 
 api.post('/apps/:slug/access', async (c) => {

@@ -209,6 +209,7 @@ export const api = {
 
   apps: (search = '', category = '') => req<AppsResponse>('GET', `/apps?search=${encodeURIComponent(search)}&category=${encodeURIComponent(category)}`),
   connect: (slug: string, botId?: string, seq?: number) => req<{ redirectUrl: string }>('POST', `/apps/${slug}/connect`, { botId, seq }),
+  connectAppKey: (slug: string, key: string, bots: string[]) => req<{ ok: true; connected: true }>('POST', `/apps/${slug}/key`, { key, bots }),
   disconnect: (slug: string) => req<{ ok: true }>('DELETE', `/apps/${slug}`),
   resetPolicy: (tool: string) => req<{ ok: true }>('DELETE', `/policies/${encodeURIComponent(tool)}`),
   app: (slug: string) => req<{ app: Toolkit; bots: { id: string; name: string; allowed: boolean }[]; policies: { tool: string; mode: string }[] }>('GET', `/apps/${slug}`),
