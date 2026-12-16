@@ -95,6 +95,8 @@ interface Session {
   timer: NodeJS.Timeout;
   seen: Set<string>;
   finished: boolean;
+  /** The brain's own verdict on the run (run_done seen): an end is then not a crash. */
+  settled: boolean;
 }
 const sessions = new Map<string, Session>();
 /** What arrives while the pilot is busy: it is taken next, in order, instead of being lost. */
@@ -152,8 +154,21 @@ function watchRun(botId: string, s: Session) {
             appendRow(botId, 'event', { type: 'event', event: 'pilot', text: `Pilote · ${String(j.text).trim()}` });
           }
           if (j.type === 'run_done') {
+            s.settled = true;
+            const status = String(j.status ?? '');
             const summary = String(j.summary ?? '').trim();
-            appendRow(botId, 'notice', { type: 'notice', text: `Pilote : ${summary || `${j.turns ?? 0} tour(s), ${j.commands ?? 0} commande(s)`}`, tone: j.status === 'done' ? 'info' : 'error' });
+            const counts = `${j.turns ?? 0} tour(s), ${j.commands ?? 0} commande(s)`;
+            // A task that ends on its own verdict — done, a question asked, or the turn budget — is
+            // not a failure; only a stop, a stuck loop, a timeout or an engine error is one.
+            const ok = status === 'done' || status === 'asked' || status === 'unverified';
+            const text = status === 'max_turns'
+              ? `Pilote : arrêté après ${counts} sans avoir fini.`
+              : status === 'stuck'
+                ? `Pilote : arrêté, les mêmes actions se répétaient (${counts}).`
+                : status === 'timeout'
+                  ? `Pilote : arrêté, le temps limite est atteint (${counts}).`
+                  : `Pilote : ${summary || counts}`;
+            appendRow(botId, 'notice', { type: 'notice', text, tone: ok ? 'info' : 'error' });
           }
         } catch { /* a line cut by a write in progress: read again on the next turn */ }
       }
@@ -198,7 +213,8 @@ export async function runPilotTask(botId: string, text: string, mode: 'dry' | 'l
   let port: number;
   try { port = await pickPort(); } catch (e: any) { return { ok: false, error: e?.message ?? 'no port' }; }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'freefall-'));
-  const env = { ...process.env, ...setup.env };
+  // A real task on a real screen takes more than the six turns dry-run gets by default.
+  const env = { ...process.env, ...setup.env, ...(mode === 'live' ? { FREEFALL_MAX_TURNS: '24' } : {}) };
 
   const brain = spawn(PY, ['-I', '-c', 'import sys; from freefall.cli import main; sys.argv[0]="freefall-brain"; sys.exit(main())',
     'serve', '--host', '127.0.0.1', '--port', String(port), '--provider', setup.provider, '--runs-dir', dir], {
@@ -224,7 +240,7 @@ export async function runPilotTask(botId: string, text: string, mode: 'dry' | 'l
   client.stderr?.on('data', (d) => { clientLog += String(d); });
 
   appendRow(botId, 'notice', { type: 'notice', text: 'Pilote : en cours.', tone: 'info' });
-  const session: Session = { brain, client, port, dir, timer: undefined as unknown as NodeJS.Timeout, seen: new Set(), finished: false };
+  const session: Session = { brain, client, port, dir, timer: undefined as unknown as NodeJS.Timeout, seen: new Set(), finished: false, settled: false };
   const stopWatch = watchRun(botId, session);
   session.timer = setTimeout(() => { stopPilot(botId); stopWatch.stop(); }, (MAX_SECONDS + 30) * 1000);
   sessions.set(botId, session);
@@ -238,7 +254,7 @@ export async function runPilotTask(botId: string, text: string, mode: 'dry' | 'l
     try { brain.kill('SIGTERM'); } catch { /* already gone */ }
     try { client.kill('SIGTERM'); } catch { /* already gone */ }
     const last = clientLog.trim().split('\n').filter(Boolean).slice(-3).join(' | ');
-    if (why === 'error') appendRow(botId, 'notice', { type: 'notice', text: `Pilote : échec (${last || 'le client s’est arrêté'})`, tone: 'error' });
+    if (why === 'error' && !session.settled) appendRow(botId, 'notice', { type: 'notice', text: `Pilote : échec (${last || 'le client s’est arrêté'})`, tone: 'error' });
     // The brain writes its last line (run_done) just as the client exits: read it once now, once a
     // moment later, before the log is thrown away.
     stopWatch.poll();
