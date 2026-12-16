@@ -20,7 +20,7 @@ import type { LibraryFile, Skill } from './types.js';
 import { LIB_ROOT, registerLibrary, safeRel, fileKey, renameEntry, moveEntry, deleteEntry } from './library.js';
 import { exportBot, importBot, resetLibrary, transferKnowledge } from './backup.js';
 import { UserError } from './bots.js';
-import { catalog, composioOn, connectedToolkits, disconnect } from './composio.js';
+import { catalogFor, composioOn, connectedToolkits, disconnect } from './composio.js';
 import { accessRules, isAllowed, setAccess } from './app-access.js';
 import { observerConfig, setObserverConfig } from './observer/service.js';
 import { listProjects, stopProject } from './projects.js';
@@ -566,7 +566,8 @@ configApi.get('/bots/:id/apps', async (c) => {
   const b = ownBot(user.id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   if (!composioOn) return c.json({ apps: [] });
-  const [all, connected] = await Promise.all([catalog(), connectedToolkits(user.id).catch(() => new Set<string>())]);
+  const connected = await connectedToolkits(user.id).catch(() => new Set<string>());
+  const all = await catalogFor(connected);
   const apps = all.filter((t) => connected.has(t.slug))
     .map((t) => ({ slug: t.slug, name: t.name, logo: t.logo ?? '', description: t.description ?? '', allowed: isAllowed(b.id, t.slug) }));
   return c.json({ apps });

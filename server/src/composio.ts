@@ -81,6 +81,21 @@ export async function toolkitInfo(slug: string): Promise<CatalogItem | undefined
   } catch { return undefined; }
 }
 
+/**
+ * The catalogue plus any connected app the cached slice does not carry: the catalogue only keeps the
+ * busiest 1500 toolkits, and a connected app beyond that (Vercel, Resend...) must still be listed and
+ * be usable on its Bot's page.
+ */
+export async function catalogFor(connected: Set<string>): Promise<CatalogItem[]> {
+  const all = await catalog();
+  const missing = [...connected].filter((slug) => !all.some((t) => t.slug === slug));
+  if (!missing.length) return all;
+  const extra = (await Promise.all(missing.map((slug) => toolkitInfo(slug).catch(() => undefined)))).filter(
+    (t): t is CatalogItem => !!t,
+  );
+  return [...extra, ...all];
+}
+
 // ---------- per-user connections ----------
 
 export async function connectedToolkits(userId: string): Promise<Set<string>> {

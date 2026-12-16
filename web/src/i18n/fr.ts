@@ -1330,6 +1330,7 @@ const dict: Record<string, string> = {
   "No Bot": "Aucun Bot",
   "Sign the moment and the exact body: HMAC-SHA256 of \"<timestamp>.<body>\" with the secret, sent as X-Corbot-Signature, with the timestamp in X-Corbot-Timestamp.": "Signez le moment et le corps exact : HMAC-SHA256 de « <timestamp>.<body> » avec le secret, envoyé dans X-Corbot-Signature, avec le moment dans X-Corbot-Timestamp.",
   "All apps": "Toutes les applications",
+  "Connect the app first: once it is connected you choose which Bots may use it.": "Connecte d’abord l’application : une fois connectée, tu choisis quels Bots peuvent l’utiliser.",
   "Which Bots may use it": "Quels Bots peuvent l’utiliser",
   "Everything is allowed until you close it to a Bot.": "Tout est autorisé tant que vous ne le fermez pas à un Bot.",
   "Diagnostics": "Diagnostics",

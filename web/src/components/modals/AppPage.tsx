@@ -46,13 +46,19 @@ export function AppPage({ slug, onClose, onChanged }: { slug: string; onClose: (
 
       <section className="cfg-section">
         <div className="cfg-section__label">{t('Which Bots may use it')}</div>
-        <div className="cfg-row__sub">{t('Everything is allowed until you close it to a Bot.')}</div>
-        {data.bots.map((b) => (
-          <label key={b.id} className="cfg-row app-page__bot">
-            <span className="cfg-row__text"><span className="cfg-row__title">{b.name}</span></span>
-            <input type="checkbox" checked={b.allowed} onChange={(e) => toggle(b.id, e.target.checked)} />
-          </label>
-        ))}
+        {app.connected ? (
+          <>
+            <div className="cfg-row__sub">{t('Everything is allowed until you close it to a Bot.')}</div>
+            {data.bots.map((b) => (
+              <label key={b.id} className="cfg-row app-page__bot">
+                <span className="cfg-row__text"><span className="cfg-row__title">{b.name}</span></span>
+                <input type="checkbox" checked={b.allowed} onChange={(e) => toggle(b.id, e.target.checked)} />
+              </label>
+            ))}
+          </>
+        ) : (
+          <div className="cfg-row__sub">{t('Connect the app first: once it is connected you choose which Bots may use it.')}</div>
+        )}
       </section>
 
       {data.policies.length > 0 && (
