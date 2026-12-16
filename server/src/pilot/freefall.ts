@@ -97,6 +97,8 @@ interface Session {
   finished: boolean;
 }
 const sessions = new Map<string, Session>();
+/** What arrives while the pilot is busy: it is taken next, in order, instead of being lost. */
+const waiting = new Map<string, { text: string; mode: 'dry' | 'live' }[]>();
 
 export function pilotRunning(botId: string): boolean {
   return sessions.has(botId);
@@ -150,17 +152,19 @@ function watchRun(botId: string, s: Session) {
             appendRow(botId, 'event', { type: 'event', event: 'pilot', text: `Pilote · ${String(j.text).trim()}` });
           }
           if (j.type === 'run_done') {
-            appendRow(botId, 'notice', { type: 'notice', text: `Pilote : ${j.turns ?? 0} tour(s), ${j.commands ?? 0} commande(s).`, tone: 'info' });
+            const summary = String(j.summary ?? '').trim();
+            appendRow(botId, 'notice', { type: 'notice', text: `Pilote : ${summary || `${j.turns ?? 0} tour(s), ${j.commands ?? 0} commande(s)`}`, tone: j.status === 'done' ? 'info' : 'error' });
           }
         } catch { /* a line cut by a write in progress: read again on the next turn */ }
       }
     }
   };
   const t = setInterval(poll, 500);
-  return () => clearInterval(t);
+  return { poll, stop: () => clearInterval(t) };
 }
 
 export function stopPilot(botId: string): void {
+  waiting.delete(botId);
   const s = sessions.get(botId);
   if (!s) return;
   s.finished = true;
@@ -176,7 +180,13 @@ export function stopPilot(botId: string): void {
  */
 export async function runPilotTask(botId: string, text: string, mode: 'dry' | 'live'): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!pilotAvailable()) return { ok: false, error: 'Freefall is not installed on this computer yet.' };
-  if (sessions.has(botId)) return { ok: false, error: 'The pilot is already working on this Bot.' };
+  if (sessions.has(botId)) {
+    const list = waiting.get(botId) ?? [];
+    list.push({ text, mode });
+    waiting.set(botId, list);
+    appendRow(botId, 'notice', { type: 'notice', text: 'Pilote : en attente, il s’en occupe juste après.', tone: 'info' });
+    return { ok: true };
+  }
   const bot = getBotRow(botId) as any;
   if (!bot) return { ok: false, error: 'not found' };
   const screen = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(botId) as { screen_id: string } | undefined;
@@ -211,22 +221,31 @@ export async function runPilotTask(botId: string, text: string, mode: 'dry' | 'l
   client.stdout?.on('data', (d) => { clientLog += String(d); });
   client.stderr?.on('data', (d) => { clientLog += String(d); });
 
+  appendRow(botId, 'notice', { type: 'notice', text: 'Pilote : en cours.', tone: 'info' });
   const session: Session = { brain, client, port, dir, timer: undefined as unknown as NodeJS.Timeout, seen: new Set(), finished: false };
   const stopWatch = watchRun(botId, session);
-  session.timer = setTimeout(() => { stopPilot(botId); stopWatch(); }, (MAX_SECONDS + 30) * 1000);
+  session.timer = setTimeout(() => { stopPilot(botId); stopWatch.stop(); }, (MAX_SECONDS + 30) * 1000);
   sessions.set(botId, session);
 
   const finish = (why: string) => {
     if (session.finished) return;
     session.finished = true;
     clearTimeout(session.timer);
-    stopWatch();
+    stopWatch.stop();
     sessions.delete(botId);
     try { brain.kill('SIGTERM'); } catch { /* already gone */ }
     try { client.kill('SIGTERM'); } catch { /* already gone */ }
     const last = clientLog.trim().split('\n').filter(Boolean).slice(-3).join(' | ');
     if (why === 'error') appendRow(botId, 'notice', { type: 'notice', text: `Pilote : échec (${last || 'le client s’est arrêté'})`, tone: 'error' });
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* temp dir */ }
+    // The brain writes its last line (run_done) just as the client exits: read it once now, once a
+    // moment later, before the log is thrown away.
+    stopWatch.poll();
+    setTimeout(() => {
+      try { stopWatch.poll(); } catch { /* nothing more */ }
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* temp dir */ }
+    }, 500);
+    const next = waiting.get(botId)?.shift();
+    if (next) void runPilotTask(botId, next.text, next.mode);
   };
   client.once('exit', (code) => finish(code === 0 ? 'done' : 'error'));
   client.once('error', () => finish('error'));
