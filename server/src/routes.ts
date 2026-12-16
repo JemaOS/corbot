@@ -188,7 +188,14 @@ api.get('/auth/link/:token', (c) => {
   return c.redirect('/');
 });
 
-api.post('/auth/logout', (c) => { destroySession(c); closeGate(c); return c.json({ ok: true }); });
+api.post('/auth/logout', (c) => {
+  // Signing out closes the account everywhere: every browser or device signed in with it is let go.
+  const user = userFromCookieHeader(c.req.header('cookie'));
+  if (user) db.prepare('DELETE FROM auth_sessions WHERE user_id=?').run(user.id);
+  destroySession(c);
+  closeGate(c);
+  return c.json({ ok: true });
+});
 
 // everything below requires a session
 api.use('/*', async (c, next) => {
