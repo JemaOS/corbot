@@ -4,7 +4,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { db } from '../db.js';
-import { engineHome } from '../engine.js';
+import { engineHome, engineInfo } from '../engine.js';
 import { displayNumberOf } from '../screens.js';
 import { appendRow, getBotRow } from '../store.js';
 
@@ -42,10 +42,19 @@ function readEnvFile(file: string): Record<string, string> {
   return out;
 }
 
-function modelSetup(botId: string): ModelSetup | null {
+async function modelSetup(botId: string): Promise<ModelSetup | null> {
   const bot = getBotRow(botId) as any;
-  const provider = String(bot?.provider ?? '').toLowerCase();
-  const model = String(bot?.model ?? '').trim();
+  let provider = String(bot?.provider ?? '').toLowerCase();
+  let model = String(bot?.model ?? '').trim();
+  if (!provider || !model) {
+    // A Bot like the main one keeps its provider and its model in its engine, not in its own row:
+    // ask the engine the same way the Engine panel does.
+    try {
+      const info = await engineInfo(botId);
+      provider = String(info.provider ?? '').toLowerCase();
+      model = String(info.model ?? '').trim();
+    } catch { /* the engine did not answer: no model to pilot with */ }
+  }
   if (!provider || !model) return null;
   const home = engineHome(botId);
   const saved = home ? readEnvFile(path.join(home, '.env')) : {};
@@ -173,7 +182,7 @@ export async function runPilotTask(botId: string, text: string, mode: 'dry' | 'l
   const screen = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(botId) as { screen_id: string } | undefined;
   if (!screen) return { ok: false, error: 'This Bot has no screen yet.' };
   const display = displayNumberOf(screen.screen_id);
-  const setup = modelSetup(botId);
+  const setup = await modelSetup(botId);
   if (!setup) return { ok: false, error: 'This Bot has no model with a key the pilot can use.' };
 
   let port: number;
