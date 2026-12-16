@@ -443,20 +443,63 @@ export async function destroyBot(b: { id: string; kind?: string; user_id: string
     await releaseScreen(b.id).catch((e) => console.warn('[computer] release failed', e?.message ?? e));
     await forgetBotFiles(b.id).catch((e) => console.warn('[computer] cleanup failed', e?.message ?? e));
   }
+  // Everything that belonged to this Bot goes with it. The tables that declare ON DELETE CASCADE do it
+  // by themselves; the ones added since are cleaned here, so nothing of a deleted Bot stays behind.
+  for (const sql of [
+    'DELETE FROM routine_runs WHERE bot_id=?',
+    'DELETE FROM app_access WHERE bot_id=?',
+    'DELETE FROM bot_instructions WHERE bot_id=?',
+    'DELETE FROM threads WHERE bot_id=?',
+    'DELETE FROM row_reactions WHERE bot_id=?',
+    'DELETE FROM pinned_rows WHERE bot_id=?',
+    'DELETE FROM library_folders WHERE bot_id=?',
+    'DELETE FROM project_tasks WHERE bot_id=?',
+    'DELETE FROM turn_usage WHERE bot_id=?',
+    'DELETE FROM memory_jobs WHERE bot_id=?',
+    'DELETE FROM compactions WHERE bot_id=?',
+    'DELETE FROM webhook_endpoints WHERE bot_id=?',
+  ]) db.prepare(sql).run(b.id);
+  // A workflow step that pointed at this Bot stays, without a Bot.
+  db.prepare('UPDATE workflow_steps SET bot_id=NULL WHERE bot_id=?').run(b.id);
+  // A project it led goes, with its tasks.
+  for (const p of db.prepare('SELECT id FROM projects WHERE lead_bot_id=?').all(b.id) as any[]) {
+    db.prepare('DELETE FROM project_tasks WHERE project_id=?').run(p.id);
+    db.prepare('DELETE FROM projects WHERE id=?').run(p.id);
+  }
+  // Where its files were placed in the Library, rooms that listed it, team packs that added it.
+  db.prepare('DELETE FROM library_placements WHERE user_id=? AND file_key LIKE ?').run(b.user_id, `${b.id}:%`);
+  for (const room of db.prepare("SELECT id, members FROM bots WHERE user_id=? AND kind='room' AND members LIKE ?").all(b.user_id, `%${b.id}%`) as any[]) {
+    const list = JSON.parse(room.members ?? '[]') as string[];
+    const next = list.filter((id) => id !== b.id);
+    db.prepare('UPDATE bots SET members=? WHERE id=?').run(JSON.stringify(next), room.id);
+  }
+  for (const ti of db.prepare('SELECT id, bot_ids FROM team_installs WHERE user_id=?').all(b.user_id) as any[]) {
+    const list = JSON.parse(ti.bot_ids ?? '[]') as string[];
+    if (!list.includes(b.id)) continue;
+    const next = list.filter((id) => id !== b.id);
+    if (next.length) db.prepare('UPDATE team_installs SET bot_ids=? WHERE id=?').run(JSON.stringify(next), ti.id);
+    else db.prepare('DELETE FROM team_installs WHERE id=?').run(ti.id);
+  }
+  // Secrets of the account that named this Bot among those allowed.
+  for (const v of db.prepare('SELECT id, bots FROM vault_items WHERE user_id=? AND bots LIKE ?').all(b.user_id, `%${b.id}%`) as any[]) {
+    const next = (JSON.parse(v.bots ?? '[]') as string[]).filter((id) => id !== b.id);
+    db.prepare('UPDATE vault_items SET bots=? WHERE id=?').run(JSON.stringify(next), v.id);
+  }
   db.prepare('DELETE FROM screens WHERE bot_id=?').run(b.id);
   db.prepare('DELETE FROM bots WHERE id=?').run(b.id);
 }
 
-/** How long a deleted Bot can be brought back, and how long its files stay before they are gone for good. */
+/** How long a deleted Bot can be brought back; once that has passed, it is erased. */
 const UNDO_MS = 15 * 60_000;
-const TRASH_MS = 30 * 24 * 3600_000;
 
 /** Bots deleted long enough ago are gone for good. */
 export async function purgeDeletedBots() {
   // What a Bot that is gone left open is closed for good: nothing keeps running for it.
   db.prepare("DELETE FROM tasks WHERE state<>'done' AND bot_id IN (SELECT id FROM bots WHERE deleted_at IS NOT NULL)").run();
   db.prepare("UPDATE routines SET enabled=0 WHERE bot_id IN (SELECT id FROM bots WHERE deleted_at IS NOT NULL)").run();
-  const old = db.prepare('SELECT * FROM bots WHERE deleted_at IS NOT NULL AND deleted_at < ?').all(now() - TRASH_MS) as any[];
+  // A deleted Bot can be brought back for the undo window; once that has passed, it and everything
+  // it owned are erased.
+  const old = db.prepare('SELECT * FROM bots WHERE deleted_at IS NOT NULL AND deleted_at < ?').all(now() - UNDO_MS) as any[];
   for (const b of old) {
     await destroyBot(b).catch((e) => console.warn('[trash] purge failed', b.id, e?.message ?? e));
     hub.emit(b.user_id, { type: 'roster' });

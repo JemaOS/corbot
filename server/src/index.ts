@@ -41,7 +41,7 @@ warmStores();
 expireStaleApprovals();
 // Bots deleted long ago are gone for good: once at start, then every few hours.
 void purgeDeletedBots();
-setInterval(() => { void purgeDeletedBots(); }, 6 * 3600_000).unref();
+setInterval(() => { void purgeDeletedBots(); }, 10 * 60_000).unref();
 closeStaleRuns();
 
 const app = new Hono();

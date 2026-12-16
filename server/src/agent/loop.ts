@@ -136,6 +136,9 @@ export const isBotBusy = (botId: string) => queues.has(botId);
 
 export function enqueueBotMessage(fromBotId: string, toBotId: string, text: string, depth: number) {
   const from = getBotRow(fromBotId);
+  const to = getBotRow(toBotId);
+  // Bots of two accounts never talk to each other: a message that would cross that line is dropped.
+  if (!from || !to || from.user_id !== to.user_id) return;
   appendRow(toBotId, 'message', { type: 'message', role: 'user', text, from: { kind: 'bot', id: fromBotId, name: from.name } });
   enqueue(toBotId, { type: 'bot', fromBotId, fromName: from.name, text, depth });
 }

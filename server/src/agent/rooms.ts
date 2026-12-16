@@ -21,10 +21,11 @@ export function initRooms() {
 
 export const isRoom = (botId: string) => (db.prepare('SELECT kind FROM bots WHERE id=?').get(botId) as any)?.kind === 'room';
 
+/** The Bots of a room: only ever the ones of the room's own account. */
 export function roomMembers(roomId: string): { id: string; name: string }[] {
-  const r = db.prepare('SELECT members FROM bots WHERE id=?').get(roomId) as any;
+  const r = db.prepare('SELECT members, user_id FROM bots WHERE id=?').get(roomId) as any;
   const ids: string[] = r?.members ? JSON.parse(r.members) : [];
-  return ids.map((id) => db.prepare('SELECT id, name FROM bots WHERE id=?').get(id) as any).filter(Boolean);
+  return ids.map((id) => db.prepare('SELECT id, name FROM bots WHERE id=? AND user_id=?').get(id, r.user_id) as any).filter(Boolean);
 }
 
 export function createRoom(userId: string, name: string, memberIds: string[]) {
