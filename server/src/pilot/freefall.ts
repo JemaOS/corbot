@@ -184,7 +184,8 @@ function watchRun(botId: string, s: Session) {
         try {
           const j = JSON.parse(line);
           if (j.type === 'turn_done' && j.text && String(j.text).trim()) {
-            appendRow(botId, 'event', { type: 'event', event: 'pilot', text: `Pilote · ${String(j.text).trim()}` });
+            const shown = String(j.text).trim();
+            appendRow(botId, 'event', { type: 'event', event: 'pilot', text: `Pilote · ${shown.length > 400 ? `${shown.slice(0, 400)}…` : shown}` });
           }
           if (j.type === 'tool_done') {
             const name = String(j.name ?? 'tool');

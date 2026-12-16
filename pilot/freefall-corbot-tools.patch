@@ -56,7 +56,18 @@
  from dataclasses import dataclass, field, replace
  from typing import Callable, TextIO, Protocol
  
-@@ -265,6 +268,17 @@
+@@ -50,6 +53,10 @@
+ # How long a run or batch that ends on an error, a cancel or a closed
+ # connection waits for the move back and release that let go of the mouse.
+ LET_GO_TIMEOUT_S = 3.0
++# The most command lines one reply may run. A model that starts writing a
++# runaway list (dozens of clicks, hold/release loops to "wait") must not run
++# them all: the few lines it began with are enough, then a fresh screenshot.
++MAX_COMMANDS_PER_TURN = 8
+ 
+ # Roles that keep keyboard focus once clicked or pressed (Return there
+ # submits the field's form or does nothing; it presses no button).
+@@ -265,6 +272,17 @@
          self.tasks = tasks or TaskStore()
          self.killswitch = killswitch or executor.killswitch
          self.cfg = config or BrainConfig()
@@ -74,7 +85,7 @@
          self.print = printer or Printer(clock)
          self.cursor = cursor
          self.ax_chain = ax_chain
-@@ -703,6 +717,11 @@
+@@ -703,6 +721,11 @@
              if assessment is not None:
                  assessment.cancel()
              return
@@ -86,7 +97,7 @@
          self._turn_verbs.add(cmd.verb)
          if self.refuses(cmd):
              self._refuse(cmd, timing, assessment)
-@@ -931,6 +950,62 @@
+@@ -931,6 +954,62 @@
      def _finish_timing(self, timing: ActionTiming) -> None:
          self.timings.append(timing)
  
@@ -149,7 +160,7 @@
      def _task_cmd(self, cmd: Command) -> None:
          op = cmd.args["op"]
          if op == "add":
-@@ -1054,6 +1129,8 @@
+@@ -1054,6 +1133,8 @@
              draw=self.cfg.draw,
              draw_visible=self.cfg.draw_visible,
          )
@@ -158,7 +169,46 @@
          messages = [Message("system", prompt), Message("user", context)]
          self.print(
              f"turn {turn}: frame #{frame.seq} age {1000 * (request_t - obs_t):.0f} ms, "
-@@ -1236,9 +1313,10 @@
+@@ -1104,9 +1185,10 @@
+         text_parts: list[str] = []
+ 
+         done_queued = False
++        capped = False
+ 
+         def handle(parsed: list, now: float, ls: float | None) -> None:
+-            nonlocal n_cmds, done_queued
++            nonlocal n_cmds, done_queued, capped
+             pt = getattr(self.provider, "timing", None)
+             headers_t = _mono_to_session(self.clock, getattr(pt, "headers_at", None))
+             for p in parsed:
+@@ -1115,6 +1197,16 @@
+                     self.print(f"ignored after done: {p.raw}")
+                     self._log("after_done", turn=turn, raw=p.raw)
+                     continue
++                if capped or n_cmds >= MAX_COMMANDS_PER_TURN:
++                    if not capped:
++                        capped = True
++                        self.feedback.append(
++                            f"You wrote more than {MAX_COMMANDS_PER_TURN} command lines in one reply: the lines after the "
++                            f"first {MAX_COMMANDS_PER_TURN} were ignored. Write at most 6 lines in your next reply and wait "
++                            "for the next screenshot."
++                        )
++                        self._log("lines_capped", turn=turn, at=n_cmds)
++                    continue
+                 if isinstance(p, Rejected):
+                     self.print(f"rejected: {p.raw!r} ({p.reason})")
+                     self.feedback.append(f"rejected {p.raw!r}: {p.reason}")
+@@ -1152,6 +1244,9 @@
+                     parsed = parser.feed(chunk)
+                     handle(parsed, now, line_start)
+                     line_start = now if parser.buffer.strip() else None
++                    if capped:
++                        stopped = True  # a runaway list: stop reading it, run what the turn began with
++                        break
+                 else:
+                     parser.feed(chunk)
+             else:
+@@ -1236,9 +1331,10 @@
              return True
          if self._repeat_streak == 1:
              self.feedback.append(

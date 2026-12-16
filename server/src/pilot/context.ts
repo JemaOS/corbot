@@ -70,6 +70,12 @@ export async function pilotContextFile(botId: string, dir: string): Promise<stri
     '## When the task is done',
     '- As soon as the screenshot shows what the user asked for is done (the window closed, the message sent, the page open, the file saved...), stop at once: write done "short summary" and nothing else. Do not look for more work, and never repeat an action that already worked.',
     '- If an action changed nothing, look at the screenshot: if what the user asked is already done, write done; otherwise do something different. Never write the same action three times.',
+    '- Never write more than 6 command lines in one reply: the lines past the limit are ignored.',
+    '',
+    '## Playing a game or keeping something going',
+    '- To play a game, act on the game itself: click its start button, then use its controls (click the board, or press the arrow keys / space / a letter key as the game shows). Each reply comes with a fresh screenshot: make a few moves, see what changed (score, lives, position), then make the next moves.',
+    '- Do not try to fill time with waits or holds: one reply is one screenshot, not twenty seconds. To play for a while, simply keep replying with a few moves; when the time the user asked is up (about one reply every 2-3 seconds), write done "short summary".',
+    '- hold mouse ... release mouse is only for dragging: move or click to the point where the button goes down first. Never hold the mouse button as a way to wait.',
     '',
   ];
   const file = path.join(dir, 'corbot-context.txt');
