@@ -29,6 +29,13 @@
 }
 .share-btn { display: inline-flex; align-items: center; gap: 6px; }
 .share-btn:hover { background: var(--color-bg-elevated-hover); }
+/* The pilot: red while it is off, green and softly blinking while the Bot drives its screen. */
+.share-btn.pilot-btn { color: var(--color-danger-text); background: var(--color-danger-bg); border-color: color-mix(in srgb, var(--color-danger) 40%, transparent); }
+.share-btn.pilot-btn:hover { background: color-mix(in srgb, var(--color-danger) 14%, var(--color-bg-pane)); }
+.share-btn.pilot-btn.is-on { color: var(--color-success-text); background: var(--color-success-bg); border-color: color-mix(in srgb, var(--color-success) 45%, transparent); animation: pilot-blink 1.6s ease-in-out infinite; }
+.share-btn.pilot-btn.is-on:hover { background: color-mix(in srgb, var(--color-success) 18%, var(--color-bg-pane)); }
+@keyframes pilot-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .share-btn.pilot-btn.is-on { animation: none; } }
 /* Between a phone and a wide screen the header has to leave room for the Bot's name: the words go. */
 @media (max-width: 1100px) {
   .chat__header .share-btn__label { display: none; }

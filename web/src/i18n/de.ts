@@ -1,6 +1,12 @@
 /** Translations: the English sentence is the key. Checked by tools/i18n-check.mjs. */
 const dict: Record<string, string> = {
-  "Pilot": "Pilot",
+
+  "Activate": "Aktivieren",
+  "Turn off": "Deaktivieren",
+  "Activate the pilot": "Pilot aktivieren",
+  "Turn off the pilot": "Pilot deaktivieren",
+  "Pilot: the Bot drives its own screen — it clicks, types and browses for you. Off — click to activate it.": "Pilot: Der Bot steuert seinen eigenen Bildschirm — er klickt, tippt und surft für dich. Aus — klicke, um ihn zu aktivieren.",
+  "Pilot is on: the Bot drives its own screen — it clicks, types and browses for you. Click to turn it off.": "Pilot ist an: Der Bot steuert seinen eigenen Bildschirm — er klickt, tippt und surft für dich. Klicke, um ihn zu deaktivieren.",
 
   "What the Bots keep on their computer": "Was die Bots auf ihrem Computer behalten",
   "Erase everything on the Bots’ computers": "Alles auf den Computern der Bots löschen",
