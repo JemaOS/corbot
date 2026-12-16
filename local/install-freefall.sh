@@ -30,6 +30,14 @@ chmod +x "$tmp/Freefall.AppImage"
 rm -rf "$DIR.new"
 mkdir -p "$DIR.new"
 mv "$tmp/squashfs-root"/* "$DIR.new/"
+# The stock headless client refuses drive mode (live input) until the desktop app's consent flow
+# runs; Corbot gives that consent with its "En direct" switch, so the client is rebuilt from the same
+# release with that refusal lifted (pilot/freefall-drive-consent.patch) when the build is shipped.
+here="$(cd "$(dirname "$0")/../pilot" 2>/dev/null && pwd || true)"
+if [ -n "$here" ] && [ -x "$here/freefall-linux-x86_64" ]; then
+  cp "$here/freefall-linux-x86_64" "$DIR.new/usr/bin/freefall-linux"
+  chmod +x "$DIR.new/usr/bin/freefall-linux"
+fi
 echo "$FREEFALL_VERSION" > "$DIR.new/VERSION"
 rm -rf "$DIR"
 mv "$DIR.new" "$DIR"
