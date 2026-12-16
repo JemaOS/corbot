@@ -28,6 +28,7 @@ import { initWorkflows } from './workflows.js';
 import { maskConsole } from './lib/mask.js';
 import { registerStatus } from './status.js';
 import { warmStores } from './marketplace/stores.js';
+import { stopAllPilots, sweepOrphanPilots } from './pilot/freefall.js';
 
 // One computer per account: give each its own screens, and move inherited leases into their block.
 maskConsole();
@@ -43,6 +44,11 @@ expireStaleApprovals();
 void purgeDeletedBots();
 setInterval(() => { void purgeDeletedBots(); }, 10 * 60_000).unref();
 closeStaleRuns();
+// A pilot left running by the previous app process would drive a screen behind our back.
+sweepOrphanPilots();
+for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(sig, () => { try { stopAllPilots(); } catch { /* best effort */ } process.exit(0); });
+}
 
 const app = new Hono();
 app.get('/api/health', (c) => c.json({ ok: true, engine: 'hermes' }));

@@ -955,7 +955,11 @@ api.post('/bots/:id/pilot', async (c) => {
   if (!b) return c.json({ error: 'not found' }, 404);
   const body = await c.req.json<{ mode?: PilotMode }>().catch(() => ({} as any));
   const mode: PilotMode = body.mode === 'live' ? 'live' : 'off';
-  if (mode === 'off') stopPilot(b.id);
+  if (mode === 'off') {
+    const wasRunning = pilotRunning(b.id);
+    stopPilot(b.id);
+    if (wasRunning) appendRow(b.id, 'notice', { type: 'notice', text: 'Pilote : désactivé, la tâche en cours est arrêtée.', tone: 'info' });
+  }
   db.prepare('UPDATE bots SET pilot=? WHERE id=?').run(mode, b.id);
   emitBot(b.id);
   return c.json({ available: pilotAvailable(), mode, running: pilotRunning(b.id) });

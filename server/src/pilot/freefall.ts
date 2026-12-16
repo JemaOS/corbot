@@ -93,6 +93,7 @@ interface Session {
   port: number;
   dir: string;
   timer: NodeJS.Timeout;
+  stopWatch: () => void;
   seen: Set<string>;
   finished: boolean;
   /** The brain's own verdict on the run (run_done seen): an end is then not a crash. */
@@ -101,9 +102,38 @@ interface Session {
 const sessions = new Map<string, Session>();
 /** What arrives while the pilot is busy: it is taken next, in order, instead of being lost. */
 const waiting = new Map<string, string[]>();
+/**
+ * Bots whose task is still starting (waiting for the model, a port or the brain to listen), with
+ * the epoch it started in. A message in that window queues instead of starting a second brain.
+ */
+const starting = new Map<string, number>();
+/**
+ * Bumped whenever the pilot is turned off. A task that is still starting compares it after each
+ * wait, so a run begun before the switch went off never comes to life after it.
+ */
+const epochs = new Map<string, number>();
+const epochOf = (botId: string) => epochs.get(botId) ?? 0;
 
 export function pilotRunning(botId: string): boolean {
-  return sessions.has(botId);
+  return sessions.has(botId) || starting.has(botId);
+}
+
+/** SIGTERM, then SIGKILL if the process is still there a moment later. */
+function stopProcess(p: ChildProcess | null | undefined): void {
+  if (!p || p.exitCode !== null || p.signalCode !== null) return;
+  try { p.kill('SIGTERM'); } catch { /* already gone */ }
+  const t = setTimeout(() => {
+    if (p.exitCode === null && p.signalCode === null) { try { p.kill('SIGKILL'); } catch { /* gone */ } }
+  }, 1500);
+  t.unref();
+}
+
+/** Remove the run's temp dir now and once more after the brain had time to go (it writes its log once more on the way out). */
+function removeDir(dir: string): void {
+  const once = () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* nothing more to do */ } };
+  once();
+  const t = setTimeout(once, 1500);
+  t.unref();
 }
 
 /** A free loopback port in the range freefall sessions use. */
@@ -178,15 +208,48 @@ function watchRun(botId: string, s: Session) {
   return { poll, stop: () => clearInterval(t) };
 }
 
+/**
+ * Pilot processes left over from a previous run of the app: the service keeps its children across a
+ * restart (KillMode=process), so a brain and its client can still be driving a screen while the new
+ * app believes no pilot is running. Called once at start.
+ */
+export function sweepOrphanPilots(): void {
+  const brainExe = path.join(BUNDLE, 'python/bin/python3');
+  const clientExe = path.join(BUNDLE, 'usr/bin/freefall-linux');
+  try {
+    for (const name of fs.readdirSync('/proc')) {
+      if (!/^\d+$/.test(name) || Number(name) === process.pid) continue;
+      let cmd = '';
+      try { cmd = fs.readFileSync(`/proc/${name}/cmdline`, 'utf8').replace(/\0/g, ' '); } catch { continue; }
+      const ours = (cmd.includes(brainExe) && cmd.includes('freefall-brain')) || cmd.includes(clientExe);
+      if (!ours) continue;
+      try { process.kill(Number(name), 'SIGKILL'); } catch { /* gone */ }
+    }
+  } catch { /* no /proc */ }
+  try {
+    for (const name of fs.readdirSync(os.tmpdir())) {
+      if (/^freefall-[A-Za-z0-9]{6}$/.test(name)) { try { fs.rmSync(path.join(os.tmpdir(), name), { recursive: true, force: true }); } catch { /* temp dir */ } }
+    }
+  } catch { /* nothing to clean */ }
+}
+
+/** Stop every pilot task now (the app is going down). */
+export function stopAllPilots(): void {
+  for (const botId of [...sessions.keys()]) stopPilot(botId);
+}
+
 export function stopPilot(botId: string): void {
+  epochs.set(botId, epochOf(botId) + 1);
   waiting.delete(botId);
   const s = sessions.get(botId);
   if (!s) return;
   s.finished = true;
-  clearInterval(s.timer);
-  try { s.client?.kill('SIGTERM'); } catch { /* already gone */ }
-  try { s.brain.kill('SIGTERM'); } catch { /* already gone */ }
+  clearTimeout(s.timer);
+  s.stopWatch();
   sessions.delete(botId);
+  stopProcess(s.client);
+  stopProcess(s.brain);
+  removeDir(s.dir);
 }
 
 /**
@@ -195,77 +258,99 @@ export function stopPilot(botId: string): void {
  */
 export async function runPilotTask(botId: string, text: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!pilotAvailable()) return { ok: false, error: 'Freefall is not installed on this computer yet.' };
-  if (sessions.has(botId)) {
+  const bot = getBotRow(botId) as any;
+  if (!bot) return { ok: false, error: 'not found' };
+  // Turned off: nothing starts and nothing queues (a message sent a moment before the switch is
+  // dropped quietly, not answered by the pilot the person just disabled).
+  if (bot.pilot !== 'live') return { ok: true };
+  const epoch = epochOf(botId);
+  const cancelled = () => epochOf(botId) !== epoch || (getBotRow(botId) as any)?.pilot !== 'live';
+  if (sessions.has(botId) || starting.get(botId) === epoch) {
     const list = waiting.get(botId) ?? [];
     list.push(text);
     waiting.set(botId, list);
     appendRow(botId, 'notice', { type: 'notice', text: 'Pilote : en attente, il s’en occupe juste après.', tone: 'info' });
     return { ok: true };
   }
-  const bot = getBotRow(botId) as any;
-  if (!bot) return { ok: false, error: 'not found' };
-  const screen = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(botId) as { screen_id: string } | undefined;
-  if (!screen) return { ok: false, error: 'This Bot has no screen yet.' };
-  const display = displayNumberOf(screen.screen_id);
-  const setup = await modelSetup(botId);
-  if (!setup) return { ok: false, error: 'This Bot has no model with a key the pilot can use.' };
+  starting.set(botId, epoch);
+  let handed = false;
+  try {
+    const screen = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(botId) as { screen_id: string } | undefined;
+    if (!screen) return { ok: false, error: 'This Bot has no screen yet.' };
+    const display = displayNumberOf(screen.screen_id);
+    const setup = await modelSetup(botId);
+    if (cancelled()) return { ok: true };
+    if (!setup) return { ok: false, error: 'This Bot has no model with a key the pilot can use.' };
 
-  let port: number;
-  try { port = await pickPort(); } catch (e: any) { return { ok: false, error: e?.message ?? 'no port' }; }
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'freefall-'));
-  // A real task on a real screen takes more than the six turns freefall gets by default.
-  const env = { ...process.env, ...setup.env, FREEFALL_MAX_TURNS: '24' };
+    let port: number;
+    try { port = await pickPort(); } catch (e: any) { return { ok: false, error: e?.message ?? 'no port' }; }
+    if (cancelled()) return { ok: true };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'freefall-'));
+    // A real task on a real screen takes more than the six turns freefall gets by default.
+    const env = { ...process.env, ...setup.env, FREEFALL_MAX_TURNS: '24' };
 
-  const brain = spawn(PY, ['-I', '-c', 'import sys; from freefall.cli import main; sys.argv[0]="freefall-brain"; sys.exit(main())',
-    'serve', '--host', '127.0.0.1', '--port', String(port), '--provider', setup.provider, '--runs-dir', dir], {
-    env, stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let brainLog = '';
-  brain.stdout?.on('data', (d) => { brainLog += String(d); });
-  brain.stderr?.on('data', (d) => { brainLog += String(d); });
-  const up = await waitListening(port);
-  if (!up) {
-    try { brain.kill('SIGKILL'); } catch { /* gone */ }
-    const err = brainLog.trim().split('\n').slice(-2).join(' ');
-    return { ok: false, error: err || 'The pilot brain did not start.' };
+    const brain = spawn(PY, ['-I', '-c', 'import sys; from freefall.cli import main; sys.argv[0]="freefall-brain"; sys.exit(main())',
+      'serve', '--host', '127.0.0.1', '--port', String(port), '--provider', setup.provider, '--runs-dir', dir], {
+      env, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let brainLog = '';
+    brain.stdout?.on('data', (d) => { brainLog += String(d); });
+    brain.stderr?.on('data', (d) => { brainLog += String(d); });
+    const up = await waitListening(port);
+    if (!up) {
+      try { brain.kill('SIGKILL'); } catch { /* gone */ }
+      removeDir(dir);
+      const err = brainLog.trim().split('\n').slice(-2).join(' ');
+      return { ok: false, error: err || 'The pilot brain did not start.' };
+    }
+    if (cancelled()) {
+      stopProcess(brain);
+      removeDir(dir);
+      return { ok: true };
+    }
+
+    const client = spawn(CLIENT, ['--brain', `ws://127.0.0.1:${port}/v1/session`, '--mode', 'drive', '--text', text, '--seconds', String(MAX_SECONDS)], {
+      // The person turned the pilot on, so it approves what the brain asks to confirm (submitting a
+      // search, sending, deleting, signing in) instead of stopping on the first one.
+      env: { ...env, DISPLAY: `:${display}`, FREEFALL_CONFIRM: 'approve' }, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let clientLog = '';
+    client.stdout?.on('data', (d) => { clientLog += String(d); });
+    client.stderr?.on('data', (d) => { clientLog += String(d); });
+
+    const session: Session = { brain, client, port, dir, timer: undefined as unknown as NodeJS.Timeout, stopWatch: () => {}, seen: new Set(), finished: false, settled: false };
+    const stopWatch = watchRun(botId, session);
+    session.stopWatch = stopWatch.stop;
+    session.timer = setTimeout(() => stopPilot(botId), (MAX_SECONDS + 30) * 1000);
+    sessions.set(botId, session);
+    starting.delete(botId);
+    handed = true;
+    appendRow(botId, 'notice', { type: 'notice', text: 'Pilote : en cours.', tone: 'info' });
+
+    const finish = (why: string) => {
+      if (session.finished) return;
+      session.finished = true;
+      clearTimeout(session.timer);
+      stopWatch.stop();
+      if (sessions.get(botId) === session) sessions.delete(botId);
+      stopProcess(brain);
+      stopProcess(client);
+      const last = clientLog.trim().split('\n').filter(Boolean).slice(-3).join(' | ');
+      if (why === 'error' && !session.settled) appendRow(botId, 'notice', { type: 'notice', text: `Pilote : échec (${last || 'le client s’est arrêté'})`, tone: 'error' });
+      // The brain writes its last line (run_done) just as the client exits: read it once now, once a
+      // moment later, before the log is thrown away.
+      stopWatch.poll();
+      setTimeout(() => {
+        try { stopWatch.poll(); } catch { /* nothing more */ }
+        removeDir(dir);
+      }, 500);
+      const next = waiting.get(botId)?.shift();
+      if (next) void runPilotTask(botId, next);
+    };
+    client.once('exit', (code) => finish(code === 0 ? 'done' : 'error'));
+    client.once('error', () => finish('error'));
+    return { ok: true };
+  } finally {
+    if (!handed && starting.get(botId) === epoch) starting.delete(botId);
   }
-
-  const client = spawn(CLIENT, ['--brain', `ws://127.0.0.1:${port}/v1/session`, '--mode', 'drive', '--text', text, '--seconds', String(MAX_SECONDS)], {
-    // The person turned the pilot on, so it approves what the brain asks to confirm (submitting a
-    // search, sending, deleting, signing in) instead of stopping on the first one.
-    env: { ...env, DISPLAY: `:${display}`, FREEFALL_CONFIRM: 'approve' }, stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let clientLog = '';
-  client.stdout?.on('data', (d) => { clientLog += String(d); });
-  client.stderr?.on('data', (d) => { clientLog += String(d); });
-
-  appendRow(botId, 'notice', { type: 'notice', text: 'Pilote : en cours.', tone: 'info' });
-  const session: Session = { brain, client, port, dir, timer: undefined as unknown as NodeJS.Timeout, seen: new Set(), finished: false, settled: false };
-  const stopWatch = watchRun(botId, session);
-  session.timer = setTimeout(() => { stopPilot(botId); stopWatch.stop(); }, (MAX_SECONDS + 30) * 1000);
-  sessions.set(botId, session);
-
-  const finish = (why: string) => {
-    if (session.finished) return;
-    session.finished = true;
-    clearTimeout(session.timer);
-    stopWatch.stop();
-    sessions.delete(botId);
-    try { brain.kill('SIGTERM'); } catch { /* already gone */ }
-    try { client.kill('SIGTERM'); } catch { /* already gone */ }
-    const last = clientLog.trim().split('\n').filter(Boolean).slice(-3).join(' | ');
-    if (why === 'error' && !session.settled) appendRow(botId, 'notice', { type: 'notice', text: `Pilote : échec (${last || 'le client s’est arrêté'})`, tone: 'error' });
-    // The brain writes its last line (run_done) just as the client exits: read it once now, once a
-    // moment later, before the log is thrown away.
-    stopWatch.poll();
-    setTimeout(() => {
-      try { stopWatch.poll(); } catch { /* nothing more */ }
-      try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* temp dir */ }
-    }, 500);
-    const next = waiting.get(botId)?.shift();
-    if (next) void runPilotTask(botId, next);
-  };
-  client.once('exit', (code) => finish(code === 0 ? 'done' : 'error'));
-  client.once('error', () => finish('error'));
-  return { ok: true };
 }
