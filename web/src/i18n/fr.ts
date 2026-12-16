@@ -947,6 +947,7 @@ const dict: Record<string, string> = {
   "The computer did not start.": "L’ordinateur n’a pas démarré.",
   "the engine did not answer": "le moteur n’a pas répondu",
   "The language of the app. Your Bots answer in the language you write to them.": "La langue de l’application. Vos Bots répondent dans la langue dans laquelle vous leur écrivez.",
+  "The screen connection was cut.": "La connexion à l’écran a été coupée.",
   "The screen disconnected": "L’écran s’est déconnecté",
   "Theme": "Thème",
   "Thinking": "Réflexion",

@@ -55,6 +55,7 @@ export function ComputerScreen({ bot, variant, initialMode = 'watch', hint, paus
   const canvasRef = useRef<HTMLDivElement>(null);
   const rfbRef = useRef<RFBType | null>(null);
   const hadFrame = useRef(false);
+  const drops = useRef(0);
   const autoWoke = useRef(false);
 
   const [mode, setMode] = useState<ScreenMode>(initialMode);
@@ -125,6 +126,9 @@ export function ComputerScreen({ bot, variant, initialMode = 'watch', hint, paus
     setLastFailure(null);
     let disposed = false;
     let rfb: RFBType | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let connectedAt = 0;
+    let dropsInARow = drops.current;
     setConn('connecting');
     (async () => {
       const { default: RFB } = await import('@novnc/novnc');
@@ -140,11 +144,21 @@ export function ComputerScreen({ bot, variant, initialMode = 'watch', hint, paus
       rfb.compressionLevel = 2;
       rfb.background = 'transparent';
       rfb.focusOnClick = mode === 'control';
-      rfb.addEventListener('connect', () => { if (!disposed) { hadFrame.current = true; setConn('connected'); if (mode === 'control') rfb?.focus(); } });
+      rfb.addEventListener('connect', () => { if (!disposed) { connectedAt = Date.now(); hadFrame.current = true; setConn('connected'); if (mode === 'control') rfb?.focus(); } });
       rfb.addEventListener('disconnect', (e) => {
         if (disposed) return;
         const clean = (e as CustomEvent<{ clean: boolean }>).detail?.clean;
-        if (!clean) setLastFailure(t('The screen closed the connection before the first frame.'));
+        if (!clean) {
+          // A stream that lasted is not a failure to show: reconnect quietly, and only say so if the
+          // screen keeps dropping right away (the viewer used to show an error after every glitch).
+          dropsInARow = connectedAt && Date.now() - connectedAt > 10_000 ? 1 : dropsInARow + 1;
+          drops.current = dropsInARow;
+          if (dropsInARow <= 2) {
+            retryTimer = setTimeout(() => { if (!disposed) setAttempt((n) => n + 1); }, 400 * dropsInARow);
+            return;
+          }
+          setLastFailure(hadFrame.current ? t('The screen connection was cut.') : t('The screen closed the connection before the first frame.'));
+        }
         setConn(clean ? 'disconnected' : 'error');
       });
       rfb.addEventListener('securityfailure', () => { if (!disposed) { setLastFailure(t('The screen refused the session.')); setConn('error'); } });
@@ -153,6 +167,7 @@ export function ComputerScreen({ bot, variant, initialMode = 'watch', hint, paus
     const el = canvasRef.current;
     return () => {
       disposed = true;
+      clearTimeout(retryTimer);
       try { rfb?.disconnect(); } catch { /* already closed */ }
       rfbRef.current = null;
       el.innerHTML = '';
