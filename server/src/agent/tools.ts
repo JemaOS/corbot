@@ -5,7 +5,7 @@ import { hub } from '../lib/hub.js';
 import { box } from '../box.js';
 import { env } from '../env.js';
 import { appendRow, emitBot, getBotRow, listRoutines, toRoutine, describeCron } from '../store.js';
-import { composioOn, executeComposio, innerToolSlugs, isReadOnlySlug, toolkitInfo } from '../composio.js';
+import { composioOn, connectWithApiKey, executeComposio, innerToolSlugs, isReadOnlySlug, toolkitInfo } from '../composio.js';
 import { scheduleRoutine, unscheduleRoutine } from '../routines.js';
 import { createEventRoutine, deleteEventTrigger, describeEvent, listTriggerTypes } from '../triggers.js';
 import { setCheckins } from '../proactive.js';
@@ -16,7 +16,7 @@ import { addTask, createProject, handoff, listProjects, projectOf, rosterFor, up
 import { audit } from '../access.js';
 import { syncPersona } from '../engine.js';
 import { screens } from '../screens.js';
-import { openVault } from '../vault.js';
+import { openVault, seal } from '../vault.js';
 import type { ActivityKind } from '../types.js';
 import { Cron } from 'croner';
 import { listFiles, resolveFile } from '../library.js';
@@ -371,6 +371,54 @@ const ALL_TOOLS: ToolDef[] = [
       if (!value) return { output: 'That item has no value for this field.' };
       await screens.input(scr.screen_id, { type: 'text', text: value });
       return { output: 'Typed into the focused field. The value stays hidden from you.', summary: 'Filled in a saved secret' };
+    },
+  },
+  {
+    name: 'save_secret',
+    description: "Save a secret the user just gave you in the Vault (the encrypted safe): an API key, a password, a card number, a recovery code. Never repeat the value back and never put it in your memory or notes. Name it after its app or card. For a card: username is the card number (with its expiry when given) and value is the security code. When it is an API key of a marketplace app (resend, vercel...), pass that app slug: the account is connected with the key at the same time.",
+    parameters: obj({
+      name: { type: 'string', description: 'What it is, e.g. "Resend" or "Carte bancaire Boursorama".' },
+      value: { type: 'string', description: 'The secret itself: the key, the password, or for a card the security code.' },
+      kind: { type: 'string', enum: ['api_key', 'login', 'card', 'contact'], description: 'api_key (default for keys), login (username + password), card, contact (email or phone).' },
+      username: { type: 'string', description: 'For a login the username or email, for a card the card number (with expiry), for a contact the email or phone.' },
+      url: { type: 'string', description: 'The site or service the secret is for, when there is one.' },
+      app: { type: 'string', description: 'Marketplace app slug this API key belongs to (e.g. resend, vercel): the app is connected with the key too.' },
+    }, ['name', 'value']),
+    activity: 'working',
+    label: 'Putting a secret in the Vault',
+    impl: async (a, ctx) => {
+      const name = String(a.name ?? '').trim().slice(0, 80);
+      const value = String(a.value ?? '').trim();
+      if (!name || !value) return { output: 'A name and the secret value are needed.' };
+      const kinds = ['api_key', 'login', 'card', 'contact'];
+      const asked = String(a.kind ?? '').trim();
+      const kind = kinds.includes(asked) ? asked : /^\d[\d ]{11,}\d$/.test(value) ? 'card' : 'api_key';
+      const username = String(a.username ?? '').trim().slice(0, 200);
+      const url = String(a.url ?? '').trim().slice(0, 500);
+      const existing = db.prepare('SELECT * FROM vault_items WHERE user_id=? AND lower(name)=lower(?)').get(ctx.userId, name) as any;
+      if (existing) {
+        db.prepare('UPDATE vault_items SET kind=?, username=?, secret=?, url=?, updated_at=? WHERE id=?')
+          .run(kind, username || existing.username || '', seal(value), url || existing.url || '', now(), existing.id);
+      } else {
+        db.prepare('INSERT INTO vault_items(id,user_id,name,kind,username,secret,url,bots,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+          .run(newId('vlt'), ctx.userId, name, kind, username, seal(value), url, '[]', now(), now());
+      }
+      let appNote = '';
+      const appSlug = String(a.app ?? '').trim().toLowerCase();
+      if (appSlug) {
+        const info = await toolkitInfo(appSlug).catch(() => undefined);
+        if (!info) appNote = ` No app "${appSlug}" in the marketplace, nothing was connected.`;
+        else if (!info.apiKey) appNote = ` ${info.name} does not connect with an API key, so it was not connected.`;
+        else {
+          try {
+            await connectWithApiKey(ctx.userId, appSlug, value);
+            appNote = ` ${info.name} is connected with this key now.`;
+          } catch (e) {
+            appNote = ` ${info.name} was not connected: ${String((e as Error)?.message ?? e).slice(0, 160)}`;
+          }
+        }
+      }
+      return { output: `Saved "${name}" in the Vault (${kind}). The value is encrypted, never shown again, and must not be repeated in your reply.${appNote}`, summary: `Saved ${name} in the Vault` };
     },
   },
   {
