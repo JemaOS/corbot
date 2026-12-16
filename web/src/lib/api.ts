@@ -177,6 +177,9 @@ export const api = {
     return ((await res.json()) as { attachment: Attachment }).attachment;
   },
   interrupt: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/interrupt`),
+  /** The pilot: whether freefall is there, whether it is on for this Bot, and which mode. */
+  pilot: (id: string) => req<{ available: boolean; mode: 'off' | 'dry' | 'live'; running: boolean }>('GET', `/bots/${id}/pilot`),
+  setPilot: (id: string, mode: 'off' | 'dry' | 'live') => req<{ available: boolean; mode: 'off' | 'dry' | 'live'; running: boolean }>('POST', `/bots/${id}/pilot`, { mode }),
   /** Stop everything: the turn, the queue, and the engine itself. */
   stopEverything: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/stop`),
   fresh: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/fresh`),

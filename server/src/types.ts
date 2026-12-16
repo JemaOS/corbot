@@ -143,7 +143,7 @@ export type CardBody =
 
 export interface EventBody {
   type: 'event';
-  event: 'routine-created' | 'routine-updated' | 'routine-run' | 'task-changed' | 'bot-message' | 'need-help' | 'conversation-cleared' | 'computer' | 'voice-call';
+  event: 'routine-created' | 'routine-updated' | 'routine-run' | 'task-changed' | 'bot-message' | 'need-help' | 'conversation-cleared' | 'computer' | 'voice-call' | 'pilot';
   text: string;
   ref?: string;
   /** voice-call only: the call record (set on the end-of-call row). */

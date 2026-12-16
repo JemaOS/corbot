@@ -14,6 +14,7 @@ import { allLive, appendRow, clearConversation, describeCron, emitBot, getBot, g
 import { adminBot, audit, auditOf, canAdmin, guestAccount, hashToken, isGuest, openInvites, quotaOf, setQuota, sharesOf, spentThisMonth, usableBot, type ShareRole } from './access.js';
 import { enqueue, interrupt, resolveApproval, stopEverything } from './agent/loop.js';
 import { resetLibrary } from './backup.js';
+import { pilotAvailable, pilotRunning, runPilotTask, stopPilot, type PilotMode } from './pilot/freefall.js';
 import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, resetBotScreen, suspendComputer, screensFor, stopComputer } from './computer.js';
 import { assignEngine, engineInfo, parkEngine, provisionEngine, removeEngine, syncPersona } from './engine.js';
 import { deleteMemory, listMemories, memoryBot } from './engine-memory.js';
@@ -919,8 +920,12 @@ api.post('/bots/:id/messages', async (c) => {
   const forBot = [quote ? `> ${quote.text.replace(/\n/g, '\n> ')}` : '', text, attachmentNote(b.id, attachments)].filter(Boolean).join('\n\n');
   // Group chats dispatch to their member Bots instead of running their own loop.
   if (b.kind === 'room') dispatchRoomMessage(b.id, forBot, enqueue);
-  // Any pending question card is answered by a free-text message.
-  else enqueue(b.id, { type: 'user', text: forBot, by: c.get('user').id });
+  // With the pilot on, freefall drives this Bot's screen itself, line by line, instead of Hermes.
+  else if (b.pilot === 'dry' || b.pilot === 'live') {
+    runPilotTask(b.id, forBot, b.pilot).then((r) => {
+      if (!r.ok) { appendRow(b.id, 'notice', { type: 'notice', text: `Pilote : ${r.error}`, tone: 'error' }); emitBot(b.id); }
+    }).catch((e) => { appendRow(b.id, 'notice', { type: 'notice', text: `Pilote : ${e?.message ?? e}`, tone: 'error' }); emitBot(b.id); });
+  } else enqueue(b.id, { type: 'user', text: forBot, by: c.get('user').id });
   return c.json({ row });
 });
 
@@ -935,6 +940,25 @@ api.post('/bots/:id/attachments', async (c) => {
     console.warn('[attachments] upload failed', e?.message ?? e);
     return c.json({ error: 'The file could not be saved.' }, 500);
   }
+});
+
+/** The pilot: whether freefall is there, whether it is on for this Bot, and which mode. */
+api.get('/bots/:id/pilot', (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  return c.json({ available: pilotAvailable(), mode: (b.pilot as PilotMode) || 'off', running: pilotRunning(b.id) });
+});
+
+/** Turn the pilot on (dry-run or live) or off for this Bot. */
+api.post('/bots/:id/pilot', async (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const body = await c.req.json<{ mode?: PilotMode }>().catch(() => ({} as any));
+  const mode: PilotMode = body.mode === 'dry' || body.mode === 'live' ? body.mode : 'off';
+  if (mode === 'off') stopPilot(b.id);
+  db.prepare('UPDATE bots SET pilot=? WHERE id=?').run(mode, b.id);
+  emitBot(b.id);
+  return c.json({ available: pilotAvailable(), mode, running: pilotRunning(b.id) });
 });
 
 /** Stop everything: the turn, the queue, and the engine itself, so nothing keeps running. */

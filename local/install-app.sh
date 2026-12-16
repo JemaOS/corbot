@@ -23,6 +23,10 @@ tar -xzf "$tgz" -C "$APP"
 # --ignore-scripts: the SQLite package ships ready-made binaries; without this npm tries to compile it.
 (cd "$APP" && npm ci --omit=dev -w server --ignore-scripts --no-audit --no-fund >/var/log/corbot/npm.log 2>&1) || { tail -20 /var/log/corbot/npm.log; exit 1; }
 
+# 1b. The pilot (freefall): its brain and its client for the screen. Optional: without it the app
+# works as before and the pilot button simply does not appear.
+bash "$(dirname "$0")/install-freefall.sh" || echo "corbot: the pilot could not be installed; the rest goes on"
+
 # 2. The main bot's agent: its API server, and the screen and browser it works on.
 envfile="$HERMES_HOME_DIR/.env"; touch "$envfile"; chmod 600 "$envfile"
 setenv() { if grep -q "^$1=" "$envfile"; then sed -i "s|^$1=.*|$1=$2|" "$envfile"; else echo "$1=$2" >> "$envfile"; fi; }

@@ -1,5 +1,8 @@
 /** Translations: the English sentence is the key. Checked by tools/i18n-check.mjs. */
 const dict: Record<string, string> = {
+  "Pilot": "Pilota",
+  "Dry-run": "Simulazione",
+
   "What the Bots keep on their computer": "Cosa tengono i Bot sul loro computer",
   "Erase everything on the Bots’ computers": "Cancella tutto sui computer dei Bot",
   "Empties what each Bot saved, its browser profile and the windows it left open.": "Svuota ciò che ogni Bot ha salvato, il suo profilo del browser e le finestre lasciate aperte.",

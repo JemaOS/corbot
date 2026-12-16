@@ -1,0 +1,57 @@
+name: Follow freefall releases
+
+# Freefall (the pilot of the Bot's screen) is shipped as a release of its own project. This checks
+# once a day whether a new release is out, and opens a pull request bumping the pinned version and
+# hash in local/install-freefall.sh. Merging it puts the new version in the next Corbot install or
+# update; closing it keeps the current one. Nothing is merged automatically.
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Latest freefall release
+        id: latest
+        run: |
+          set -euo pipefail
+          json=$(curl -fsSL https://api.github.com/repos/walidboulanouar/freefall/releases/latest)
+          version=$(echo "$json" | jq -r .tag_name | sed 's/^v//')
+          sums=$(echo "$json" | jq -r '.assets[] | select(.name=="SHA256SUMS") | .browser_download_url')
+          asset=$(echo "$json" | jq -r '.assets[] | select(.name=="Freefall-linux-x86_64.AppImage") | .browser_download_url')
+          if [ -z "$version" ] || [ "$version" = "null" ] || [ -z "$sums" ] || [ "$asset" = "null" ]; then
+            echo "No usable release found"; exit 0
+          fi
+          sha=$(curl -fsSL "$sums" | awk '/Freefall-linux-x86_64.AppImage/ {print $1}')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Open a pull request when the pin is behind
+        if: steps.latest.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.latest.outputs.version }}
+          S: ${{ steps.latest.outputs.sha }}
+        run: |
+          set -euo pipefail
+          cur_v=$(grep -oP 'FREEFALL_VERSION="\$\{FREEFALL_VERSION:-\K[^}]*' local/install-freefall.sh)
+          cur_s=$(grep -oP 'FREEFALL_SHA256="\$\{FREEFALL_SHA256:-\K[^}]*' local/install-freefall.sh)
+          if [ "$cur_v" = "$V" ] && [ "$cur_s" = "$S" ]; then
+            echo "freefall $V is already pinned"; exit 0
+          fi
+          branch="freefall-${V}"
+          git -c user.name="corbot-release[bot]" -c user.email="corbot-release[bot]@users.noreply.github.com" checkout -b "$branch"
+          sed -i "s/FREEFALL_VERSION:-[^}]*}/FREEFALL_VERSION:-${V}}/" local/install-freefall.sh
+          sed -i "s/FREEFALL_SHA256:-[^}]*}/FREEFALL_SHA256:-${S}}/" local/install-freefall.sh
+          git -c user.name="corbot-release[bot]" -c user.email="corbot-release[bot]@users.noreply.github.com" commit -am "freefall ${V}"
+          git push origin "$branch"
+          gh pr create --title "freefall ${V}" --body "New freefall release ${V} (was ${cur_v}). The pin and its hash in local/install-freefall.sh are bumped. Merging puts it in the next Corbot install or update." --base main --head "$branch" || true
