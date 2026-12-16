@@ -158,3 +158,17 @@
          messages = [Message("system", prompt), Message("user", context)]
          self.print(
              f"turn {turn}: frame #{frame.seq} age {1000 * (request_t - obs_t):.0f} ms, "
+@@ -1236,9 +1313,10 @@
+             return True
+         if self._repeat_streak == 1:
+             self.feedback.append(
+-                "You wrote exactly the same actions as last turn: " + "; ".join(acts) + ". They did not finish "
+-                "the task. Do something different, or say what is blocking you. The same actions again will be "
+-                "skipped."
++                "You wrote exactly the same actions as last turn: " + "; ".join(acts) + ". If the screenshot already "
++                "shows what the user asked for, the task is done: reply with done \"summary\" and nothing else. "
++                "Otherwise they did not finish the task: do something different, or say what is blocking you. The "
++                "same actions again will be skipped."
+             )
+         return False
+ 

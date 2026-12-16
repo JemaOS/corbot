@@ -67,6 +67,10 @@ export async function pilotContextFile(botId: string, dir: string): Promise<stri
       ? files.slice(0, 100).map((f) => `- ${f.path} (${kb(f.size)})`)
       : ['(no file yet: use tool save_file {"filename": ..., "content": ...} to put a deliverable here)']),
     '',
+    '## When the task is done',
+    '- As soon as the screenshot shows what the user asked for is done (the window closed, the message sent, the page open, the file saved...), stop at once: write done "short summary" and nothing else. Do not look for more work, and never repeat an action that already worked.',
+    '- If an action changed nothing, look at the screenshot: if what the user asked is already done, write done; otherwise do something different. Never write the same action three times.',
+    '',
   ];
   const file = path.join(dir, 'corbot-context.txt');
   try { fs.writeFileSync(file, lines.join('\n'), 'utf8'); return file; } catch { return null; }

@@ -358,10 +358,17 @@ export async function runPilotTask(botId: string, text: string): Promise<{ ok: t
       stopProcess(brain);
       stopProcess(client);
       const last = clientLog.trim().split('\n').filter(Boolean).slice(-3).join(' | ');
-      if (why === 'error' && !session.settled) appendRow(botId, 'notice', { type: 'notice', text: `Pilote : échec (${last || 'le client s’est arrêté'})`, tone: 'error' });
       // The brain writes its last line (run_done) just as the client exits: read it once now, once a
       // moment later, before the log is thrown away.
       stopWatch.poll();
+      // Only call it a failure when no verdict has come: a run that ends on its own verdict (done,
+      // stuck, timeout...) gets its notice from run_done, never the two together.
+      if (why === 'error') {
+        const check = setTimeout(() => {
+          if (!session.settled) appendRow(botId, 'notice', { type: 'notice', text: `Pilote : échec (${last || 'le client s’est arrêté'})`, tone: 'error' });
+        }, 600);
+        check.unref();
+      }
       setTimeout(() => {
         try { stopWatch.poll(); } catch { /* nothing more */ }
         removeDir(dir);
