@@ -13,7 +13,7 @@
 #   local/corbot stop | start
 #   local/corbot destroy   delete the container and everything the bots made
 #
-# Settings (environment): CORBOT_NAME (corbot), CORBOT_PORT (8787), CORBOT_SCREENS (4), CORBOT_SCREEN_SIZE (1440x900),
+# Settings (environment): CORBOT_NAME (corbot), CORBOT_PORT (8787), CORBOT_SCREENS (8), CORBOT_SCREEN_SIZE (1440x900),
 # CORBOT_IMAGE (ubuntu:24.04). On first deploy also XAI_API_KEY, COMPOSIO_API_KEY, ALLOWED_EMAILS, and
 # KILOCODE_API_KEY with CORBOT_PROVIDER and CORBOT_MODEL to give the main bot a model at once.
 # CORBOT_BUILD=box builds the app in the container even when this machine has Node.js.
@@ -23,7 +23,7 @@
 set -euo pipefail
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "$(dirname "$0")/.."
-NAME="${CORBOT_NAME:-corbot}"; PORT="${CORBOT_PORT:-8787}"; SCREENS="${CORBOT_SCREENS:-4}"
+NAME="${CORBOT_NAME:-corbot}"; PORT="${CORBOT_PORT:-8787}"; SCREENS="${CORBOT_SCREENS:-8}"
 SIZE="${CORBOT_SCREEN_SIZE:-1440x900}"; IMAGE="${CORBOT_IMAGE:-ubuntu:24.04}"
 run() { lxc exec "$NAME" -- "$@"; }
 exists() { lxc info "$NAME" >/dev/null 2>&1; }

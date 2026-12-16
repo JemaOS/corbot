@@ -17,7 +17,7 @@ import type { ComputerState } from './types.js';
  */
 
 /** How many screens a new computer gets, its first one included. */
-export const NEW_COMPUTER_SCREENS = 5;
+export const NEW_COMPUTER_SCREENS = 8;
 
 /** Kept for the places that read the default: the same number. */
 export const MAX_SCREENS = NEW_COMPUTER_SCREENS;
@@ -127,7 +127,7 @@ const DEFAULT_BASE = FIRST_BASE;
 /** The display this account's computer starts at. */
 export const computerBase = (userId: string) => rowFor(userId).base as number;
 
-/** How many screens this account's computer has: four, unless it was set up with more. */
+/** How many screens this account's computer has: eight, unless it was set up with more. */
 export const screensFor = (userId: string) => Math.max(1, Number(rowFor(userId).screens) || NEW_COMPUTER_SCREENS);
 
 function setStatus(userId: string, status: ComputerState['status'], error: string | null = null) {

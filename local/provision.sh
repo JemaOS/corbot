@@ -10,7 +10,7 @@
 # The app itself is put in place by local/install-app.sh.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
-SCREENS="${CORBOT_SCREENS:-4}"                 # how many bots can have a screen
+SCREENS="${CORBOT_SCREENS:-8}"                 # how many bots can have a screen
 SIZE="${CORBOT_SCREEN_SIZE:-1440x900}"
 NODE_V=v22.21.1
 mkdir -p /opt/corbot/bin /opt/corbot/node /var/log/corbot /root/corbot/files /root/corbot/profiles

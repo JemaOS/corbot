@@ -145,7 +145,7 @@ local/corbot destroy     # delete the container and everything the bots made
 
 - The container (Ubuntu 24.04) holds everything: one X display per bot, Chrome, Hermes, the app and its data.
 - Each screen is a TigerVNC display (`Xvnc`), so the X server and the VNC server are one process. The app's relay connects to it over a local TCP socket; the live view has no extra hop and no screen-scraping step.
-- The app listens on `127.0.0.1` only. `CORBOT_PORT`, `CORBOT_SCREENS` (how many bots, default 4) and `CORBOT_SCREEN_SIZE` (default `1440x900`) change the defaults; set them when you run the installer, for example `CORBOT_PORT=9000 ./install.sh`.
+- The app listens on `127.0.0.1` only. `CORBOT_PORT`, `CORBOT_SCREENS` (how many bots, default 8) and `CORBOT_SCREEN_SIZE` (default `1440x900`) change the defaults; set them when you run the installer, for example `CORBOT_PORT=9000 ./install.sh`.
 - `XAI_API_KEY` and `COMPOSIO_API_KEY` are optional. Without them voice, `x_search`, connected apps and Google sign-in are switched off, and the bots are not offered those tools.
 - If Docker is installed on the same machine, its firewall can cut the container off from the internet. The installer notices and prints the two commands that fix it.
 
@@ -207,7 +207,7 @@ docs/               architecture
 
 - Experimental, no security audit. Bots share one computer and can reach each other's files there.
 - Approval cards cover Composio write actions. What a bot does through its browser or shell is not gated, and Hermes' own "risky command" prompts are not shown in the app yet.
-- As many bots as the computer has screens (`CORBOT_SCREENS`, four by default).
+- As many bots as the computer has screens (`CORBOT_SCREENS`, eight by default).
 
 ## License
 

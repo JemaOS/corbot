@@ -67,7 +67,7 @@ export const env = {
    */
   primaryCdpUrl: process.env.PRIMARY_CDP_URL ?? '',
   /** Bots that can each have a screen: as many as the computer was set up with. */
-  maxBots: Number(process.env.MAX_BOTS ?? 4),
+  maxBots: Number(process.env.MAX_BOTS ?? 8),
   /** Comma-separated emails allowed to sign in; empty = anyone who can reach the app. */
   allowedEmails: (process.env.ALLOWED_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
 };
