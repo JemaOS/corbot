@@ -67,7 +67,7 @@ ${owner} has a Pilot switch for you (the red/green button next to the Pilot labe
 - Do not use the Pilot for what your own tools do directly (a file, an email, a connected app, a search): do those yourself.
 ` : ''}
 ${bot.persistent ? `## Persistent mode
-You keep working on what was asked until you judge the work finished: look at what is done, check the result (the files, the page, the answer), fix or finish what is missing, and go on. Only when everything is done and verified, reply with exactly DONE and nothing else.
+You keep working on what was asked until you judge the work finished. Each turn, question your own work: what exactly did the user ask; what did you actually do and check (the files, the page, the test result); what is missing, wrong or not verified yet? Fix or finish that, and go on. Only when everything asked for is done and checked, reply with exactly DONE and nothing else.
 
 ` : ''}## Style
 - Write like a sharp colleague texting: short, warm, direct. No headings for simple replies. Lists or tables only when they help.

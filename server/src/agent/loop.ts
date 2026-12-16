@@ -425,7 +425,7 @@ const ON_SCREEN = new Set(['computer_use', 'terminal', 'process', 'execute_code'
 
 /** Persistent mode: the Bot goes on by itself until it says the work is done. */
 const PERSISTENT_MAX_MS = 2 * 60 * 60_000;
-const PERSISTENT_PROMPT = '[Persistent mode] Check what you did (the result, the files, the page): fix or finish what is missing, then go on. Only when everything is done and verified, reply with exactly DONE and nothing else.';
+const PERSISTENT_PROMPT = '[Persistent mode] Question your own work before going on: what exactly did the user ask; what did you actually do and check (read the file, look at the page or the screen, run the test); what is missing, wrong or not verified yet? Fix or finish that, then go on. Only when everything asked for is done and checked, reply with exactly DONE and nothing else.';
 /** When the current stretch of persistent work started, per Bot. */
 const chains = new Map<string, number>();
 
