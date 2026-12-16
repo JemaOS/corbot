@@ -23,7 +23,7 @@ const PY = path.join(BUNDLE, 'python/bin/python3');
 const CLIENT = path.join(BUNDLE, 'usr/bin/freefall-linux');
 const MAX_SECONDS = 180;
 
-export type PilotMode = 'off' | 'dry' | 'live';
+export type PilotMode = 'off' | 'live';
 
 /** What freefall needs for the provider this Bot is set on. */
 interface ModelSetup { provider: string; env: Record<string, string> }
@@ -100,7 +100,7 @@ interface Session {
 }
 const sessions = new Map<string, Session>();
 /** What arrives while the pilot is busy: it is taken next, in order, instead of being lost. */
-const waiting = new Map<string, { text: string; mode: 'dry' | 'live' }[]>();
+const waiting = new Map<string, string[]>();
 
 export function pilotRunning(botId: string): boolean {
   return sessions.has(botId);
@@ -190,14 +190,14 @@ export function stopPilot(botId: string): void {
 }
 
 /**
- * Run one task with the pilot on the Bot's screen. In dry-run the commands are only shown; in live
- * the client posts them (XTest on the Bot's display).
+ * Run one task with the pilot on the Bot's screen: the client posts the commands (XTest on the
+ * Bot's display).
  */
-export async function runPilotTask(botId: string, text: string, mode: 'dry' | 'live'): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function runPilotTask(botId: string, text: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!pilotAvailable()) return { ok: false, error: 'Freefall is not installed on this computer yet.' };
   if (sessions.has(botId)) {
     const list = waiting.get(botId) ?? [];
-    list.push({ text, mode });
+    list.push(text);
     waiting.set(botId, list);
     appendRow(botId, 'notice', { type: 'notice', text: 'Pilote : en attente, il s’en occupe juste après.', tone: 'info' });
     return { ok: true };
@@ -213,8 +213,8 @@ export async function runPilotTask(botId: string, text: string, mode: 'dry' | 'l
   let port: number;
   try { port = await pickPort(); } catch (e: any) { return { ok: false, error: e?.message ?? 'no port' }; }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'freefall-'));
-  // A real task on a real screen takes more than the six turns dry-run gets by default.
-  const env = { ...process.env, ...setup.env, ...(mode === 'live' ? { FREEFALL_MAX_TURNS: '24' } : {}) };
+  // A real task on a real screen takes more than the six turns freefall gets by default.
+  const env = { ...process.env, ...setup.env, FREEFALL_MAX_TURNS: '24' };
 
   const brain = spawn(PY, ['-I', '-c', 'import sys; from freefall.cli import main; sys.argv[0]="freefall-brain"; sys.exit(main())',
     'serve', '--host', '127.0.0.1', '--port', String(port), '--provider', setup.provider, '--runs-dir', dir], {
@@ -230,10 +230,10 @@ export async function runPilotTask(botId: string, text: string, mode: 'dry' | 'l
     return { ok: false, error: err || 'The pilot brain did not start.' };
   }
 
-  const client = spawn(CLIENT, ['--brain', `ws://127.0.0.1:${port}/v1/session`, '--mode', mode === 'live' ? 'drive' : 'dry-run', '--text', text, '--seconds', String(MAX_SECONDS)], {
-    // En direct: the person turned the pilot on, so it approves what the brain asks to confirm
-    // (submitting a search, sending, deleting, signing in) instead of stopping on the first one.
-    env: { ...env, DISPLAY: `:${display}`, ...(mode === 'live' ? { FREEFALL_CONFIRM: 'approve' } : {}) }, stdio: ['ignore', 'pipe', 'pipe'],
+  const client = spawn(CLIENT, ['--brain', `ws://127.0.0.1:${port}/v1/session`, '--mode', 'drive', '--text', text, '--seconds', String(MAX_SECONDS)], {
+    // The person turned the pilot on, so it approves what the brain asks to confirm (submitting a
+    // search, sending, deleting, signing in) instead of stopping on the first one.
+    env: { ...env, DISPLAY: `:${display}`, FREEFALL_CONFIRM: 'approve' }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   let clientLog = '';
   client.stdout?.on('data', (d) => { clientLog += String(d); });
@@ -263,7 +263,7 @@ export async function runPilotTask(botId: string, text: string, mode: 'dry' | 'l
       try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* temp dir */ }
     }, 500);
     const next = waiting.get(botId)?.shift();
-    if (next) void runPilotTask(botId, next.text, next.mode);
+    if (next) void runPilotTask(botId, next);
   };
   client.once('exit', (code) => finish(code === 0 ? 'done' : 'error'));
   client.once('error', () => finish('error'));

@@ -1,7 +1,6 @@
 /** Translations: the English sentence is the key. Checked by tools/i18n-check.mjs. */
 const dict: Record<string, string> = {
   "Pilot": "Piloto",
-  "Dry-run": "Simulação",
 
   "What the Bots keep on their computer": "O que os Bots guardam no seu computador",
   "Erase everything on the Bots’ computers": "Apagar tudo nos computadores dos Bots",
