@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { db, now } from '../db.js';
 import { newId } from '../lib/ids.js';
 import { hub } from '../lib/hub.js';
@@ -18,6 +19,7 @@ import { screens } from '../screens.js';
 import { openVault } from '../vault.js';
 import type { ActivityKind } from '../types.js';
 import { Cron } from 'croner';
+import { listFiles, resolveFile } from '../library.js';
 import { scheduleProblem } from '../routines.js';
 
 export interface ToolCtx {
@@ -578,6 +580,37 @@ const ALL_TOOLS: ToolDef[] = [
       if (!info) return { output: `Unknown toolkit "${a.toolkit}". Use COMPOSIO_SEARCH_TOOLS to find the right toolkit slug.` };
       appendRow(ctx.botId, 'card', { type: 'card', card: 'connect', toolkit: info.slug, toolkitName: info.name, logo: info.logo, reason: a.reason, status: 'pending' });
       return { output: `Asked the user to connect ${info.name}. Stop here; you'll be told when it's connected.`, endTurn: true };
+    },
+  },
+  {
+    name: 'list_library_files',
+    description: "List the files in your Library (your own folder of deliverables the user can open and download): each one's path, size and kind. Reads only.",
+    parameters: obj({}, []),
+    activity: 'working',
+    label: 'Reading files',
+    impl: async (_a, ctx) => {
+      const files = listFiles([{ id: ctx.botId, name: getBotRow(ctx.botId)?.name ?? 'Bot' }]);
+      const out = files.map((f) => ({ path: f.path, size: f.size, kind: f.kind }));
+      return { output: out.length ? JSON.stringify(out, null, 1) : 'Your Library is empty.', summary: `Listed ${out.length} file(s)` };
+    },
+  },
+  {
+    name: 'read_library_file',
+    description: "Read one text file from your Library (report, notes, CSV, code, markdown...). The path is the one list_library_files gives, e.g. brief.md or notes/todo.txt. Reads only.",
+    parameters: obj({ path: { type: 'string', description: 'Path of the file inside your Library.' } }, ['path']),
+    activity: 'working',
+    label: 'Reading files',
+    impl: async (a, ctx) => {
+      const rel = String(a.path ?? '').trim();
+      const file = resolveFile(ctx.botId, rel);
+      if (!file) return { output: `No such file in your Library: ${rel || '(empty path)'}. Use list_library_files to see the paths.`, summary: 'File not found' };
+      let size = 0;
+      try { size = fs.statSync(file).size; } catch { return { output: 'Could not open that file.', summary: 'File not found' }; }
+      if (size > 2_000_000) return { output: `That file is too big to read here (${Math.round(size / 1024)} KB).`, summary: 'Too big' };
+      const buf = fs.readFileSync(file);
+      if (buf.includes(0)) return { output: 'That is a binary file: it cannot be read as text.', summary: 'Binary file' };
+      const text = buf.toString('utf8');
+      return { output: text.length > 30000 ? `${text.slice(0, 30000)}\n…(truncated)` : text, summary: `Read ${rel}` };
     },
   },
 ];

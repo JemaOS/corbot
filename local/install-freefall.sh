@@ -6,7 +6,7 @@ FREEFALL_VERSION="${FREEFALL_VERSION:-0.2.0}"
 FREEFALL_SHA256="${FREEFALL_SHA256:-30abdde7684ad2dcf37246ee19b5af6e9bb0eaac45c811659ca765f7b67322f0}"
 DIR=/opt/corbot/freefall
 
-if [ -f "$DIR/VERSION" ] && [ "$(cat "$DIR/VERSION")" = "$FREEFALL_VERSION" ]; then
+if [ -f "$DIR/VERSION" ] && [ "$(cat "$DIR/VERSION")" = "$FREEFALL_VERSION" ] && [ -f "$DIR/.corbot-tools" ]; then
   exit 0
 fi
 
@@ -37,6 +37,15 @@ here="$(cd "$(dirname "$0")/../pilot" 2>/dev/null && pwd || true)"
 if [ -n "$here" ] && [ -x "$here/freefall-linux-x86_64" ]; then
   cp "$here/freefall-linux-x86_64" "$DIR.new/usr/bin/freefall-linux"
   chmod +x "$DIR.new/usr/bin/freefall-linux"
+fi
+# The pilot also gets the team app's context (skills, connected apps, Library) and can call its
+# tools with `tool NAME {json}` lines: freefall-corbot-tools.patch teaches the brain that command.
+if [ -n "$here" ] && [ -f "$here/freefall-corbot-tools.patch" ]; then
+  if command -v patch >/dev/null 2>&1; then
+    patch -p1 -d "$DIR.new/python/lib/python3.12/site-packages" < "$here/freefall-corbot-tools.patch" >/dev/null
+    find "$DIR.new/python/lib/python3.12/site-packages/freefall" -name '*.pyc' -delete 2>/dev/null || true
+    echo patched > "$DIR.new/.corbot-tools"
+  fi
 fi
 echo "$FREEFALL_VERSION" > "$DIR.new/VERSION"
 rm -rf "$DIR"

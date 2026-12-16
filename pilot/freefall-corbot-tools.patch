@@ -1,0 +1,160 @@
+--- a/freefall/commands.py
++++ b/freefall/commands.py
+@@ -34,6 +34,7 @@
+ 
+ from __future__ import annotations
+ 
++import json
+ import re
+ from dataclasses import dataclass, field
+ from typing import Any, Union
+@@ -64,6 +65,7 @@
+     "open",
+     "ink",
+     "copy",
++    "tool",
+ } | INK_VERBS
+ VERB_ALIASES = {
+     "doubleclick": "double",
+@@ -406,6 +408,24 @@
+     if verb in INK_VERBS:
+         return draw.parse(verb, verb_word, rest, raw, index, in_bounds, (width, height), elements, Command)
+ 
++    if verb == "tool":
++        # A team-app tool call for the Corbot pilot: tool NAME {"arg": "value"}
++        tm = re.match(r"([A-Za-z0-9_.\-]+)\b(.*)$", rest)
++        if not tm:
++            return bad("tool needs a name: tool NAME {json}")
++        name, tail = tm.group(1), tm.group(2).strip()
++        if not tail:
++            return Command("tool", {"name": name, "arguments": {}}, raw, index)
++        if not tail.startswith("{"):
++            return bad('tool arguments are one line of JSON: tool NAME {"key": "value"}')
++        try:
++            arguments = json.loads(tail)
++        except Exception:
++            return bad("tool arguments are not valid JSON on one line: tool NAME {\"key\": \"value\"}")
++        if not isinstance(arguments, dict):
++            return bad("tool arguments must be a JSON object, e.g. tool NAME {\"key\": \"value\"}")
++        return Command("tool", {"name": name, "arguments": arguments}, raw, index)
++
+     if verb in STRING_VERBS:
+         quoted = len(rest) >= 2 and rest[0] in "\"'" and rest[-1] == rest[0]
+         if not quoted and m.group(1)[0].isupper():
+--- a/freefall/brain/loop.py
++++ b/freefall/brain/loop.py
+@@ -10,9 +10,12 @@
+ from __future__ import annotations
+ 
+ import asyncio
++import json
++import os
+ import re
+ import sys
+ import time
++import urllib.request
+ from dataclasses import dataclass, field, replace
+ from typing import Callable, TextIO, Protocol
+ 
+@@ -265,6 +268,17 @@
+         self.tasks = tasks or TaskStore()
+         self.killswitch = killswitch or executor.killswitch
+         self.cfg = config or BrainConfig()
++        # Corbot's own instructions for the pilot (skills, connected apps, Library, tools): appended
++        # to the system prompt, and `tool NAME {json}` lines call the team app's MCP endpoint.
++        self.corbot_prompt = ""
++        if corbot_prompt := os.environ.get("FREEFALL_CORBOT_PROMPT_FILE", ""):
++            try:
++                with open(corbot_prompt, "r", encoding="utf-8") as fh:
++                    self.corbot_prompt = fh.read().strip()
++            except OSError:
++                self.corbot_prompt = ""
++        self.corbot_tool_url = os.environ.get("FREEFALL_CORBOT_MCP_URL", "")
++        self.corbot_tool_token = os.environ.get("FREEFALL_CORBOT_MCP_TOKEN", "")
+         self.print = printer or Printer(clock)
+         self.cursor = cursor
+         self.ax_chain = ax_chain
+@@ -703,6 +717,11 @@
+             if assessment is not None:
+                 assessment.cancel()
+             return
++        if cmd.verb == "tool":
++            if assessment is not None:
++                assessment.cancel()
++            await self._tool(cmd, timing)
++            return
+         self._turn_verbs.add(cmd.verb)
+         if self.refuses(cmd):
+             self._refuse(cmd, timing, assessment)
+@@ -931,6 +950,62 @@
+     def _finish_timing(self, timing: ActionTiming) -> None:
+         self.timings.append(timing)
+ 
++    def _cor_tool_call(self, name: str, arguments: dict) -> tuple[str, bool]:
++        """POST one tools/call to Corbot's MCP endpoint: (result text, ok)."""
++        body = json.dumps(
++            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
++        ).encode("utf-8")
++        req = urllib.request.Request(
++            self.corbot_tool_url,
++            data=body,
++            headers={"content-type": "application/json", "authorization": f"Bearer {self.corbot_tool_token}"},
++            method="POST",
++        )
++        with urllib.request.urlopen(req, timeout=120) as res:
++            data = json.loads(res.read().decode("utf-8"))
++        if "error" in data:
++            err = data["error"]
++            return str(err.get("message") if isinstance(err, dict) else err), False
++        result = data.get("result") or {}
++        parts = [
++            str(item.get("text") or "")
++            for item in result.get("content") or []
++            if isinstance(item, dict) and item.get("type") == "text"
++        ]
++        return ("\n".join(parts).strip() or "(no output)"), not bool(result.get("isError"))
++
++    async def _tool(self, cmd: Command, timing: ActionTiming) -> None:
++        """A team-app tool call (`tool NAME {json}`): runs against Corbot's MCP endpoint and the
++        result comes back in the next turn's Feedback. It never touches the screen."""
++        name = cmd.args["name"]
++        arguments = cmd.args.get("arguments") or {}
++        timing.dispatched_t = self.clock.now()
++        ok = False
++        text = ""
++        if not self.corbot_tool_url:
++            text = "tool calls are not available in this run"
++        else:
++            try:
++                text, ok = await asyncio.to_thread(self._cor_tool_call, name, arguments)
++            except Exception as exc:
++                text = f"tool error: {str(exc)[:300]}"
++        arg_text = json.dumps(arguments, ensure_ascii=False)
++        result_text = " ".join(str(text).split())
++        if len(result_text) > 2000:
++            result_text = result_text[:2000] + " …(truncated)"
++        self.feedback.append(f"tool {name} {arg_text} -> {result_text}")
++        self.confirmed.append(f"tool {name} ({'ok' if ok else 'error'})")
++        self.print(f"  TOOL {name}: {'ok' if ok else 'error'} {result_text[:160]}")
++        self._log(
++            "tool_done",
++            turn=timing.turn,
++            name=name,
++            ok=ok,
++            args=arg_text[:300],
++            text=str(text)[:500],
++        )
++        self._finish_timing(timing)
++
+     def _task_cmd(self, cmd: Command) -> None:
+         op = cmd.args["op"]
+         if op == "add":
+@@ -1054,6 +1129,8 @@
+             draw=self.cfg.draw,
+             draw_visible=self.cfg.draw_visible,
+         )
++        if self.corbot_prompt:
++            prompt += "\n\n" + self.corbot_prompt
+         messages = [Message("system", prompt), Message("user", context)]
+         self.print(
+             f"turn {turn}: frame #{frame.seq} age {1000 * (request_t - obs_t):.0f} ms, "

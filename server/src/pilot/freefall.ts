@@ -7,6 +7,9 @@ import { db } from '../db.js';
 import { engineHome, engineInfo } from '../engine.js';
 import { displayNumberOf } from '../screens.js';
 import { appendRow, getBotRow } from '../store.js';
+import { env as serverEnv } from '../env.js';
+import { mcpToken } from '../engine.js';
+import { pilotContextFile } from './context.js';
 
 /**
  * The pilot: freefall, running on the Bot's own screen.
@@ -183,6 +186,13 @@ function watchRun(botId: string, s: Session) {
           if (j.type === 'turn_done' && j.text && String(j.text).trim()) {
             appendRow(botId, 'event', { type: 'event', event: 'pilot', text: `Pilote · ${String(j.text).trim()}` });
           }
+          if (j.type === 'tool_done') {
+            const name = String(j.name ?? 'tool');
+            const ok = j.ok === true;
+            const out = String(j.text ?? '').replace(/\s+/g, ' ').trim();
+            const brief = out.length > 110 ? `${out.slice(0, 110)}…` : out;
+            appendRow(botId, 'event', { type: 'event', event: 'pilot', text: `Pilote · ${name}${ok ? ' →' : ' (échec)'}${brief ? ` ${brief}` : ''}` });
+          }
           if (j.type === 'run_done') {
             s.settled = true;
             const status = String(j.status ?? '');
@@ -286,8 +296,20 @@ export async function runPilotTask(botId: string, text: string): Promise<{ ok: t
     try { port = await pickPort(); } catch (e: any) { return { ok: false, error: e?.message ?? 'no port' }; }
     if (cancelled()) return { ok: true };
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'freefall-'));
+    // The team app's context (skills, connected apps, Library, tools) and the endpoint the brain
+    // calls tools on: the same access the Bot's Hermes agent has.
+    const contextFile = await pilotContextFile(botId, dir);
+    if (cancelled()) {
+      removeDir(dir);
+      return { ok: true };
+    }
     // A real task on a real screen takes more than the six turns freefall gets by default.
-    const env = { ...process.env, ...setup.env, FREEFALL_MAX_TURNS: '24' };
+    const env = {
+      ...process.env, ...setup.env, FREEFALL_MAX_TURNS: '24',
+      FREEFALL_CORBOT_MCP_URL: `http://127.0.0.1:${serverEnv.port}/mcp/${botId}`,
+      FREEFALL_CORBOT_MCP_TOKEN: mcpToken(botId),
+      ...(contextFile ? { FREEFALL_CORBOT_PROMPT_FILE: contextFile } : {}),
+    };
 
     const brain = spawn(PY, ['-I', '-c', 'import sys; from freefall.cli import main; sys.argv[0]="freefall-brain"; sys.exit(main())',
       'serve', '--host', '127.0.0.1', '--port', String(port), '--provider', setup.provider, '--runs-dir', dir], {
