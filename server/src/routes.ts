@@ -18,7 +18,7 @@ import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComp
 import { assignEngine, engineInfo, parkEngine, provisionEngine, removeEngine, syncPersona } from './engine.js';
 import { deleteMemory, listMemories, memoryBot } from './engine-memory.js';
 import { screens, INPUT_KEYS, type ScreenInput } from './screens.js';
-import { catalog, composioOn, connectedToolkits, deleteConnection, disconnect, googleProfile, startConnect, startGoogleLogin, toolkitInfo } from './composio.js';
+import { catalog, composioOn, connectedToolkits, deleteConnection, disconnect, googleProfile, startConnect, startGoogleLogin, toolkitInfo, searchCatalog } from './composio.js';
 import { runRoutine, scheduleRoutine, unscheduleRoutine } from './routines.js';
 import { deleteEventTrigger } from './triggers.js';
 import { dispatchRoomMessage } from './agent/rooms.js';
@@ -1213,10 +1213,24 @@ api.get('/apps', async (c) => {
   const user = c.get('user');
   const search = (c.req.query('search') ?? '').toLowerCase();
   const category = c.req.query('category') ?? '';
-  const [all, connected] = await Promise.all([catalog(), connectedToolkits(user.id).catch(() => new Set<string>())]);
+  const [all, connected, found] = await Promise.all([
+    catalog(),
+    connectedToolkits(user.id).catch(() => new Set<string>()),
+    search ? searchCatalog(search) : Promise.resolve([]),
+  ]);
   let items: Toolkit[] = all.map((t) => ({ ...t, connected: connected.has(t.slug) }));
   if (search) items = items.filter((t) => t.name.toLowerCase().includes(search) || t.slug.includes(search) || t.description?.toLowerCase().includes(search));
   if (category) items = items.filter((t) => t.categories.some((x) => x.toLowerCase() === category.toLowerCase()));
+  // Apps that Composio knows but that are not among the busiest 1500: its own search finds them.
+  if (search) {
+    const seen = new Set(items.map((t) => t.slug));
+    for (const t of found) {
+      if (seen.has(t.slug)) continue;
+      if (category && !t.categories.some((x) => x.toLowerCase() === category.toLowerCase())) continue;
+      seen.add(t.slug);
+      items.push({ ...t, connected: connected.has(t.slug) });
+    }
+  }
   const categories = [...new Set(all.flatMap((t) => t.categories))].sort();
   const bots = listBots(user.id).filter((b) => b.kind !== 'room');
   const connectedApps = all.filter((t) => connected.has(t.slug)).map((t) => {

@@ -22,24 +22,28 @@ async function rest<T = any>(path: string): Promise<T> {
 type CatalogItem = Omit<Toolkit, 'connected'>;
 let catalogCache: { at: number; items: CatalogItem[] } | null = null;
 
+function toCatalogItem(t: any): CatalogItem {
+  return {
+    slug: t.slug,
+    name: t.name,
+    logo: t.meta?.logo,
+    description: t.meta?.description,
+    categories: (t.meta?.categories ?? []).map((c: any) => c.name ?? c.id),
+    managedAuth: (t.composio_managed_auth_schemes ?? []).length > 0,
+    noAuth: !!t.no_auth,
+  };
+}
+
 export async function catalog(): Promise<CatalogItem[]> {
   if (!composioOn) return [];
   if (catalogCache && Date.now() - catalogCache.at < 3600_000) return catalogCache.items;
   const items: CatalogItem[] = [];
   let cursor: string | undefined;
+  // The busiest 1500 are loaded once: everything else in Composio's catalogue is reachable by name
+  // through searchCatalog and toolkitInfo below.
   for (let page = 0; page < 3; page++) {
     const r = await rest<any>(`/toolkits?sort_by=usage&limit=500${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
-    for (const t of r.items ?? []) {
-      items.push({
-        slug: t.slug,
-        name: t.name,
-        logo: t.meta?.logo,
-        description: t.meta?.description,
-        categories: (t.meta?.categories ?? []).map((c: any) => c.name ?? c.id),
-        managedAuth: (t.composio_managed_auth_schemes ?? []).length > 0,
-        noAuth: !!t.no_auth,
-      });
-    }
+    for (const t of r.items ?? []) items.push(toCatalogItem(t));
     cursor = r.next_cursor;
     if (!cursor) break;
   }
@@ -47,8 +51,34 @@ export async function catalog(): Promise<CatalogItem[]> {
   return items;
 }
 
+/** Apps beyond the first 1500 of the catalogue: Composio itself looks for them by name. */
+const searchCache = new Map<string, { at: number; items: CatalogItem[] }>();
+export async function searchCatalog(query: string): Promise<CatalogItem[]> {
+  if (!composioOn) return [];
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const hit = searchCache.get(q);
+  if (hit && Date.now() - hit.at < 3600_000) return hit.items;
+  try {
+    const r = await rest<any>(`/toolkits?search=${encodeURIComponent(q)}&limit=50`);
+    const items = (r.items ?? []).map(toCatalogItem);
+    searchCache.set(q, { at: Date.now(), items });
+    return items;
+  } catch { return []; }
+}
+
+const infoCache = new Map<string, { at: number; item: CatalogItem }>();
 export async function toolkitInfo(slug: string): Promise<CatalogItem | undefined> {
-  return (await catalog()).find((t) => t.slug === slug);
+  const known = (await catalog()).find((t) => t.slug === slug);
+  if (known) return known;
+  const hit = infoCache.get(slug);
+  if (hit && Date.now() - hit.at < 3600_000) return hit.item;
+  try {
+    const item = toCatalogItem(await rest<any>(`/toolkits/${encodeURIComponent(slug)}`));
+    if (!item.slug) return undefined;
+    infoCache.set(slug, { at: Date.now(), item });
+    return item;
+  } catch { return undefined; }
 }
 
 // ---------- per-user connections ----------
