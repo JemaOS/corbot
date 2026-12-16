@@ -30,6 +30,8 @@ export interface Bot {
   effort: 'low' | 'medium' | 'high' | 'xhigh';
   /** Persistent mode: the Bot keeps working until it judges the work finished. */
   persistent?: boolean;
+  /** Pilot mode (the on-screen pilot): off, or live while it drives the screen instead of the agent. */
+  pilot?: 'off' | 'live';
   /** Voice chat settings: xAI voice id, speed multiplier (0.7–1.5), BCP-47 language or 'auto'. */
   voice: string;
   voiceSpeed: number;

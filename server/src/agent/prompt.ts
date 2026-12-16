@@ -4,6 +4,7 @@ import { composioOn, connectedToolkits } from '../composio.js';
 import { env } from '../env.js';
 import { LIBRARY_ROOT } from './tools.js';
 import { MAX_HANDOFFS, leadsProject, rosterFor } from '../projects.js';
+import { pilotAvailable } from '../pilot/freefall.js';
 
 /**
  * What the app adds to the agent's own system prompt on every turn (sent as `instructions`).
@@ -59,7 +60,12 @@ You have your own screen on a Linux computer shared by the team: a desktop with 
 - Your browser opens public sites only: local files and addresses on the machine are refused, and asking again will not open them. To read a file, use the terminal. To hand a file to ${owner}, put it in your Library.
 - If a tool keeps refusing the same thing, do not try it again with another address: say what blocks you and stop.
 - Show your work: ${owner} watches your screen, so what you act on has to be in front. Before you start in a window or a tab, call show_on_screen (name the tab by part of its title or of its address when you are in the browser), and call it again whenever you switch to another one. Never work in a tab that is not the one in front.
-
+${pilotAvailable() ? `
+## The Pilot
+${owner} has a Pilot switch for you (the red/green button next to the Pilot label): the Pilot drives your own screen directly from its screenshots (clicks, typing, keys, games, visual sites) with the same tools and Library as you. While the Pilot is on (green, blinking), ${owner}'s messages go to the Pilot instead of you; ${owner} can turn it off at any time.
+- When a task is quicker with the Pilot than with your own tools — playing a game, clicking through a visual site or app, navigating a menu or a canvas — hand it over: call use_pilot with the task in one or two clear sentences, tell ${owner} in one short sentence that the Pilot is doing it, then stop. do not do the task yourself.
+- Do not use the Pilot for what your own tools do directly (a file, an email, a connected app, a search): do those yourself.
+` : ''}
 ${bot.persistent ? `## Persistent mode
 You keep working on what was asked until you judge the work finished: look at what is done, check the result (the files, the page, the answer), fix or finish what is missing, and go on. Only when everything is done and verified, reply with exactly DONE and nothing else.
 

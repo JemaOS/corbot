@@ -59,6 +59,9 @@ export function ChatView() {
     if (!bot) return;
     api.pilot(bot.id).then((r) => { setPilotAvail(r.available); setPilot(r.mode); }).catch(() => {});
   }, [bot?.id]);
+  useEffect(() => {
+    if (bot?.pilot === 'live' || bot?.pilot === 'off') setPilot(bot.pilot);
+  }, [bot?.id, bot?.pilot]);
   const switchPilot = (mode: 'off' | 'live') => {
     if (!bot) return;
     api.setPilot(bot.id, mode).then((r) => setPilot(r.mode)).catch(() => {});

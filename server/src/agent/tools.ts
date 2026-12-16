@@ -4,7 +4,7 @@ import { newId } from '../lib/ids.js';
 import { hub } from '../lib/hub.js';
 import { box } from '../box.js';
 import { env } from '../env.js';
-import { appendRow, getBotRow, listRoutines, toRoutine, describeCron } from '../store.js';
+import { appendRow, emitBot, getBotRow, listRoutines, toRoutine, describeCron } from '../store.js';
 import { composioOn, executeComposio, innerToolSlugs, isReadOnlySlug, toolkitInfo } from '../composio.js';
 import { scheduleRoutine, unscheduleRoutine } from '../routines.js';
 import { createEventRoutine, deleteEventTrigger, describeEvent, listTriggerTypes } from '../triggers.js';
@@ -580,6 +580,28 @@ const ALL_TOOLS: ToolDef[] = [
       if (!info) return { output: `Unknown toolkit "${a.toolkit}". Use COMPOSIO_SEARCH_TOOLS to find the right toolkit slug.` };
       appendRow(ctx.botId, 'card', { type: 'card', card: 'connect', toolkit: info.slug, toolkitName: info.name, logo: info.logo, reason: a.reason, status: 'pending' });
       return { output: `Asked the user to connect ${info.name}. Stop here; you'll be told when it's connected.`, endTurn: true };
+    },
+  },
+  {
+    name: 'use_pilot',
+    description: "Hand a task to the Pilot: an on-screen pilot that drives your own screen directly from its screenshots (clicks, typing, keys) with the same tools and Library as you. Turns the Pilot on and starts it on the task. Use it when the task is quicker on the screen than with your own tools (playing a game, clicking through a visual site or app, navigating a menu or a canvas). Tell the user in one short sentence that the Pilot is doing it, then stop.",
+    parameters: obj({ task: { type: 'string', description: 'What the Pilot should do on the screen, in one or two clear sentences.' } }, ['task']),
+    activity: 'on_its_computer',
+    label: 'Using its computer',
+    impl: async (a, ctx) => {
+      const task = String(a.task ?? '').trim();
+      if (!task) return { output: 'Give the Pilot a task: what to do on the screen.' };
+      const pilot = await import('../pilot/freefall.js');
+      if (!pilot.pilotAvailable()) return { output: 'The Pilot is not installed on this computer, so it cannot run. Do the task another way or say what blocks you.' };
+      db.prepare("UPDATE bots SET pilot='live' WHERE id=?").run(ctx.botId);
+      emitBot(ctx.botId);
+      const r = await pilot.runPilotTask(ctx.botId, task);
+      if (!r.ok) {
+        db.prepare("UPDATE bots SET pilot='off' WHERE id=?").run(ctx.botId);
+        emitBot(ctx.botId);
+        return { output: `The Pilot could not start: ${r.error}` };
+      }
+      return { output: 'The Pilot is on (the button shows it) and has taken the task on the screen. Tell the user in one short sentence that the Pilot is doing it; do not do the task yourself.', endTurn: true };
     },
   },
   {

@@ -31,6 +31,7 @@ export function toBot(r: any): Bot {
     access: r.access === 'workspace' || r.access === 'ask' ? r.access : 'full',
     effort: r.effort,
     persistent: !!r.persistent,
+    pilot: r.pilot === 'live' ? 'live' : 'off',
     voice: r.voice ?? 'luna',
     voiceSpeed: r.voice_speed ?? 1,
     voiceLanguage: r.voice_language ?? 'auto',
