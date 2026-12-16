@@ -73,8 +73,9 @@ export async function pilotContextFile(botId: string, dir: string): Promise<stri
     '- Never write more than 6 command lines in one reply: the lines past the limit are ignored.',
     '',
     '## Playing a game or keeping something going',
-    '- To play a game, act on the game itself: click its start button, then use its controls (click the board, or press the arrow keys / space / a letter key as the game shows). Each reply comes with a fresh screenshot: make a few moves, see what changed (score, lives, position), then make the next moves.',
-    '- Do not try to fill time with waits or holds: one reply is one screenshot, not twenty seconds. To play for a while, simply keep replying with a few moves; when the time the user asked is up (about one reply every 2-3 seconds), write done "short summary".',
+    '- To play a game, act on the game itself: click its start button or the play field first, then use the controls the game shows or its page describes. If you do not know the controls, read its page in your Library with read_library_file, or look at the help written on screen.',
+    '- Holding a key down moves continuously in a game: hold right, wait 900, release right walks right; hold right, press space (or up), wait 400, release right jumps while walking. Tapping the same key over and over barely moves anything: never write press right more than twice in a row in one reply - use hold KEY ... release KEY instead. Combine the keys the game needs (walk + jump, down to crouch, the action key).',
+    '- Each reply comes with a fresh screenshot: see what changed (position, coins, score, lives, what the game says), then choose the next keys. One reply is one screenshot, not twenty seconds; to play for a while keep replying with moves, and when the time the user asked is up (about one reply every 2-3 seconds) write done "short summary".',
     '- hold mouse ... release mouse is only for dragging: move or click to the point where the button goes down first. Never hold the mouse button as a way to wait.',
     '',
   ];

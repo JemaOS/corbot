@@ -169,19 +169,21 @@
          messages = [Message("system", prompt), Message("user", context)]
          self.print(
              f"turn {turn}: frame #{frame.seq} age {1000 * (request_t - obs_t):.0f} ms, "
-@@ -1104,9 +1185,10 @@
+@@ -1104,9 +1185,12 @@
          text_parts: list[str] = []
  
          done_queued = False
 +        capped = False
++        dup_warned = False
++        line_counts: dict[str, int] = {}
  
          def handle(parsed: list, now: float, ls: float | None) -> None:
 -            nonlocal n_cmds, done_queued
-+            nonlocal n_cmds, done_queued, capped
++            nonlocal n_cmds, done_queued, capped, dup_warned
              pt = getattr(self.provider, "timing", None)
              headers_t = _mono_to_session(self.clock, getattr(pt, "headers_at", None))
              for p in parsed:
-@@ -1115,6 +1197,16 @@
+@@ -1115,6 +1199,30 @@
                      self.print(f"ignored after done: {p.raw}")
                      self._log("after_done", turn=turn, raw=p.raw)
                      continue
@@ -195,10 +197,24 @@
 +                        )
 +                        self._log("lines_capped", turn=turn, at=n_cmds)
 +                    continue
++                if isinstance(p, Command) and p.verb != "tool":
++                    seen_n = line_counts.get(p.as_written, 0) + 1
++                    line_counts[p.as_written] = seen_n
++                    if seen_n > 2:
++                        # The same line a third time in one reply: a loop, not a plan. A held key
++                        # (hold KEY ... release KEY) moves once, not a list of the same tap.
++                        if not dup_warned:
++                            dup_warned = True
++                            self.feedback.append(
++                                "You wrote the same line more than twice in one reply (" + p.as_written[:80] + "): the extra copies were ignored. "
++                                "To keep moving or a button held, write hold KEY ... release KEY; otherwise wait for the next screenshot."
++                            )
++                            self._log("duplicate_lines_ignored", turn=turn, line=p.as_written[:120])
++                        continue
                  if isinstance(p, Rejected):
                      self.print(f"rejected: {p.raw!r} ({p.reason})")
                      self.feedback.append(f"rejected {p.raw!r}: {p.reason}")
-@@ -1152,6 +1244,9 @@
+@@ -1152,6 +1260,9 @@
                      parsed = parser.feed(chunk)
                      handle(parsed, now, line_start)
                      line_start = now if parser.buffer.strip() else None
@@ -208,7 +224,7 @@
                  else:
                      parser.feed(chunk)
              else:
-@@ -1236,9 +1331,10 @@
+@@ -1236,9 +1347,10 @@
              return True
          if self._repeat_streak == 1:
              self.feedback.append(
@@ -222,3 +238,14 @@
              )
          return False
  
+--- a/freefall/brain/prompt.py
++++ b/freefall/brain/prompt.py
+@@ -53,7 +53,7 @@
+ scroll X Y DX DY          (DY > 0 scrolls down by about DY pixels)
+ type "text"               (types into the focused field; \\n for newline)
+ press KEY[+KEY]           (e.g. press {modifier}+l, press return, press {modifier}+shift+t)
+-hold KEY | release KEY    (modifiers only, release what you hold)
++hold KEY | release KEY    (keep a key down while you act: modifiers, arrows or letters - hold right walks right while held; release what you hold)
+ hold mouse [left|right|middle] | release mouse   (press or release a button at the pointer; move while held drags)
+ wait MS                   (max 10000)
+ inspect X Y W H           (zoom into a region; you get it next turn)
