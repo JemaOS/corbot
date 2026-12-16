@@ -215,7 +215,9 @@ export async function runPilotTask(botId: string, text: string, mode: 'dry' | 'l
   }
 
   const client = spawn(CLIENT, ['--brain', `ws://127.0.0.1:${port}/v1/session`, '--mode', mode === 'live' ? 'drive' : 'dry-run', '--text', text, '--seconds', String(MAX_SECONDS)], {
-    env: { ...env, DISPLAY: `:${display}` }, stdio: ['ignore', 'pipe', 'pipe'],
+    // En direct: the person turned the pilot on, so it approves what the brain asks to confirm
+    // (submitting a search, sending, deleting, signing in) instead of stopping on the first one.
+    env: { ...env, DISPLAY: `:${display}`, ...(mode === 'live' ? { FREEFALL_CONFIRM: 'approve' } : {}) }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   let clientLog = '';
   client.stdout?.on('data', (d) => { clientLog += String(d); });
