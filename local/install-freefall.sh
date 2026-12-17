@@ -2,8 +2,8 @@
 # Install the pilot (freefall) into this machine: its brain (Python) and its client for the screen.
 # One pinned release, checked by hash; running it again is free.
 set -euo pipefail
-FREEFALL_VERSION="${FREEFALL_VERSION:-0.2.0}"
-FREEFALL_SHA256="${FREEFALL_SHA256:-30abdde7684ad2dcf37246ee19b5af6e9bb0eaac45c811659ca765f7b67322f0}"
+FREEFALL_VERSION="${FREEFALL_VERSION:-0.3.0}"
+FREEFALL_SHA256="${FREEFALL_SHA256:-40750bd353c954faa61611cdf4afc6e819dec972d1028a6199eb9b20e6834327}"
 DIR=/opt/corbot/freefall
 
 if [ -f "$DIR/VERSION" ] && [ "$(cat "$DIR/VERSION")" = "$FREEFALL_VERSION" ] && [ -f "$DIR/.corbot-tools" ]; then
