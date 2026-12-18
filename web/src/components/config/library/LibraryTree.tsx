@@ -79,14 +79,17 @@ export function LibraryTree({ state, bots, loc, onLoc, collapsed, onToggle, onAc
         <div
           className={`lb-row lb-row--folder${same(loc, { kind: 'folder', id: f.id }) ? ' is-active' : ''}${over === f.id ? ' is-over' : ''}`}
           style={{ paddingLeft: 12 + level * 14 }}
+          onClick={() => onLoc({ kind: 'folder', id: f.id })}
           draggable={renaming !== f.id}
           onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; onDragStart({ kind: 'folder', id: f.id }); }}
           onDragEnd={onDragEnd}
           {...dropProps(f.id, { folderId: f.id })}
         >
-          <button type="button" className="lb-row__twist" aria-label={t(isCollapsed ? 'Expand' : 'Collapse')} onClick={() => onToggle(rowKey(f.botId, f.id))} disabled={!kids.length}>
-            <Glyph name={isCollapsed ? 'chevron_right' : 'chevron_down'} size={12} />
-          </button>
+          {kids.length ? (
+            <button type="button" className="lb-row__twist" aria-label={t(isCollapsed ? 'Expand' : 'Collapse')} onClick={(e) => { e.stopPropagation(); onToggle(rowKey(f.botId, f.id)); }}>
+              <Glyph name={isCollapsed ? 'chevron_right' : 'chevron_down'} size={12} />
+            </button>
+          ) : <span className="lb-row__twist" aria-hidden />}
           <button type="button" className="lb-row__label" onClick={() => onLoc({ kind: 'folder', id: f.id })}>
             <Glyph name="folder" size={15} />
             {renaming === f.id ? (
@@ -145,10 +148,12 @@ export function LibraryTree({ state, bots, loc, onLoc, collapsed, onToggle, onAc
           const roots = childFolders(state, b.id, null);
           return (
             <div key={b.id}>
-              <div className={`lb-row lb-row--agent${same(loc, { kind: 'agent', botId: b.id }) ? ' is-active' : ''}${over === b.id ? ' is-over' : ''}`} {...dropProps(b.id, { botId: b.id })}>
-                <button type="button" className="lb-row__twist" aria-label={t(isCollapsed ? 'Expand' : 'Collapse')} onClick={() => onToggle(key)}>
-                  <Glyph name={isCollapsed ? 'chevron_right' : 'chevron_down'} size={12} />
-                </button>
+              <div className={`lb-row lb-row--agent${same(loc, { kind: 'agent', botId: b.id }) ? ' is-active' : ''}${over === b.id ? ' is-over' : ''}`} {...dropProps(b.id, { botId: b.id })} onClick={() => onLoc({ kind: 'agent', botId: b.id })}>
+                {roots.length ? (
+                  <button type="button" className="lb-row__twist" aria-label={t(isCollapsed ? 'Expand' : 'Collapse')} onClick={(e) => { e.stopPropagation(); onToggle(key); }}>
+                    <Glyph name={isCollapsed ? 'chevron_right' : 'chevron_down'} size={12} />
+                  </button>
+                ) : <span className="lb-row__twist" aria-hidden />}
                 <button type="button" className="lb-row__label" onClick={() => onLoc({ kind: 'agent', botId: b.id })}>
                   <span className="lb-row__avatar" aria-hidden>{b.name.slice(0, 1).toUpperCase()}</span>
                   <span className="lb-row__name">{b.name}</span>
