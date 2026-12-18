@@ -271,6 +271,7 @@ export type ServerEvent =
   | { type: 'memories'; botId: string }
   | { type: 'skills'; botId: string }
   | { type: 'connections' }
+  | { type: 'signed-out' }
   | { type: 'row-meta'; botId: string; generation: number; seq: number; reactions: RowReaction[]; pinned: boolean }
   | { type: 'observer'; botId: string; text: string; at: number; error?: boolean }
   | { type: 'ping' };

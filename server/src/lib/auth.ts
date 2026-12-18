@@ -23,6 +23,11 @@ export function destroySession(c: Context) {
   deleteCookie(c, COOKIE, { path: '/' });
 }
 
+/** The session cookie's token in this request, when there is one. */
+export function sessionToken(c: Context): string | undefined {
+  return getCookie(c, COOKIE);
+}
+
 export function userFromToken(t: string | undefined): User | null {
   if (!t) return null;
   const r = db

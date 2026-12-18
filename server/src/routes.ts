@@ -9,7 +9,7 @@ import { db, now } from './db.js';
 import { env } from './env.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
-import { closeGate, createSession, destroySession, hasGate, hasGateFromHeader, isAppPassword, isOwnerKey, openGate, requireUser, userFromCookieHeader, type AuthVars } from './lib/auth.js';
+import { closeGate, createSession, destroySession, hasGate, hasGateFromHeader, isAppPassword, isOwnerKey, openGate, requireUser, sessionToken, userFromCookieHeader, userFromToken, type AuthVars } from './lib/auth.js';
 import { allLive, appendRow, clearConversation, describeCron, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, markRead, toRoutine, updateRow } from './store.js';
 import { adminBot, audit, auditOf, canAdmin, guestAccount, hashToken, isGuest, openInvites, quotaOf, setQuota, sharesOf, spentThisMonth, usableBot, type ShareRole } from './access.js';
 import { enqueue, interrupt, resolveApproval, stopEverything } from './agent/loop.js';
@@ -193,7 +193,12 @@ api.get('/auth/link/:token', (c) => {
 api.post('/auth/logout', (c) => {
   // Signing out closes the account everywhere: every browser or device signed in with it is let go.
   const user = userFromCookieHeader(c.req.header('cookie'));
-  if (user) db.prepare('DELETE FROM auth_sessions WHERE user_id=?').run(user.id);
+  if (user) {
+    db.prepare('DELETE FROM auth_sessions WHERE user_id=?').run(user.id);
+    // The other browsers and devices learn it at once: their open stream gets this event and ends,
+    // so they show the sign-in screen without waiting for their next request.
+    hub.emit(user.id, { type: 'signed-out' });
+  }
   destroySession(c);
   closeGate(c);
   return c.json({ ok: true });
@@ -234,9 +239,23 @@ api.get('/events', (c) => {
       if (!queue.length) {
         await Promise.race([new Promise<void>((r) => (wake = r)), new Promise((r) => setTimeout(r, 20_000))]);
         wake = null;
-        if (!queue.length) { await stream.writeSSE({ data: JSON.stringify({ type: 'ping' }) }); continue; }
+        if (!queue.length) {
+          // A stream never outlives the session it was opened for: signed out elsewhere, expired...
+          if (!userFromToken(sessionToken(c))) {
+            await stream.writeSSE({ data: JSON.stringify({ type: 'signed-out' }) });
+            unsub();
+            return;
+          }
+          await stream.writeSSE({ data: JSON.stringify({ type: 'ping' }) });
+          continue;
+        }
       }
-      while (queue.length) await stream.writeSSE({ data: queue.shift()! });
+      while (queue.length) {
+        const data = queue.shift()!;
+        await stream.writeSSE({ data });
+        // The account was signed out: the stream ends with the session, the tab shows the sign-in screen.
+        if (data.includes('"signed-out"')) { unsub(); return; }
+      }
     }
     unsub();
   });

@@ -1,5 +1,6 @@
 import type { ServerEvent } from '@shared/types';
 import { useStore } from '../store';
+import { api } from './api';
 
 /**
  * One EventSource for the whole app. EventSource retries on its own, but a server restart
@@ -33,6 +34,13 @@ export function startEvents(): () => void {
     };
     es.onerror = () => {
       useStore.getState().set({ sseConnected: false });
+      // The stream is refused when the session ended from another device (sign out everywhere) or the
+      // gate expired: ask the server who we still are instead of staying on a dead screen.
+      api.me().then((me) => {
+        const st = useStore.getState();
+        if (!me.user && st.user) st.set({ user: null });
+        if (me.gate === false && st.gate) st.set({ gate: false });
+      }).catch(() => {});
       if (es?.readyState === EventSource.CLOSED) {
         es = null;
         timer = setTimeout(open, retry);

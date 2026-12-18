@@ -295,6 +295,10 @@ export const useStore = create<State>((set, get) => ({
       case 'connections':
         set((st) => ({ connectionsVersion: st.connectionsVersion + 1 }));
         return;
+      case 'signed-out':
+        // Signed out on another device: this one follows at once.
+        set({ user: null });
+        return;
     }
   },
 
