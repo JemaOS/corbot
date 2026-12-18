@@ -1,11 +1,12 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Lets the Bots' computer reach the model servers that run on this machine.
 #
 # The Bots run in a container: its 127.0.0.1 is its own, so a server that answers on this machine's
 # loopback (LM Studio, Ollama, Strata, vLLM…) is out of its reach. This installs a small relay that
 # listens on the address of this machine that the container can see, and passes every connection to
 # the same port on 127.0.0.1. It starts with the session and keeps running.
-set -euo pipefail
+# Plain sh on purpose: it is run as `curl … | sh`, and sh is dash on many Linux machines.
+set -eu
 
 dir="$HOME/.local/share/corbot"
 unit="$HOME/.config/systemd/user/local-servers-forward.service"
