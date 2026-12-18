@@ -2,6 +2,9 @@
 .chat {
   position: relative; display: flex; flex-direction: column; flex: 1 1 0; min-width: 424px; height: 100%;
   background: var(--color-bg-chrome); overflow: hidden;
+  /* the header fits this column, not the window: see the container queries below */
+  container-type: inline-size;
+  container-name: chat;
 }
 .chat--empty { align-items: center; justify-content: center; }
 
@@ -20,7 +23,7 @@
   transition: background-color 120ms var(--ease-out);
 }
 .chat__pill:hover { background: var(--color-bg-elevated-hover); }
-.chat__pill-name { font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; color: var(--color-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat__pill-name { min-width: 0; flex: 0 1 auto; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; color: var(--color-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat__header-right { justify-self: end; display: flex; align-items: center; gap: 8px; }
 .share-btn {
   height: 36px; padding: 8px 16px; border-radius: var(--radius-full);
@@ -40,6 +43,22 @@
 @media (max-width: 1100px) {
   .chat__header .share-btn__label { display: none; }
   .chat__header .share-btn { padding: 0 11px; }
+}
+/* The header adapts to the chat column itself: with the details panel open, the sidebar open or a
+   large display scale (300 % on Linux), a wide window can still leave a narrow column — there the
+   labels go (icon-only buttons) so the Bot's name and the buttons never overlap. */
+@container chat (max-width: 860px) {
+  .chat__header .share-btn__label { display: none; }
+  .chat__header .share-btn { padding: 0 11px; }
+}
+@container chat (max-width: 560px) {
+  .chat__header-right { gap: 4px; }
+  .chat__header .share-btn { padding: 0 9px; }
+  .chat__pill { padding-right: 10px; gap: 6px; }
+}
+@container chat (max-width: 440px) {
+  .chat__header-right { gap: 3px; }
+  .chat__header .share-btn, .chat__header .icon-btn { padding-left: 8px; padding-right: 8px; }
 }
 
 /* ---------- transcript ---------- */
