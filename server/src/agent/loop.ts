@@ -425,9 +425,16 @@ const ON_SCREEN = new Set(['computer_use', 'terminal', 'process', 'execute_code'
 
 /** Persistent mode: the Bot goes on by itself until it says the work is done. */
 const PERSISTENT_MAX_MS = 2 * 60 * 60_000;
+const PERSISTENT_MAX_REVIEWS = 2;
 const PERSISTENT_PROMPT = '[Persistent mode] Question your own work before going on: what exactly did the user ask; what did you actually do and check (read the file, look at the page or the screen, run the test); what is missing, wrong or not verified yet? Fix or finish that, then go on. Only when everything asked for is done and checked, reply with exactly DONE and nothing else.';
-/** When the current stretch of persistent work started, per Bot. */
-const chains = new Map<string, number>();
+// Saying DONE is a claim, not proof. Before closing, the Bot is sent back to try to prove itself
+// wrong with its tools; the app checks that something was really verified, so it holds for any model.
+const PERSISTENT_REVIEW_PROMPT = '[Persistent mode - check before closing] You just replied DONE: do not trust that claim. Re-read the user\'s request line by line and prove each point against the real result, with your tools right now (open the file you wrote, load the page, run it, look at the screen), not from memory. Find what is missing, wrong or only half-done and fix or finish it. Only when every point has really been checked, reply with exactly DONE and nothing else.';
+const PERSISTENT_PROOF_PROMPT = '[Persistent mode - no check was made] You replied DONE without checking anything with your tools, so that is not proof. Use your tools right now to verify at least one concrete fact: read the file, open the page or run what the user asked and observe the result. If everything holds, reply with exactly DONE and nothing else; otherwise fix what is missing and go on.';
+
+/** A stretch of persistent work: since when, how many DONE checks were asked, and whether the last DONE is being checked. */
+interface PersistRun { since: number; reviews: number; awaitingReview: boolean }
+const persistRuns = new Map<string, PersistRun>();
 
 async function runTurn(botId: string, trigger: Trigger) {
   const bot = getBotRow(botId);
@@ -694,24 +701,43 @@ async function runTurn(botId: string, trigger: Trigger) {
   }
 
   // Persistent mode: the Bot goes on by itself until it says the work is done, or someone stops it.
+  // A first DONE is never taken at face value: the Bot is sent back to check its work with its
+  // tools, and only a DONE that comes after a real check (or after two checks for a model that
+  // keeps saying DONE) is accepted.
   const saidDone = /^\s*DONE\s*$/m.test(lastAnswer);
-  if (bot.persistent && saidDone && !failed && !ctrl.signal.aborted) {
-    // Said out loud, so the person sees that persistent mode did its job and stopped on its own.
-    appendRow(botId, 'notice', { type: 'notice', text: 'Persistent mode: the Bot judges the work finished.', tone: 'info' });
+  const stopBecauseOfTime = (): boolean => {
+    if (Date.now() - (persistRuns.get(botId)?.since ?? startedAt) <= PERSISTENT_MAX_MS) return false;
+    persistRuns.delete(botId);
+    appendRow(botId, 'notice', { type: 'notice', text: 'Persistent mode stopped after two hours. Ask again if it should go on.', tone: 'info' });
     emitBot(botId);
-    chains.delete(botId);
-  }
-  if (bot.persistent && !failed && !ctrl.signal.aborted && !saidDone) {
-    const since = trigger.type === 'user' ? startedAt : (chains.get(botId) ?? startedAt);
-    chains.set(botId, since);
-    if (Date.now() - since > PERSISTENT_MAX_MS) {
-      chains.delete(botId);
-      appendRow(botId, 'notice', { type: 'notice', text: 'Persistent mode stopped after two hours. Ask again if it should go on.', tone: 'info' });
-      emitBot(botId);
+    return true;
+  };
+  if (bot.persistent && !failed && !ctrl.signal.aborted) {
+    const run = persistRuns.get(botId) ?? { since: startedAt, reviews: 0, awaitingReview: false };
+    if (trigger.type === 'user') { run.since = startedAt; run.reviews = 0; run.awaitingReview = false; }
+    const checked = run.awaitingReview && turn.tools.length > 0;
+    if (saidDone) {
+      if (checked || run.reviews >= PERSISTENT_MAX_REVIEWS) {
+        persistRuns.delete(botId);
+        // Said out loud, so the person sees that persistent mode did its job and stopped on its own.
+        appendRow(botId, 'notice', { type: 'notice', text: 'Persistent mode: the Bot judges the work finished.', tone: 'info' });
+        emitBot(botId);
+      } else if (!stopBecauseOfTime()) {
+        run.reviews += 1;
+        run.awaitingReview = true;
+        persistRuns.set(botId, run);
+        if (run.reviews === 1) {
+          appendRow(botId, 'notice', { type: 'notice', text: 'Persistent mode: the Bot checks its work before closing.', tone: 'info' });
+          emitBot(botId);
+        }
+        enqueue(botId, { type: 'system', text: run.reviews === 1 ? PERSISTENT_REVIEW_PROMPT : PERSISTENT_PROOF_PROMPT });
+      }
     } else {
-      enqueue(botId, { type: 'system', text: PERSISTENT_PROMPT });
+      run.awaitingReview = false;
+      persistRuns.set(botId, run);
+      if (!stopBecauseOfTime()) enqueue(botId, { type: 'system', text: PERSISTENT_PROMPT });
     }
   } else {
-    chains.delete(botId);
+    persistRuns.delete(botId);
   }
 }

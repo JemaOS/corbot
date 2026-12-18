@@ -1502,6 +1502,7 @@ const dict: Record<string, string> = {
   "Piloting": "Sta pilotando",
   "Piloting the screen": "Sta pilotando lo schermo",
   "Piloting: {what}": "Pilotando: {what}",
+  "Persistent mode: the Bot checks its work before closing.": "Modalità persistente: il Bot controlla il proprio lavoro prima di chiudere.",
 };
 
 export default dict;

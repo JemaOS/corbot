@@ -228,6 +228,7 @@ export function serverText(text: string): string {
   if ((m = /^Connect (.+)$/.exec(text))) return t('Connect {app}', { app: m[1] });
   if (text === 'Draft') return t('Draft');
   if (text === 'Persistent mode: the Bot judges the work finished.') return t('Persistent mode: the Bot judges the work finished.');
+  if (text === 'Persistent mode: the Bot checks its work before closing.') return t('Persistent mode: the Bot checks its work before closing.');
   if (text === 'Persistent mode stopped after two hours. Ask again if it should go on.') return t('Persistent mode stopped after two hours. Ask again if it should go on.');
   if ((m = /^Needs (.+?): (.*)$/.exec(text))) return t('Needs {name}: {why}', { name: m[1], why: m[2] });
   if ((m = /^Can do it alone: (.*)$/.exec(text))) return t('Can do it alone: {why}', { why: m[1] });
