@@ -6,6 +6,7 @@ import { api, type ThreadsPage } from '../../lib/api';
 import { useConfigUI } from '../../configStore';
 import { locale, useT } from '../../i18n';
 import { displayName, useStore } from '../../store';
+import { serverText } from '../../lib/phrases';
 import { Glyph } from './glyphs';
 import { Icon } from '../Icon';
 import '../../styles/config.css';
@@ -43,7 +44,7 @@ function ThreadList({ page, onlyUnread, onOpen }: { page: ThreadsPage; onlyUnrea
                   {th.label && <span className="th-item__chip">{th.label}</span>}
                   <span className="th-item__time">{th.lastActivityAt ? clock(th.lastActivityAt) : ''}</span>
                 </span>
-                <span className="th-item__preview">{th.running ? t('Working…') : th.awaiting ? t('Waiting for you') : th.preview}</span>
+                <span className="th-item__preview">{th.running ? ([th.task, th.activity].filter(Boolean).join(' · ') || t('Working…')) : th.awaiting ? t('Waiting for you') : serverText(th.preview)}</span>
               </span>
               {th.unread > 0 && <span className="th-item__unread">{th.unread}</span>}
             </button>
@@ -165,8 +166,10 @@ export function ThreadsView() {
               ) : page!.inProgress.map((x) => (
                 <button key={x.botId} type="button" className="th-task" onClick={() => open(x.botId)}>
                   <span className="th-task__mark is-working" aria-hidden><span className="th-task__ring" /></span>
-                  <span className="th-task__title">{x.title || x.botName}</span>
-                  <span className="th-task__action">{x.note || x.detail || t('Working…')}</span>
+                  <span className="th-work">
+                    <span className="th-work__title">{x.title || x.botName}</span>
+                    <span className="th-work__step">{x.note || (x.detail ? `${t('Piloting')} · ${x.detail}` : t('Working…'))}</span>
+                  </span>
                   {bots.find((b) => b.id === x.botId) && <BotAvatarFor bot={bots.find((b) => b.id === x.botId)!} size={18} />}
                 </button>
               ))}

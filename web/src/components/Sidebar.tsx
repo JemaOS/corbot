@@ -29,13 +29,14 @@ function initials(name: string) {
   return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
 }
 
-function previewFor(bot: Bot, running: boolean, awaiting: string | null) {
+function previewFor(bot: Bot, running: boolean, awaiting: string | null, task: string | null) {
   if (awaiting) return t('Waiting for you: {what}', { what: awaiting });
-  if (running && !bot.lastPreview) return t('Working…');
+  // While a task runs, the row says what the task is (its last message is no help then).
+  if (running) return task?.trim() || t('Working…');
   return bot.lastPreview ? serverText(bot.lastPreview) : t('No messages yet');
 }
 
-const BotRow = memo(function BotRow({ bot, selected, running, awaiting, onSelect }: { bot: Bot; selected: boolean; running: boolean; awaiting: string | null; onSelect: (id: string) => void }) {
+const BotRow = memo(function BotRow({ bot, selected, running, awaiting, task, onSelect }: { bot: Bot; selected: boolean; running: boolean; awaiting: string | null; task: string | null; onSelect: (id: string) => void }) {
   const t = useT();
   const [menu, setMenu] = useState<Anchor | null>(null);
   const patch = async (p: Record<string, unknown>) => { await api.updateBot(bot.id, p).catch(() => {}); await useStore.getState().loadBots(); };
@@ -59,7 +60,7 @@ const BotRow = memo(function BotRow({ bot, selected, running, awaiting, onSelect
         </span>
         <span className="bot-row__text">
           <span className="bot-row__name">{displayName(bot)}</span>
-          <span className="bot-row__preview">{previewFor(bot, running, awaiting)}</span>
+          <span className="bot-row__preview">{previewFor(bot, running, awaiting, task)}</span>
         </span>
       </button>
       <button type="button" className="bot-row__more" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { const at = anchorOf(e.currentTarget); setMenu((v) => (v ? null : at)); }} aria-label={t('Bot actions')} aria-haspopup="menu" aria-expanded={!!menu}>
@@ -205,7 +206,7 @@ export function Sidebar() {
               <div key={g.label} className="bot-group">
                 <div className="bot-group__label">{g.label}</div>
                 {g.bots.map((b) => (
-                  <BotRow key={b.id} bot={b} selected={selectedBotId === b.id} running={!!live[b.id]?.isRunning} awaiting={live[b.id]?.awaiting?.reason ?? null} onSelect={selectBot} />
+                  <BotRow key={b.id} bot={b} selected={selectedBotId === b.id} running={!!live[b.id]?.isRunning} awaiting={live[b.id]?.awaiting?.reason ?? null} task={live[b.id]?.task ?? null} onSelect={selectBot} />
                 ))}
               </div>
             ))

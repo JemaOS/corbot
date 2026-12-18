@@ -24,6 +24,7 @@ const PHRASES: Record<string, string[]> = {
   waiting_for_you: [tx('Needs your input')],
   checking_usage: [tx('Checking your usage')],
   remembering: [tx('Making a note of it')],
+  piloting: [tx('Piloting the screen')],
 };
 
 const nice = (s?: string) => !!s && !/[_]/.test(s) && !/^[a-z0-9-]+$/.test(s);
@@ -46,6 +47,7 @@ export function activityPhrase(live: LiveState, rows: Row[], tick: number): stri
     return name ? t('Checking with {name}', { name }) : t('Checking with another Bot');
   }
   if (kind === 'connecting_service') return nice(a.detail) ? t('Working in {app}', { app: a.detail! }) : t('Working in a connected app');
+  if (kind === 'piloting') return nice(a.detail) ? t('Piloting: {what}', { what: a.detail! }) : t('Piloting the screen');
   const list = PHRASES[kind] ?? PHRASES.working;
   return t(list[tick % list.length]);
 }
@@ -65,6 +67,7 @@ const STATUS: Record<ActivityKind, string> = {
   waiting_for_you: tx('Needs you'),
   drafting_file: tx('Writing'),
   remembering: tx('Remembering'),
+  piloting: tx('Piloting'),
 };
 
 /** True when the bot has stopped to wait for the person (approval, question, connect). */

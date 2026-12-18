@@ -1499,6 +1499,9 @@ const dict: Record<string, string> = {
   "Pilot: live session ended.": "Pilot: Live-Sitzung beendet.",
   "Pilot: stopped, the time limit is reached.": "Pilot: gestoppt, das Zeitlimit ist erreicht.",
   "Live needs a realtime model key: add a Gemini, OpenAI or Qwen (Alibaba Cloud) key to this Bot's engine. The Qwen model chosen under Kilo Code is a chat model, not the realtime API.": "Der Live-Modus braucht einen Schlüssel für ein Echtzeitmodell: Füge dem Motor dieses Bots einen Gemini-, OpenAI- oder Qwen-Schlüssel (Alibaba Cloud) hinzu. Das in Kilo Code gewählte Qwen-Modell ist ein Chat-Modell, nicht die Echtzeit-API.",
+  "Piloting": "Pilotiert",
+  "Piloting the screen": "Steuert den Bildschirm",
+  "Piloting: {what}": "Pilotiert: {what}",
 };
 
 export default dict;

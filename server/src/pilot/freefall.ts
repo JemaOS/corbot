@@ -7,7 +7,7 @@ import { db } from '../db.js';
 import { engineHome, engineInfo, localServer } from '../engine.js';
 import { displayNumberOf, screens } from '../screens.js';
 import { LiveClient, liveSetup } from './live.js';
-import { appendRow, getBotRow } from '../store.js';
+import { appendRow, getBotRow, setLive } from '../store.js';
 import { env as serverEnv } from '../env.js';
 import { mcpToken } from '../engine.js';
 import { pilotContextFile } from './context.js';
@@ -158,6 +158,17 @@ interface Session {
   live?: boolean;
   /** Set when the live session reached its time limit. */
   timedOut?: boolean;
+  /** One more step began: the task's live line says what the Pilot is doing right now. */
+  onStep?: (text: string) => void;
+}
+
+const liveIdle = { isRunning: false, activity: null, awaiting: null, startedAt: null, caption: null, steps: 0, task: null } as const;
+/** What the Pilot puts under its Bot's name while a task runs: the task itself, and the step under way. */
+function livePilot(botId: string, task: string, step: string, startedAt: number, steps: number): void {
+  setLive(botId, {
+    isRunning: true, startedAt, awaiting: null, caption: null, task: task.replace(/\s+/g, ' ').trim().slice(0, 200), steps,
+    activity: { kind: 'piloting', detail: step.replace(/\s+/g, ' ').trim().slice(0, 110), since: Date.now() },
+  });
 }
 const sessions = new Map<string, Session>();
 /** What arrives while the pilot is busy: it is taken next, in order, instead of being lost. */
@@ -243,6 +254,7 @@ function watchRun(botId: string, s: Session) {
           if (j.type === 'turn_done' && j.text && String(j.text).trim()) {
             const shown = String(j.text).trim();
             appendRow(botId, 'event', { type: 'event', event: 'pilot', text: `Pilot · ${shown.length > 400 ? `${shown.slice(0, 400)}…` : shown}` });
+            s.onStep?.(shown.split('\n')[0]);
           }
           if (j.type === 'tool_done') {
             const name = String(j.name ?? 'tool');
@@ -250,6 +262,7 @@ function watchRun(botId: string, s: Session) {
             const out = String(j.text ?? '').replace(/\s+/g, ' ').trim();
             const brief = out.length > 110 ? `${out.slice(0, 110)}…` : out;
             appendRow(botId, 'event', { type: 'event', event: 'pilot', text: `Pilot · ${name}${ok ? ' →' : ' (failed)'}${brief ? ` ${brief}` : ''}` });
+            s.onStep?.(name);
           }
           if (j.type === 'run_done') {
             s.settled = true;
@@ -318,6 +331,7 @@ export function stopPilot(botId: string): void {
   stopProcess(s.client);
   stopProcess(s.brain);
   removeDir(s.dir);
+  setLive(botId, liveIdle);
 }
 
 /**
@@ -387,6 +401,10 @@ export async function runPilotTask(botId: string, text: string): Promise<{ ok: t
       starting.delete(botId);
       handed = true;
       appendRow(botId, 'notice', { type: 'notice', text: 'Pilot: live session running.', tone: 'info' });
+      const liveStartedAt = Date.now();
+      let liveSteps = 0;
+      session.onStep = (step) => { liveSteps += 1; livePilot(botId, text, step, liveStartedAt, liveSteps); };
+      livePilot(botId, text, '', liveStartedAt, 0);
       const finishLive = (why: 'ended' | 'error' | 'stopped', error?: string) => {
         if (session.finished) return;
         session.finished = true;
@@ -401,8 +419,12 @@ export async function runPilotTask(botId: string, text: string): Promise<{ ok: t
         }
         const next = waiting.get(botId)?.shift();
         if (next) void runPilotTask(botId, next);
+        else setLive(botId, liveIdle);
       };
-      liveClient.onEvent = (line) => appendRow(botId, 'event', { type: 'event', event: 'pilot', text: `Pilot · ${line.length > 400 ? `${line.slice(0, 400)}…` : line}` });
+      liveClient.onEvent = (line) => {
+        appendRow(botId, 'event', { type: 'event', event: 'pilot', text: `Pilot · ${line.length > 400 ? `${line.slice(0, 400)}…` : line}` });
+        session.onStep?.(line);
+      };
       liveClient.onDone = (why, error) => finishLive(why, error);
       let limitTimer: NodeJS.Timeout | undefined = setTimeout(() => {
         session.timedOut = true;
@@ -478,6 +500,10 @@ export async function runPilotTask(botId: string, text: string): Promise<{ ok: t
     starting.delete(botId);
     handed = true;
     appendRow(botId, 'notice', { type: 'notice', text: 'Pilot: running.', tone: 'info' });
+    const startedAt = Date.now();
+    let steps = 0;
+    session.onStep = (step) => { steps += 1; livePilot(botId, text, step, startedAt, steps); };
+    livePilot(botId, text, '', startedAt, 0);
 
     const finish = (why: string) => {
       if (session.finished) return;
@@ -505,6 +531,7 @@ export async function runPilotTask(botId: string, text: string): Promise<{ ok: t
       }, 500);
       const next = waiting.get(botId)?.shift();
       if (next) void runPilotTask(botId, next);
+      else setLive(botId, liveIdle);
     };
     client.once('exit', (code) => finish(code === 0 ? 'done' : 'error'));
     client.once('error', () => finish('error'));

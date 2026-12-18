@@ -78,7 +78,7 @@ export interface MailSummary { id: string; threadId: string; from: string; to: s
 export interface MailMessage extends MailSummary { body: string; html: string | null; attachments: { name: string; size: number; type: string }[] }
 /** What the Threads page shows: the conversations, what waits for the person, what is running. */
 export interface ThreadsPage {
-  threads: { botId: string; name: string; label: string; mode: string; kind: string; avatarShape: string; avatarColor: string; unread: number; lastActivityAt: number; preview: string; running: boolean; steps: number; activity: string | null; awaiting: { reason: string; since: number } | null; members: { id: string; name: string }[] }[];
+  threads: { botId: string; name: string; label: string; mode: string; kind: string; avatarShape: string; avatarColor: string; unread: number; lastActivityAt: number; preview: string; task: string | null; running: boolean; steps: number; activity: string | null; awaiting: { reason: string; since: number } | null; members: { id: string; name: string }[] }[];
   toHandle: { id: string; botId: string; botName: string; kind: 'task' | 'card'; title: string; note: string; since: number }[];
   inProgress: { botId: string; botName: string; title: string; note: string; detail: string; steps: number; since: number }[];
   done: { id: string; botId: string; botName: string; title: string; note: string; since: number }[];

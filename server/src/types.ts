@@ -170,7 +170,7 @@ export interface NoticeBody { type: 'notice'; text: string; tone?: 'info' | 'war
 export type ActivityKind =
   | 'thinking' | 'working' | 'searching_web' | 'reading_web' | 'browsing_web' | 'on_its_computer'
   | 'running_commands' | 'waiting_on_command' | 'messaging_named' | 'connecting_service'
-  | 'waiting_for_you' | 'drafting_file' | 'remembering';
+  | 'waiting_for_you' | 'drafting_file' | 'remembering' | 'piloting';
 
 export interface LiveState {
   botId: string;
@@ -182,6 +182,8 @@ export interface LiveState {
   caption?: string | null;
   /** Tool calls made so far in the current turn. */
   steps?: number;
+  /** What the current work is about (the request being carried out), shown as its title in the lists. */
+  task?: string | null;
 }
 
 export interface Routine {
