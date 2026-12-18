@@ -158,7 +158,7 @@ function pilotReason(s: string): string {
   if (s === 'Freefall is not installed on this computer yet.') return t('Freefall is not installed on this computer yet.');
   if (s === 'The pilot brain did not start.') return t('The pilot brain did not start.');
   if (s === 'No free port for the pilot.') return t('No free port for the pilot.');
-  if (s === "Live needs a realtime model key: add a Gemini or OpenAI key to this Bot's engine.") return t("Live needs a realtime model key: add a Gemini or OpenAI key to this Bot's engine.");
+  if (s === "Live needs a realtime model key: add a Gemini, OpenAI or Qwen (Alibaba Cloud) key to this Bot's engine. The Qwen model chosen under Kilo Code is a chat model, not the realtime API.") return t("Live needs a realtime model key: add a Gemini, OpenAI or Qwen (Alibaba Cloud) key to this Bot's engine. The Qwen model chosen under Kilo Code is a chat model, not the realtime API.");
   let m: RegExpExecArray | null;
   if ((m = /^The model (.+) does not read images: the pilot needs to see the screen\. Start Strata with its vision encoder, or pick a model that reads images\.$/.exec(s))) {
     return t('The model {model} does not read images: the pilot needs to see the screen. Start Strata with its vision encoder, or pick a model that reads images.', { model: m[1] });

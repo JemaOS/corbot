@@ -351,7 +351,7 @@ export async function runPilotTask(botId: string, text: string): Promise<{ ok: t
     if (bot.pilot_live) {
       const live = liveSetup(botId);
       if (cancelled()) return { ok: true };
-      if (!live) return { ok: false, error: 'Live needs a realtime model key: add a Gemini or OpenAI key to this Bot\'s engine.' };
+      if (!live) return { ok: false, error: 'Live needs a realtime model key: add a Gemini, OpenAI or Qwen (Alibaba Cloud) key to this Bot\'s engine. The Qwen model chosen under Kilo Code is a chat model, not the realtime API.' };
       let brainProvider = 'fake:fixture';
       let plannerEnv: Record<string, string> = {};
       const planner = await modelSetup(botId);
