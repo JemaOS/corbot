@@ -244,7 +244,7 @@ export async function requestApproval(
   db.prepare('INSERT INTO approvals(id,bot_id,row_seq,call_id,tool,status,created_at) VALUES (?,?,?,?,?,?,?)').run(approvalId, botId, card.seq, '', pol.key, 'pending', now());
   db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
   if (rowSeq !== null) patchToolRow(botId, rowSeq, { status: 'awaiting-approval' });
-  setLive(botId, { isRunning: false, activity: { kind: 'waiting_for_you', since: now() }, awaiting: { reason: humanizeSlug(pol.key), since: now() } });
+  setLive(botId, { isRunning: false, activity: { kind: 'waiting_for_you', since: now() }, awaiting: { reason: humanizeSlug(pol.key), since: now() }, task: null });
   hub.emit(userId, { type: 'tasks', botId });
   emitBot(botId);
 
@@ -262,7 +262,7 @@ export async function requestApproval(
   }
   if (!pendingApprovals(botId).length) {
     if (turns.has(botId)) setLive(botId, { isRunning: true, activity: { kind: decision === 'allow' ? 'connecting_service' : 'thinking', detail: decision === 'allow' ? tk?.name : undefined, since: now() }, awaiting: null });
-    else setLive(botId, { isRunning: false, activity: null, awaiting: null, startedAt: null });
+    else setLive(botId, { isRunning: false, activity: null, awaiting: null, startedAt: null, task: null });
   }
   hub.emit(userId, { type: 'tasks', botId });
   return decision;
@@ -303,7 +303,7 @@ async function engineApproval(botId: string, userId: string, ev: any, engine: { 
   });
   db.prepare('INSERT INTO approvals(id,bot_id,row_seq,call_id,tool,status,created_at) VALUES (?,?,?,?,?,?,?)').run(approvalId, botId, card.seq, '', 'engine', 'pending', now());
   db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
-  setLive(botId, { isRunning: false, activity: { kind: 'waiting_for_you', since: now() }, awaiting: { reason: what.slice(0, 60), since: now() } });
+  setLive(botId, { isRunning: false, activity: { kind: 'waiting_for_you', since: now() }, awaiting: { reason: what.slice(0, 60), since: now() }, task: null });
   hub.emit(userId, { type: 'tasks', botId });
   emitBot(botId);
 
@@ -437,7 +437,10 @@ async function runTurn(botId: string, trigger: Trigger) {
   aborts.set(botId, { ctrl });
   const turn: Turn = { botId, userId, depth: trigger.type === 'bot' ? trigger.depth : 0, silent: false, tools: [], outcomes: new Map() };
   turns.set(botId, turn);
-  setLive(botId, { isRunning: true, activity: { kind: 'thinking', since: now() }, awaiting: null, startedAt: now(), caption: null, steps: 0 });
+  // What this turn is about, shown as the task's title in the side lists (a system notice such as
+  // a Persistent mode continue keeps the task that was already running).
+  const task = trigger.type === 'user' ? trigger.text : trigger.type === 'routine' ? trigger.name : trigger.type === 'bot' ? trigger.text : (getLive(botId).task ?? null);
+  setLive(botId, { isRunning: true, activity: { kind: 'thinking', since: now() }, awaiting: null, startedAt: now(), caption: null, steps: 0, task });
 
   // The assistant message being written right now.
   let msgSeq: number | null = null;
@@ -685,7 +688,7 @@ async function runTurn(botId: string, trigger: Trigger) {
     if (turns.get(botId) === turn) turns.delete(botId);
     // An approval asked for outside this turn may still be waiting; leave its state alone.
     void emit({ type: 'STEP_CHANGE', payload: { botId, kind: failed ? 'failed' : 'done', done: true }, timestamp: Date.now() });
-    if (!pendingApprovals(botId).length) setLive(botId, { isRunning: false, activity: null, awaiting: null, startedAt: null, caption: null });
+    if (!pendingApprovals(botId).length) setLive(botId, { isRunning: false, activity: null, awaiting: null, startedAt: null, caption: null, task: null });
     else setLive(botId, { isRunning: false, caption: null });
     emitBot(botId);
   }

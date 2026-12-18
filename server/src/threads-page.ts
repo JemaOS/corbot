@@ -21,6 +21,7 @@ export function threadsPage(userId: string) {
       avatarShape: b.avatarShape, avatarColor: b.avatarColor,
       unread: b.unread ?? 0, lastActivityAt: b.lastActivityAt ?? 0, preview: b.lastPreview ?? '', task: l?.task ?? null,
       running: !!l?.isRunning, steps: l?.steps ?? 0, activity: l?.activity?.detail ?? null,
+      activityKind: l?.activity?.kind ?? null, caption: l?.caption ?? null,
       awaiting: l?.awaiting ? { reason: l.awaiting.reason, since: l.awaiting.since } : null,
       members,
     };
@@ -49,7 +50,7 @@ export function threadsPage(userId: string) {
   // What is running: the task it is on, when there is one, and what the Bot is doing right now.
   const inProgress = threads.filter((t) => t.running).map((t) => {
     const task = db.prepare("SELECT t.title, t.note FROM tasks t JOIN bots b ON b.id=t.bot_id WHERE t.bot_id=? AND t.state='working' AND b.deleted_at IS NULL ORDER BY t.updated_at DESC LIMIT 1").get(t.botId) as any;
-    return { botId: t.botId, botName: t.name, title: task?.title || t.task || '', note: task?.note ?? '', detail: t.activity ?? '', steps: t.steps, since: live.get(t.botId)?.startedAt ?? 0 };
+    return { botId: t.botId, botName: t.name, title: task?.title || t.task || '', note: task?.note ?? '', detail: t.activity ?? '', activityKind: t.activityKind, caption: t.caption, steps: t.steps, since: live.get(t.botId)?.startedAt ?? 0 };
   });
 
   // What was finished lately, so the page says what became of the work.

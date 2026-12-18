@@ -6,13 +6,23 @@ import { api, type ThreadsPage } from '../../lib/api';
 import { useConfigUI } from '../../configStore';
 import { locale, useT } from '../../i18n';
 import { displayName, useStore } from '../../store';
-import { serverText } from '../../lib/phrases';
+import { activityPhrase, serverText } from '../../lib/phrases';
+import type { ActivityKind, LiveState } from '@shared/types';
 import { Glyph } from './glyphs';
 import { Icon } from '../Icon';
 import '../../styles/config.css';
 import { SideIcon } from './SideIcon';
 
 const clock = (t: number) => new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(t));
+/** What a working Bot is doing right now, in words: its live line, else its activity. */
+function stepOf(x: { botId: string; activityKind: string | null; detail: string | null; caption: string | null; since: number }, fallback: string): string {
+  const cap = (x.caption ?? '').trim();
+  if (cap) return cap;
+  const kind = x.activityKind as ActivityKind | null;
+  if (!kind) return fallback;
+  const live: LiveState = { botId: x.botId, isRunning: true, activity: { kind, detail: x.detail ?? undefined, since: x.since }, awaiting: null, startedAt: x.since };
+  return activityPhrase(live, [], 0);
+}
 /** The conversations: by section, with what each one owes and how long ago it spoke. */
 function ThreadList({ page, onlyUnread, onOpen }: { page: ThreadsPage; onlyUnread: boolean; onOpen: (id: string) => void }) {
   const t = useT();
@@ -44,7 +54,7 @@ function ThreadList({ page, onlyUnread, onOpen }: { page: ThreadsPage; onlyUnrea
                   {th.label && <span className="th-item__chip">{th.label}</span>}
                   <span className="th-item__time">{th.lastActivityAt ? clock(th.lastActivityAt) : ''}</span>
                 </span>
-                <span className="th-item__preview">{th.running ? ([th.task, th.activity].filter(Boolean).join(' · ') || t('Working…')) : th.awaiting ? t('Waiting for you') : serverText(th.preview)}</span>
+                <span className="th-item__preview">{th.running ? ([th.task, stepOf({ ...th, detail: th.activity, since: th.lastActivityAt }, t('Working…'))].filter(Boolean).join(' · ')) : th.awaiting ? t('Waiting for you') : serverText(th.preview)}</span>
               </span>
               {th.unread > 0 && <span className="th-item__unread">{th.unread}</span>}
             </button>
@@ -168,7 +178,7 @@ export function ThreadsView() {
                   <span className="th-task__mark is-working" aria-hidden><span className="th-task__ring" /></span>
                   <span className="th-work">
                     <span className="th-work__title">{x.title || x.botName}</span>
-                    <span className="th-work__step">{x.note || (x.detail ? `${t('Piloting')} · ${x.detail}` : t('Working…'))}</span>
+                    <span className="th-work__step">{x.note || stepOf(x, t('Working…'))}</span>
                   </span>
                   {bots.find((b) => b.id === x.botId) && <BotAvatarFor bot={bots.find((b) => b.id === x.botId)!} size={18} />}
                 </button>
