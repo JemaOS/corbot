@@ -825,13 +825,38 @@ function hostAddress(): string | null {
 
 /** The models a provider that runs on a machine serves, read from its own list. */
 async function modelsAt(url: string, key?: string): Promise<string[]> {
+  const base = url.replace(/\/+$/, '');
+  const headers: Record<string, string> = key ? { Authorization: `Bearer ${key}` } : {};
+  const ids: string[] = [];
+  let reached = false;
   try {
-    const r = await fetch(`${url.replace(/\/+$/, '')}/models`, { headers: key ? { Authorization: `Bearer ${key}` } : {}, signal: AbortSignal.timeout(3000) });
-    if (!r.ok) return [];
-    const data: any = await r.json();
-    const list = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
-    return list.map((m: any) => String(m?.id ?? m?.name ?? '')).filter(Boolean).slice(0, 200);
-  } catch { return []; }
+    const r = await fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(3000) });
+    if (r.ok) {
+      reached = true;
+      const data: any = await r.json();
+      const list = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
+      for (const m of list) {
+        const id = String(m?.id ?? m?.name ?? '');
+        if (id) ids.push(id);
+      }
+    }
+  } catch { /* not answering */ }
+  // PolyStrata lists only the loaded model on the OpenAI /models route; its own /api/models knows
+  // every model of the machine (the others load on demand). Offer them all as well.
+  if (reached) {
+    try {
+      const root = base.replace(/\/v1$/i, '');
+      const r = await fetch(`${root}/api/models`, { headers, signal: AbortSignal.timeout(3000) });
+      if (r.ok) {
+        const data: any = await r.json();
+        for (const m of Array.isArray(data?.models) ? data.models : []) {
+          const id = String(m?.id ?? '');
+          if (id && !ids.includes(id)) ids.push(id);
+        }
+      }
+    } catch { /* not a PolyStrata server */ }
+  }
+  return ids.slice(0, 200);
 }
 
 /** After a sign-in the provider list changes; drop what we remembered. */
