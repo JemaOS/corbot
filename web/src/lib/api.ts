@@ -178,8 +178,8 @@ export const api = {
   },
   interrupt: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/interrupt`),
   /** The pilot: whether freefall is there, whether it is on for this Bot, and which mode. */
-  pilot: (id: string) => req<{ available: boolean; mode: 'off' | 'live'; running: boolean }>('GET', `/bots/${id}/pilot`),
-  setPilot: (id: string, mode: 'off' | 'live') => req<{ available: boolean; mode: 'off' | 'live'; running: boolean }>('POST', `/bots/${id}/pilot`, { mode }),
+  pilot: (id: string) => req<{ available: boolean; mode: 'off' | 'live'; live: boolean; running: boolean }>('GET', `/bots/${id}/pilot`),
+  setPilot: (id: string, mode: 'off' | 'live', live = false) => req<{ available: boolean; mode: 'off' | 'live'; live: boolean; running: boolean }>('POST', `/bots/${id}/pilot`, { mode, live }),
   /** Stop everything: the turn, the queue, and the engine itself. */
   stopEverything: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/stop`),
   fresh: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/fresh`),

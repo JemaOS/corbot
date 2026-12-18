@@ -1493,6 +1493,12 @@ const dict: Record<string, string> = {
   "Starting a project": "A iniciar um projeto",
   "Updating a Bot": "A atualizar um Bot",
   "Draft": "Rascunho",
+  "Pilot \u2014 turn by turn": "Piloto — passo a passo",
+  "Live pilot \u2014 realtime": "Piloto Live — tempo real",
+  "Pilot: live session running.": "Piloto: sessão Live em curso.",
+  "Pilot: live session ended.": "Piloto: sessão Live terminada.",
+  "Pilot: stopped, the time limit is reached.": "Piloto: parado, o limite de tempo foi atingido.",
+  "Live needs a realtime model key: add a Gemini or OpenAI key to this Bot's engine.": "O modo Live precisa de uma chave de modelo em tempo real: adiciona uma chave Gemini ou OpenAI ao motor deste Bot.",
 };
 
 export default dict;

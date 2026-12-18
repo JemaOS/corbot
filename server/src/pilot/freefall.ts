@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { db } from '../db.js';
 import { engineHome, engineInfo, localServer } from '../engine.js';
-import { displayNumberOf } from '../screens.js';
+import { displayNumberOf, screens } from '../screens.js';
+import { LiveClient, liveSetup } from './live.js';
 import { appendRow, getBotRow } from '../store.js';
 import { env as serverEnv } from '../env.js';
 import { mcpToken } from '../engine.js';
@@ -153,6 +154,10 @@ interface Session {
   finished: boolean;
   /** The brain's own verdict on the run (run_done seen): an end is then not a crash. */
   settled: boolean;
+  /** Live (realtime) run: the client is this app talking freefall's session protocol. */
+  live?: boolean;
+  /** Set when the live session reached its time limit. */
+  timedOut?: boolean;
 }
 const sessions = new Map<string, Session>();
 /** What arrives while the pilot is busy: it is taken next, in order, instead of being lost. */
@@ -341,6 +346,77 @@ export async function runPilotTask(botId: string, text: string): Promise<{ ok: t
     const screen = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(botId) as { screen_id: string } | undefined;
     if (!screen) return { ok: false, error: 'This Bot has no screen yet.' };
     const display = displayNumberOf(screen.screen_id);
+    // Live mode: freefall's realtime session (a Live model watching the streamed screen) instead
+    // of the turn-by-turn planner. Same brain, and this app is its client (LiveClient).
+    if (bot.pilot_live) {
+      const live = liveSetup(botId);
+      if (cancelled()) return { ok: true };
+      if (!live) return { ok: false, error: 'Live needs a realtime model key: add a Gemini or OpenAI key to this Bot\'s engine.' };
+      let brainProvider = 'fake:fixture';
+      let plannerEnv: Record<string, string> = {};
+      const planner = await modelSetup(botId);
+      if (planner.ok) { brainProvider = planner.setup.provider; plannerEnv = planner.setup.env; }
+      if (cancelled()) return { ok: true };
+      let port: number;
+      try { port = await pickPort(); } catch (e: any) { return { ok: false, error: e?.message ?? 'no port' }; }
+      if (cancelled()) return { ok: true };
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'freefall-'));
+      const env = { ...process.env, ...plannerEnv, ...live.env };
+      const brain = spawn(PY, ['-I', '-c', 'import sys; from freefall.cli import main; sys.argv[0]="freefall-brain"; sys.exit(main())',
+        'serve', '--host', '127.0.0.1', '--port', String(port), '--provider', brainProvider, '--runs-dir', dir], {
+        env, stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let brainLog = '';
+      brain.stdout?.on('data', (d) => { brainLog += String(d); });
+      brain.stderr?.on('data', (d) => { brainLog += String(d); });
+      const up = await waitListening(port);
+      if (!up) {
+        try { brain.kill('SIGKILL'); } catch { /* gone */ }
+        removeDir(dir);
+        const err = brainLog.trim().split('\n').slice(-2).join(' ');
+        return { ok: false, error: err || 'The pilot brain did not start.' };
+      }
+      if (cancelled()) { stopProcess(brain); removeDir(dir); return { ok: true }; }
+      const scr = await screens.get(screen.screen_id).catch(() => null);
+      const liveClient = new LiveClient({
+        port, screenId: screen.screen_id, display, width: scr?.width ?? 1440, height: scr?.height ?? 900, task: text, provider: live.spec,
+      });
+      const session: Session = { brain, client: null, port, dir, timer: setTimeout(() => {}, 0), stopWatch: () => liveClient.stop('stopped'), seen: new Set(), finished: false, settled: true, live: true };
+      clearTimeout(session.timer);
+      sessions.set(botId, session);
+      starting.delete(botId);
+      handed = true;
+      appendRow(botId, 'notice', { type: 'notice', text: 'Pilot: live session running.', tone: 'info' });
+      const finishLive = (why: 'ended' | 'error' | 'stopped', error?: string) => {
+        if (session.finished) return;
+        session.finished = true;
+        if (limitTimer) clearTimeout(limitTimer);
+        liveClient.stop(why, error);
+        if (sessions.get(botId) === session) sessions.delete(botId);
+        stopProcess(brain);
+        removeDir(dir);
+        if (why === 'error') appendRow(botId, 'notice', { type: 'notice', text: `Pilot: failed (${error || 'live session'})`, tone: 'error' });
+        else if (why !== 'stopped') {
+          appendRow(botId, 'notice', { type: 'notice', text: session.timedOut ? 'Pilot: stopped, the time limit is reached.' : 'Pilot: live session ended.', tone: 'info' });
+        }
+        const next = waiting.get(botId)?.shift();
+        if (next) void runPilotTask(botId, next);
+      };
+      liveClient.onEvent = (line) => appendRow(botId, 'event', { type: 'event', event: 'pilot', text: `Pilot · ${line.length > 400 ? `${line.slice(0, 400)}…` : line}` });
+      liveClient.onDone = (why, error) => finishLive(why, error);
+      let limitTimer: NodeJS.Timeout | undefined = setTimeout(() => {
+        session.timedOut = true;
+        liveClient.stop('stopped');
+      }, MAX_SECONDS * 1000);
+      limitTimer.unref();
+      try {
+        await liveClient.start();
+      } catch (e: any) {
+        finishLive('error', String(e?.message ?? e));
+      }
+      return { ok: true };
+    }
+
     const setupResult = await modelSetup(botId);
     if (cancelled()) return { ok: true };
     if (!setupResult.ok) return { ok: false, error: setupResult.error };

@@ -966,23 +966,24 @@ api.post('/bots/:id/attachments', async (c) => {
 api.get('/bots/:id/pilot', (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
-  return c.json({ available: pilotAvailable(), mode: b.pilot === 'live' ? 'live' : 'off', running: pilotRunning(b.id) });
+  return c.json({ available: pilotAvailable(), mode: b.pilot === 'live' ? 'live' : 'off', live: !!b.pilot_live, running: pilotRunning(b.id) });
 });
 
 /** Turn the pilot on or off for this Bot. */
 api.post('/bots/:id/pilot', async (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
-  const body = await c.req.json<{ mode?: PilotMode }>().catch(() => ({} as any));
+  const body = await c.req.json<{ mode?: PilotMode; live?: boolean }>().catch(() => ({} as any));
   const mode: PilotMode = body.mode === 'live' ? 'live' : 'off';
+  const live = body.live === true;
   if (mode === 'off') {
     const wasRunning = pilotRunning(b.id);
     stopPilot(b.id);
     if (wasRunning) appendRow(b.id, 'notice', { type: 'notice', text: 'Pilot: turned off, the running task is stopped.', tone: 'info' });
   }
-  db.prepare('UPDATE bots SET pilot=? WHERE id=?').run(mode, b.id);
+  db.prepare('UPDATE bots SET pilot=?, pilot_live=? WHERE id=?').run(mode, live ? 1 : 0, b.id);
   emitBot(b.id);
-  return c.json({ available: pilotAvailable(), mode, running: pilotRunning(b.id) });
+  return c.json({ available: pilotAvailable(), mode, live, running: pilotRunning(b.id) });
 });
 
 /** Stop everything: the turn, the queue, and the engine itself, so nothing keeps running. */

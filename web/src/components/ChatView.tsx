@@ -54,17 +54,21 @@ export function ChatView() {
   const rows = useMemo(() => sortedRows(transcript), [transcript]);
   // The pilot (freefall): only offered when freefall is installed on the computer.
   const [pilot, setPilot] = useState<'off' | 'live'>('off');
+  const [pilotLive, setPilotLive] = useState(false);
   const [pilotAvail, setPilotAvail] = useState(false);
+  const [pilotMenu, setPilotMenu] = useState<Anchor | null>(null);
+  const pilotRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!bot) return;
-    api.pilot(bot.id).then((r) => { setPilotAvail(r.available); setPilot(r.mode); }).catch(() => {});
+    api.pilot(bot.id).then((r) => { setPilotAvail(r.available); setPilot(r.mode); setPilotLive(!!r.live); }).catch(() => {});
   }, [bot?.id]);
   useEffect(() => {
-    if (bot?.pilot === 'live' || bot?.pilot === 'off') setPilot(bot.pilot);
-  }, [bot?.id, bot?.pilot]);
-  const switchPilot = (mode: 'off' | 'live') => {
+    if (bot?.pilot === 'live' || bot?.pilot === 'off') { setPilot(bot.pilot); setPilotLive(!!bot.pilotLive); }
+  }, [bot?.id, bot?.pilot, bot?.pilotLive]);
+  const switchPilot = (mode: 'off' | 'live', live = pilotLive) => {
+    setPilotMenu(null);
     if (!bot) return;
-    api.setPilot(bot.id, mode).then((r) => setPilot(r.mode)).catch(() => {});
+    api.setPilot(bot.id, mode, mode === 'live' ? live : false).then((r) => { setPilot(r.mode); setPilotLive(!!r.live); }).catch(() => {});
   };
 
   if (!bot) {
@@ -115,7 +119,9 @@ export function ChatView() {
               { label: observerOn ? t('Observer') : t('Observer'), onSelect: () => { configApi.setObserver(bot.id, { enabled: !observerOn }).then((c) => useStore.setState((s) => ({ observerOn: { ...s.observerOn, [bot.id]: c.enabled } }))).catch(() => {}); } },
               { label: t('Share'), onSelect: () => useConfigUI.getState().openShare(bot.id) },
               ...(running || linger ? [{ label: t('Stop everything'), danger: true, onSelect: () => { api.stopEverything(bot.id).catch(() => {}); } }] : []),
-              ...(pilotAvail ? [{ label: pilot === 'off' ? t('Activate the pilot') : t('Turn off the pilot'), onSelect: () => switchPilot(pilot === 'off' ? 'live' : 'off') }] : []),
+              ...(pilotAvail ? (pilot === 'off'
+                ? [{ label: t('Activate the pilot'), onSelect: () => switchPilot('live', false) }, { label: t('Live pilot — realtime'), onSelect: () => switchPilot('live', true) }]
+                : [{ label: t('Turn off the pilot'), onSelect: () => switchPilot('off') }]) : []),
             ] : []),
           ]}
         />
@@ -153,19 +159,33 @@ export function ChatView() {
           )}
           {/* Sharing is the owner's: a guest has nothing to share. */}
           {!bot.shared && pilotAvail && (
-            <button
-              type="button"
-              className={`share-btn pilot-btn${pilot !== 'off' ? ' is-on' : ''}`}
-              aria-pressed={pilot !== 'off'}
-              aria-label={pilot !== 'off' ? t('Turn off the pilot') : t('Activate the pilot')}
-              title={pilot !== 'off'
-                ? t('Pilot is on: the Bot drives its own screen — it clicks, types and browses for you. Click to turn it off.')
-                : t('Pilot: the Bot drives its own screen — it clicks, types and browses for you. Off — click to activate it.')}
-              onClick={() => switchPilot(pilot === 'off' ? 'live' : 'off')}
-            >
-              <Icon name="pointer" size={14} opacity={0.9} />
-              <span className="share-btn__label">{pilot !== 'off' ? t('Turn off') : t('Activate')}</span>
-            </button>
+            <>
+              <button
+                ref={pilotRef}
+                type="button"
+                className={`share-btn pilot-btn${pilot !== 'off' ? ' is-on' : ''}`}
+                aria-pressed={pilot !== 'off'}
+                aria-haspopup={pilot === 'off' ? 'menu' : undefined}
+                aria-expanded={pilot === 'off' ? !!pilotMenu : undefined}
+                aria-label={pilot !== 'off' ? t('Turn off the pilot') : t('Activate the pilot')}
+                title={pilot !== 'off'
+                  ? t('Pilot is on: the Bot drives its own screen — it clicks, types and browses for you. Click to turn it off.')
+                  : t('Pilot: the Bot drives its own screen — it clicks, types and browses for you. Off — click to activate it.')}
+                onClick={() => {
+                  if (pilot === 'off') setPilotMenu(pilotMenu ? null : pilotRef.current ? anchorOf(pilotRef.current) : null);
+                  else switchPilot('off');
+                }}
+              >
+                <Icon name="pointer" size={14} opacity={0.9} />
+                <span className="share-btn__label">{pilot !== 'off' ? t('Turn off') : t('Activate')}</span>
+              </button>
+              {pilot === 'off' && (
+                <AnchoredMenu at={pilotMenu} onClose={() => setPilotMenu(null)} items={[
+                  { label: t('Pilot — turn by turn'), onSelect: () => switchPilot('live', false) },
+                  { label: t('Live pilot — realtime'), onSelect: () => switchPilot('live', true) },
+                ]} />
+              )}
+            </>
           )}
           {!bot.shared && (
             <button

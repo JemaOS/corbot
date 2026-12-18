@@ -32,6 +32,8 @@ export interface Bot {
   persistent?: boolean;
   /** Pilot mode (the on-screen pilot): off, or live while it drives the screen instead of the agent. */
   pilot?: 'off' | 'live';
+  /** The pilot's live (realtime) mode instead of the turn-by-turn one. */
+  pilotLive?: boolean;
   /** Voice chat settings: xAI voice id, speed multiplier (0.7–1.5), BCP-47 language or 'auto'. */
   voice: string;
   voiceSpeed: number;

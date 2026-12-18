@@ -249,3 +249,36 @@
  hold mouse [left|right|middle] | release mouse   (press or release a button at the pointer; move while held drags)
  wait MS                   (max 10000)
  inspect X Y W H           (zoom into a region; you get it next turn)
+--- a/freefall/server/session.py
++++ b/freefall/server/session.py
+@@ -551,7 +551,7 @@
+                 # The client already has a live.state with the reason; keep the
+                 # session open so it can retry. Direct callers (bench) still get it.
+                 with suppress(LiveStartError):
+-                    await self.live_start(d.get("provider"), speak=d.get("speak") is True)
++                    await self.live_start(d.get("provider"), speak=d.get("speak") is True, text=d.get("text"))
+             case "live.stop":
+                 await self.live_stop()
+             case "ax.result":
+@@ -904,7 +904,7 @@
+         await self.label("Listening")
+ 
+     # ------------------------------------------------------------- live mode
+-    async def live_start(self, provider=None, speak=False):
++    async def live_start(self, provider=None, speak=False, text=None):
+         from ..live import LiveAgent, ProviderGrounder, Resolver, make_backend
+ 
+         if self.live is not None or self.guard_tripped():
+@@ -954,6 +954,12 @@
+         self.audio_overflow = False
+         await self.emit("live.state", on=True, provider=backend.name, fps=backend.max_fps, audio_rate=24000)
+         await self.label("Listening")
++        # Corbot's pilot has no microphone: the task the user typed is given to Live as text.
++        if isinstance(text, str) and text.strip():
++            try:
++                await agent.backend.send_text(" ".join(text.split())[:4000])
++            except Exception as exc:
++                print(f"Live text refused: {redact(str(exc))[:200]}", file=sys.stderr, flush=True)
+ 
+     async def live_stop(self, notify=True, *, disconnected=False):
+         agent, self.live = self.live, None

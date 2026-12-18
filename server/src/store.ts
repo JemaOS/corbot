@@ -32,6 +32,7 @@ export function toBot(r: any): Bot {
     effort: r.effort,
     persistent: !!r.persistent,
     pilot: r.pilot === 'live' ? 'live' : 'off',
+    pilotLive: !!r.pilot_live,
     voice: r.voice ?? 'luna',
     voiceSpeed: r.voice_speed ?? 1,
     voiceLanguage: r.voice_language ?? 'auto',

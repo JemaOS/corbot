@@ -238,6 +238,7 @@ addColumn('bots', 'observer_on', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('bots', 'observer_model', 'TEXT');
 addColumn('bots', 'observer_lang', 'TEXT');
 addColumn('bots', 'pilot', "TEXT NOT NULL DEFAULT 'off'");
+addColumn('bots', 'pilot_live', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('screens', 'width', 'INTEGER');
 addColumn('screens', 'height', 'INTEGER');
 
