@@ -425,15 +425,20 @@ const ON_SCREEN = new Set(['computer_use', 'terminal', 'process', 'execute_code'
 
 /** Persistent mode: the Bot goes on by itself until it says the work is done. */
 const PERSISTENT_MAX_MS = 2 * 60 * 60_000;
-const PERSISTENT_MAX_REVIEWS = 2;
+const PERSISTENT_MAX_VERIFY = 2;
+const PERSISTENT_MAX_AUDITS = 2;
 const PERSISTENT_PROMPT = '[Persistent mode] Question your own work before going on: what exactly did the user ask; what did you actually do and check (read the file, look at the page or the screen, run the test); what is missing, wrong or not verified yet? Fix or finish that, then go on. Only when everything asked for is done and checked, reply with exactly DONE and nothing else.';
-// Saying DONE is a claim, not proof. Before closing, the Bot is sent back to try to prove itself
-// wrong with its tools; the app checks that something was really verified, so it holds for any model.
-const PERSISTENT_REVIEW_PROMPT = '[Persistent mode - check before closing] You just replied DONE: do not trust that claim. Re-read the user\'s request line by line and prove each point against the real result, with your tools right now (open the file you wrote, load the page, run it, look at the screen), not from memory. Find what is missing, wrong or only half-done and fix or finish it. Only when every point has really been checked, reply with exactly DONE and nothing else.';
+// Saying DONE is a claim, not proof. Persistent mode is enforced by the app, not only asked in
+// words, so it works with any model: before closing there is an own review with a demanding
+// checklist, then a reviewer pass with fresh eyes that tries to break the result (responsive,
+// graphics, menus, texts, errors, edge cases). Only a checked LGTM closes the work.
+const PERSISTENT_REVIEW_PROMPT = '[Persistent mode - review your own work before closing] You just replied DONE: do not trust that claim. Re-read the user\'s request line by line and check the real result with your tools now, not from memory: open the file or the page, run it, look at the screen. Ask what a demanding user would find wrong: does it really work; the responsive at narrow, medium and wide widths and with the panels open; the graphics and layout; the menus, buttons and keyboard controls; the texts; the console errors; the edge cases; the parts of the request you may have skipped. List what is wrong or missing, fix or finish it. Only when every point has been tested for real, reply with exactly DONE and nothing else.';
 const PERSISTENT_PROOF_PROMPT = '[Persistent mode - no check was made] You replied DONE without checking anything with your tools, so that is not proof. Use your tools right now to verify at least one concrete fact: read the file, open the page or run what the user asked and observe the result. If everything holds, reply with exactly DONE and nothing else; otherwise fix what is missing and go on.';
+const PERSISTENT_AUDIT_PROMPT = '[Persistent mode - reviewer pass] Forget that you built this. You are a demanding reviewer testing the result against what the user asked. Try to break it, using your tools: open the deliverable and use it as a user would; check the responsive at narrow, medium and wide widths (including a scaled window and the panels open), the graphics and layout, the menus, buttons and keyboard controls, the texts, the console errors and the edge cases. List every real defect you find (what, where, why it matters). If you find none, reply with exactly LGTM and nothing else.';
+const PERSISTENT_FIX_PROMPT = '[Persistent mode - fix the review findings] The review above listed defects. Fix them one by one, checking each fix for real, and when everything it found is resolved reply with exactly DONE and nothing else.';
 
-/** A stretch of persistent work: since when, how many DONE checks were asked, and whether the last DONE is being checked. */
-interface PersistRun { since: number; reviews: number; awaitingReview: boolean }
+/** A stretch of persistent work: where the check stands and how many rounds were already asked. */
+interface PersistRun { since: number; phase: 'work' | 'verify' | 'audit'; verifies: number; audits: number; auditProofs: number }
 const persistRuns = new Map<string, PersistRun>();
 
 async function runTurn(botId: string, trigger: Trigger) {
@@ -700,11 +705,12 @@ async function runTurn(botId: string, trigger: Trigger) {
     emitBot(botId);
   }
 
-  // Persistent mode: the Bot goes on by itself until it says the work is done, or someone stops it.
-  // A first DONE is never taken at face value: the Bot is sent back to check its work with its
-  // tools, and only a DONE that comes after a real check (or after two checks for a model that
-  // keeps saying DONE) is accepted.
+  // Persistent mode: the Bot goes on by itself until the work has passed a real check, or someone
+  // stops it. A first DONE only opens the review: the Bot must verify its own work with its tools
+  // (functionality, responsive, graphics, menus, texts, errors), then a reviewer pass tries to
+  // break the result; only a checked LGTM (or the end of the allowed rounds) closes the work.
   const saidDone = /^\s*DONE\s*$/m.test(lastAnswer);
+  const lgtm = /^\s*LGTM\s*$/m.test(lastAnswer);
   const stopBecauseOfTime = (): boolean => {
     if (Date.now() - (persistRuns.get(botId)?.since ?? startedAt) <= PERSISTENT_MAX_MS) return false;
     persistRuns.delete(botId);
@@ -712,28 +718,64 @@ async function runTurn(botId: string, trigger: Trigger) {
     emitBot(botId);
     return true;
   };
+  const closeWork = () => {
+    persistRuns.delete(botId);
+    // Said out loud, so the person sees that persistent mode did its job and stopped on its own.
+    appendRow(botId, 'notice', { type: 'notice', text: 'Persistent mode: the Bot judges the work finished.', tone: 'info' });
+    emitBot(botId);
+  };
+  const openAudit = (run: PersistRun) => {
+    run.phase = 'audit';
+    run.audits += 1;
+    run.auditProofs = 0;
+    persistRuns.set(botId, run);
+    if (run.audits === 1) {
+      appendRow(botId, 'notice', { type: 'notice', text: 'Persistent mode: a reviewer pass looks for defects before closing.', tone: 'info' });
+      emitBot(botId);
+    }
+    enqueue(botId, { type: 'system', text: PERSISTENT_AUDIT_PROMPT });
+  };
   if (bot.persistent && !failed && !ctrl.signal.aborted) {
-    const run = persistRuns.get(botId) ?? { since: startedAt, reviews: 0, awaitingReview: false };
-    if (trigger.type === 'user') { run.since = startedAt; run.reviews = 0; run.awaitingReview = false; }
-    const checked = run.awaitingReview && turn.tools.length > 0;
-    if (saidDone) {
-      if (checked || run.reviews >= PERSISTENT_MAX_REVIEWS) {
-        persistRuns.delete(botId);
-        // Said out loud, so the person sees that persistent mode did its job and stopped on its own.
-        appendRow(botId, 'notice', { type: 'notice', text: 'Persistent mode: the Bot judges the work finished.', tone: 'info' });
-        emitBot(botId);
-      } else if (!stopBecauseOfTime()) {
-        run.reviews += 1;
-        run.awaitingReview = true;
-        persistRuns.set(botId, run);
-        if (run.reviews === 1) {
-          appendRow(botId, 'notice', { type: 'notice', text: 'Persistent mode: the Bot checks its work before closing.', tone: 'info' });
-          emitBot(botId);
+    const run = persistRuns.get(botId) ?? { since: startedAt, phase: 'work', verifies: 0, audits: 0, auditProofs: 0 };
+    if (trigger.type === 'user') { run.since = startedAt; run.phase = 'work'; run.verifies = 0; run.audits = 0; run.auditProofs = 0; }
+    const checked = turn.tools.length > 0;
+    if (run.phase === 'audit') {
+      if (lgtm && checked) closeWork();
+      else if (lgtm) {
+        // A reviewer that checked nothing is asked once more; after that its word is taken.
+        if (run.auditProofs >= 1 || run.audits >= PERSISTENT_MAX_AUDITS) closeWork();
+        else if (!stopBecauseOfTime()) {
+          run.auditProofs += 1;
+          persistRuns.set(botId, run);
+          enqueue(botId, { type: 'system', text: PERSISTENT_AUDIT_PROMPT });
         }
-        enqueue(botId, { type: 'system', text: run.reviews === 1 ? PERSISTENT_REVIEW_PROMPT : PERSISTENT_PROOF_PROMPT });
+      } else if (run.audits >= PERSISTENT_MAX_AUDITS) closeWork();
+      else if (!stopBecauseOfTime()) {
+        // The reviewer listed defects: back to work; the next DONE goes through the review again.
+        run.phase = 'work';
+        run.verifies = 0;
+        persistRuns.set(botId, run);
+        enqueue(botId, { type: 'system', text: PERSISTENT_FIX_PROMPT });
+      }
+    } else if (saidDone) {
+      if (run.phase === 'verify' && checked) openAudit(run);
+      else if (run.phase === 'verify' && !checked) {
+        if (run.verifies >= PERSISTENT_MAX_VERIFY) openAudit(run);
+        else if (!stopBecauseOfTime()) {
+          run.verifies += 1;
+          persistRuns.set(botId, run);
+          enqueue(botId, { type: 'system', text: PERSISTENT_PROOF_PROMPT });
+        }
+      } else if (!stopBecauseOfTime()) {
+        run.phase = 'verify';
+        run.verifies = 1;
+        persistRuns.set(botId, run);
+        appendRow(botId, 'notice', { type: 'notice', text: 'Persistent mode: the Bot checks its work before closing.', tone: 'info' });
+        emitBot(botId);
+        enqueue(botId, { type: 'system', text: PERSISTENT_REVIEW_PROMPT });
       }
     } else {
-      run.awaitingReview = false;
+      run.phase = 'work';
       persistRuns.set(botId, run);
       if (!stopBecauseOfTime()) enqueue(botId, { type: 'system', text: PERSISTENT_PROMPT });
     }
