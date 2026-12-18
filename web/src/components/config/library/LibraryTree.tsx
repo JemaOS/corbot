@@ -4,7 +4,7 @@ import { Glyph } from '../glyphs';
 import { AnchoredMenu, anchorOf, type Anchor } from '../../AnchoredMenu';
 import { fileSize } from '../../../lib/files';
 import type { FolderAction, LibFolder, LibState, Loc } from './model';
-import { branchOf, childFolders, countIn, depthOf, FOLDER_DEPTH, filesIn, folderById, liveFolders } from './model';
+import { branchOf, childFolders, countIn, depthOf, FOLDER_DEPTH, filesIn, folderById, liveFolders, thumbUrl } from './model';
 
 /** What a drag carries: a set of files, or one folder. */
 export type DragPayload = { kind: 'files'; keys: string[] } | { kind: 'folder'; id: string };
@@ -204,7 +204,7 @@ export function LibraryTiles({ state, folders, onOpen, onAction, onDrop, drag, o
             <button type="button" className="lb-tile__open" onClick={() => onOpen(f)}>
               <span className="lb-tile__peek">
                 {peek.map((x) => (x.preview === 'image'
-                  ? <img key={`${x.botId}:${x.path}`} src={`/api/library/file?botId=${encodeURIComponent(x.botId)}&path=${encodeURIComponent(x.path)}`} alt="" loading="lazy" />
+                  ? <img key={`${x.botId}:${x.path}`} src={thumbUrl(x, 160)} alt="" loading="lazy" decoding="async" />
                   : <span key={`${x.botId}:${x.path}`} className="lb-tile__badge">{x.name.slice(x.name.lastIndexOf('.') + 1).toUpperCase().slice(0, 4)}</span>))}
                 {peek.length === 0 && <Glyph name="folder" size={22} />}
               </span>

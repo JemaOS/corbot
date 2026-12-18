@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { useT } from '../../../i18n';
 import { fileSize } from '../../../lib/files';
 import { locale } from '../../../i18n';
 import type { LibFile, LibState } from './model';
-import { badgeOf, fileUrl, keyOf, provenance } from './model';
+import { badgeOf, keyOf, provenance, thumbUrl } from './model';
 import type { DragPayload } from './LibraryTree';
 
 export type ViewMode = 'mosaic' | 'grid' | 'list';
@@ -12,7 +12,7 @@ const when = (ts: number) => new Intl.DateTimeFormat(locale(), { day: 'numeric',
 const dayKey = (ts: number) => new Date(ts).toDateString();
 
 /** One file, as a picture tile or as a card with its type badge. */
-function FileCard({ state, file, selected, view, onOpen, onSelect, onDragStart, onDragEnd }: {
+const FileCard = memo(function FileCard({ state, file, selected, view, onOpen, onSelect, onDragStart, onDragEnd }: {
   state: LibState;
   file: LibFile;
   selected: boolean;
@@ -25,7 +25,7 @@ function FileCard({ state, file, selected, view, onOpen, onSelect, onDragStart, 
   const t = useT();
   const key = keyOf(file);
   const isPicture = file.preview === 'image';
-  const url = fileUrl(file);
+  const url = thumbUrl(file, view === 'list' ? 160 : 360);
   return (
     <div
       className={`lb-file lb-file--${view}${isPicture && view !== 'list' ? ' is-picture' : ''}${selected ? ' is-selected' : ''}`}
@@ -43,7 +43,7 @@ function FileCard({ state, file, selected, view, onOpen, onSelect, onDragStart, 
         <span aria-hidden>✓</span>
       </button>
       {isPicture && view !== 'list' ? (
-        <img className="lb-file__image" src={url} alt={file.name} loading="lazy" />
+        <img className="lb-file__image" src={url} alt={file.name} loading="lazy" decoding="async" />
       ) : (
         <span className="lb-file__badge">{badgeOf(file.name)}</span>
       )}
@@ -53,7 +53,9 @@ function FileCard({ state, file, selected, view, onOpen, onSelect, onDragStart, 
       </span>
     </div>
   );
-}
+});
+
+const PAGE: Record<ViewMode, number> = { mosaic: 48, grid: 60, list: 120 };
 
 /** The files of the current location, in the chosen view, with click, range and rubber-band selection. */
 export function LibraryFiles({ state, files, view, selection, onSelect, onOpen, onSelectMany, onDragStart, onDragEnd }: {
@@ -71,6 +73,22 @@ export function LibraryFiles({ state, files, view, selection, onSelect, onOpen, 
   const box = useRef<HTMLDivElement>(null);
   const [band, setBand] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const start = useRef<{ x: number; y: number; additive: boolean } | null>(null);
+  // A big Library draws its first page at once and the rest as the scroll reaches the end: the page
+  // stays fast however many files there are.
+  const [shown, setShown] = useState(PAGE[view]);
+  const sentinel = useRef<HTMLDivElement>(null);
+  useEffect(() => { setShown(PAGE[view]); }, [files, view]);
+  const hasMore = shown < files.length;
+  useEffect(() => {
+    if (!hasMore) return;
+    const el = sentinel.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setShown((n) => Math.min(files.length, n + PAGE[view]));
+    }, { rootMargin: '800px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, shown, files.length, view]);
 
   // Rubber-band selection: press on empty space, drag, and everything under the rectangle is selected.
   useEffect(() => {
@@ -99,9 +117,11 @@ export function LibraryFiles({ state, files, view, selection, onSelect, onOpen, 
 
   if (!files.length) return <div className="cfg-empty">{t('No file here yet.')}</div>;
 
+  const more = hasMore ? <div ref={sentinel} className="lb-sentinel" aria-hidden /> : null;
+
   if (view === 'list') {
     const days: { day: string; list: LibFile[] }[] = [];
-    for (const f of files) {
+    for (const f of files.slice(0, shown)) {
       const d = dayKey(f.modifiedAt);
       const last = days[days.length - 1];
       if (last && last.day === d) last.list.push(f); else days.push({ day: d, list: [f] });
@@ -116,6 +136,7 @@ export function LibraryFiles({ state, files, view, selection, onSelect, onOpen, 
             ))}
           </section>
         ))}
+        {more}
       </div>
     );
   }
@@ -126,9 +147,10 @@ export function LibraryFiles({ state, files, view, selection, onSelect, onOpen, 
       ref={box}
       onPointerDown={(e) => { if ((e.target as HTMLElement).closest('.lb-file')) return; start.current = { x: e.clientX, y: e.clientY, additive: e.metaKey || e.ctrlKey }; setBand({ x: e.clientX, y: e.clientY, w: 0, h: 0 }); }}
     >
-      {files.map((f) => (
+      {files.slice(0, shown).map((f) => (
         <FileCard key={keyOf(f)} state={state} file={f} selected={selection.has(keyOf(f))} view={view} onOpen={onOpen} onSelect={onSelect} onDragStart={onDragStart} onDragEnd={onDragEnd} />
       ))}
+      {more}
       {band && <div className="lb-band" style={{ position: 'fixed', left: band.x, top: band.y, width: band.w, height: band.h }} aria-hidden />}
     </div>
   );

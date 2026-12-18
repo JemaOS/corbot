@@ -104,7 +104,7 @@ export function LibraryView() {
     act({ type: 'place', fileKeys: keys, folderId: target.folderId ?? null });
   }, [act, selection]);
 
-  const select = (f: LibFile, mode: 'one' | 'toggle' | 'range') => {
+  const select = useCallback((f: LibFile, mode: 'one' | 'toggle' | 'range') => {
     const key = keyOf(f);
     setSelection((prev) => {
       const next = new Set(prev);
@@ -117,8 +117,9 @@ export function LibraryView() {
       return next;
     });
     lastClicked.current = key;
-  };
+  }, [visible]);
   const selectMany = useCallback((keys: string[]) => setSelection(new Set(keys)), []);
+  const endDrag = useCallback(() => setDrag(null), []);
 
   const selected = useMemo(() => visible.filter((f) => selection.has(keyOf(f))), [visible, selection]);
   const selectedBots = useMemo(() => [...new Set(selected.map((f) => f.botId))], [selected]);
@@ -174,7 +175,7 @@ export function LibraryView() {
           onDrop={onDrop}
           drag={drag}
           onDragStart={setDrag}
-          onDragEnd={() => setDrag(null)}
+          onDragEnd={endDrag}
         />
 
         <div className="tasks-view__scroll lb__main">
@@ -206,9 +207,9 @@ export function LibraryView() {
 
             {state && loc.kind !== 'trash' && (
               <>
-                <LibraryTiles state={s} folders={tiles} onOpen={(f) => go({ kind: 'folder', id: f.id })} onAction={act} onDrop={onDrop} drag={drag} onDragStart={setDrag} onDragEnd={() => setDrag(null)} />
+                <LibraryTiles state={s} folders={tiles} onOpen={(f) => go({ kind: 'folder', id: f.id })} onAction={act} onDrop={onDrop} drag={drag} onDragStart={setDrag} onDragEnd={endDrag} />
                 {visible.length === 0 && tiles.length === 0 && <div className="cfg-empty">{query || kind !== 'all' ? t('Nothing matches.') : t('No file here yet.')}</div>}
-                <LibraryFiles state={s} files={visible} view={view} selection={selection} onSelect={select} onSelectMany={selectMany} onOpen={setViewer} onDragStart={setDrag} onDragEnd={() => setDrag(null)} />
+                <LibraryFiles state={s} files={visible} view={view} selection={selection} onSelect={select} onSelectMany={selectMany} onOpen={setViewer} onDragStart={setDrag} onDragEnd={endDrag} />
               </>
             )}
           </div>

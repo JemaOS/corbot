@@ -1,5 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
 import type { Hono } from 'hono';
 import { Readable } from 'node:stream';
 import { db, now } from './db.js';
@@ -291,6 +294,71 @@ export function folderAction(userId: string, botIds: Set<string>, a: any): { ok:
   return { ok: true, snapshot: snapshot(userId) };
 }
 
+// ---------- thumbnails ----------
+// A mosaic of full-size photos is what made a big Library slow: every card asked for the whole
+// original. Cards now show a small JPEG made once by ImageMagick and kept on disk, so the first
+// view pays for the resize and every later one sends a few kilobytes.
+
+const THUMB_DIR = path.join(os.tmpdir(), 'corbot-thumbs');
+const THUMB_CONCURRENCY = 3;
+let thumbsRunning = 0;
+const thumbsWaiting: (() => void)[] = [];
+function thumbSlot(): Promise<() => void> {
+  const release = () => {
+    thumbsRunning--;
+    const next = thumbsWaiting.shift();
+    if (next) next();
+  };
+  if (thumbsRunning < THUMB_CONCURRENCY) {
+    thumbsRunning++;
+    return Promise.resolve(release);
+  }
+  return new Promise((resolve) => {
+    thumbsWaiting.push(() => {
+      thumbsRunning++;
+      resolve(release);
+    });
+  });
+}
+
+/** The cached thumbnail of an image, made now if needed; null when ImageMagick cannot read it. */
+async function makeThumb(file: string, width: number): Promise<string | null> {
+  let st: fs.Stats;
+  try { st = fs.statSync(file); } catch { return null; }
+  const key = crypto.createHash('sha1').update(`${file}|${st.mtimeMs}|${st.size}|${width}`).digest('hex');
+  const out = path.join(THUMB_DIR, `${key}.jpg`);
+  if (fs.existsSync(out)) return out;
+  try { fs.mkdirSync(THUMB_DIR, { recursive: true }); } catch { return null; }
+  const release = await thumbSlot();
+  const tmp = `${out}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    if (fs.existsSync(out)) return out;
+    await new Promise<void>((resolve, reject) => {
+      execFile('convert', [`${file}[0]`, '-auto-orient', '-background', 'white', '-alpha', 'remove', '-alpha', 'off', '-thumbnail', `${width}x${width}>`, '-strip', '-quality', '82', `jpg:${tmp}`], { timeout: 15000 }, (err) => (err ? reject(err) : resolve()));
+    });
+    fs.renameSync(tmp, out);
+    return out;
+  } catch {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* nothing */ }
+    return null;
+  } finally {
+    release();
+  }
+}
+
+function serveThumb(thumb: string): Response {
+  const size = fs.statSync(thumb).size;
+  return new Response(Readable.toWeb(fs.createReadStream(thumb)) as ReadableStream, {
+    status: 200,
+    headers: {
+      'content-type': 'image/jpeg',
+      'content-length': String(size),
+      'cache-control': 'private, max-age=604800, immutable',
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}
+
 /** Serves a file for the built-in viewer: inline, with a type that cannot run code, and with ranges. */
 function servePreview(file: string, name: string, download: boolean, range: string | null): Response {
   const x = ext(name);
@@ -346,6 +414,22 @@ export function registerLibrary(api: Hono<AuthVars>, listBots: (userId: string) 
     const body = await c.req.json().catch(() => ({}));
     const r = folderAction(userId, new Set(listBots(userId).map((b) => b.id)), body);
     return r.ok ? c.json(r) : c.json({ error: r.error }, 400);
+  });
+
+  /** Small JPEG of an image of the Library (w=80..640, default 360), cached on disk. */
+  api.get('/library/thumb', async (c) => {
+    const userId = c.get('user').id;
+    const botId = c.req.query('botId') ?? '';
+    const rel = safeRel(c.req.query('path'));
+    const w = Math.min(640, Math.max(80, Number(c.req.query('w')) || 360));
+    if (!rel || !own(userId, botId)) return c.json({ error: 'not found' }, 404);
+    const file = resolveFile(botId, rel);
+    if (!file) return c.json({ error: 'not found' }, 404);
+    const x = ext(rel);
+    if (PREVIEW[x] !== 'image' || x === 'svg' || ext(x) === 'svg') return servePreview(file, rel.split('/').pop()!, false, null);
+    const thumb = await makeThumb(file, w);
+    if (!thumb) return servePreview(file, rel.split('/').pop()!, false, null);
+    return serveThumb(thumb);
   });
 
   api.get('/library/file', (c) => {

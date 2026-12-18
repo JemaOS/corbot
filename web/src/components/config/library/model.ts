@@ -23,6 +23,10 @@ export const keyOf = (f: LibFile) => `${f.botId}:${f.path}`;
 export const fileUrl = (f: LibFile, download = false) =>
   `/api/library/file?botId=${encodeURIComponent(f.botId)}&path=${encodeURIComponent(f.path)}${download ? '&download=1' : ''}`;
 
+/** A small JPEG of a picture, made and cached by the server; `v` changes the URL when the file does. */
+export const thumbUrl = (f: LibFile, w = 360) =>
+  `/api/library/thumb?botId=${encodeURIComponent(f.botId)}&path=${encodeURIComponent(f.path)}&w=${w}&v=${f.modifiedAt}`;
+
 export const TYPE_GROUPS: [string, string][] = [
   ['all', tx('All files')],
   ['image', tx('Images')],

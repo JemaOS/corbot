@@ -442,6 +442,7 @@
 .lb-files--mosaic .lb-file { break-inside: avoid; margin-bottom: 10px; }
 .lb-files--grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
 .lb-list { display: flex; flex-direction: column; gap: 2px; }
+.lb-sentinel { height: 1px; }
 .lb-file { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius-md); border: 0.5px solid var(--color-border-secondary); background: var(--color-bg-pane); cursor: pointer; }
 .lb-file:hover { background: var(--color-bg-hover); }
 .lb-file.is-selected { border-color: var(--color-ink); box-shadow: 0 0 0 1px var(--color-ink); }
