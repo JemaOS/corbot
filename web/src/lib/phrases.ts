@@ -217,6 +217,9 @@ export function serverText(text: string): string {
   if ((m = /^(.+) joined$/s.exec(text))) return t('{names} joined', { names: m[1] });
   if ((m = /^(.+) left$/s.exec(text))) return t('{names} left', { names: m[1] });
   if ((m = /^Allow (.+?) to (.+)\?$/s.exec(text))) return t('Allow {name} to {action}?', { name: m[1], action: m[2] === 'Run code that uses your connected apps' ? t('run code that uses your connected apps') : m[2] });
+  if ((m = /^Waiting for you: (.+)$/.exec(text))) return t('Waiting for you: {what}', { what: m[1] });
+  if ((m = /^Connect (.+)$/.exec(text))) return t('Connect {app}', { app: m[1] });
+  if (text === 'Draft') return t('Draft');
   if (text === 'Persistent mode: the Bot judges the work finished.') return t('Persistent mode: the Bot judges the work finished.');
   if (text === 'Persistent mode stopped after two hours. Ask again if it should go on.') return t('Persistent mode stopped after two hours. Ask again if it should go on.');
   if ((m = /^Needs (.+?): (.*)$/.exec(text))) return t('Needs {name}: {why}', { name: m[1], why: m[2] });

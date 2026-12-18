@@ -12,6 +12,7 @@ import { WorkflowsIsland } from './config/WorkflowsView';
 import type { Bot } from '@shared/types';
 import { BotAvatarFor } from '../avatar/BotAvatar';
 import { displayName, useStore } from '../store';
+import { serverText } from '../lib/phrases';
 import { ClientCard } from './ClientCard';
 import { api } from '../lib/api';
 import { configApi } from '../lib/configApi';
@@ -31,7 +32,7 @@ function initials(name: string) {
 function previewFor(bot: Bot, running: boolean, awaiting: string | null) {
   if (awaiting) return t('Waiting for you: {what}', { what: awaiting });
   if (running && !bot.lastPreview) return t('Working…');
-  return bot.lastPreview ?? t('No messages yet');
+  return bot.lastPreview ? serverText(bot.lastPreview) : t('No messages yet');
 }
 
 const BotRow = memo(function BotRow({ bot, selected, running, awaiting, onSelect }: { bot: Bot; selected: boolean; running: boolean; awaiting: string | null; onSelect: (id: string) => void }) {

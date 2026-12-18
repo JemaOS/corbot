@@ -41,7 +41,11 @@ export async function pilotContextFile(botId: string, dir: string): Promise<stri
   try { base = await instructionsFor(bot.user_id, botId); } catch { base = ''; }
   base = base.replace(HERMES_TOOLS_LINE, 'The app gives you extra tools; the section "Calling the team app\'s tools" above says how to call them from here.');
   let tools: any[] = [];
-  try { tools = (await listTools(botId)) as any[]; } catch { tools = []; }
+  try {
+    // use_pilot is how the agent hands a task over to the pilot: offering it to the pilot itself
+    // only makes it call itself in a loop.
+    tools = ((await listTools(botId)) as any[]).filter((tool) => tool?.name !== 'use_pilot');
+  } catch { tools = []; }
   let files: { path: string; size: number }[] = [];
   try { files = listFiles([{ id: bot.id, name: bot.name }]).map((f) => ({ path: f.path, size: f.size })); } catch { files = []; }
   const kb = (n: number) => (n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
@@ -49,6 +53,9 @@ export async function pilotContextFile(botId: string, dir: string): Promise<stri
     ...(base ? [base, ''] : []),
     '# Working with the team app from the screen',
     "You drive the computer through the screen as usual. You also have the team app's own tools and the user's connected apps (listed below), and you can see the user's skills, routines and setup above.",
+    '',
+    '## Language',
+    "- The user's request (Task) is written in their own language: write what they will read — say lines, done summaries, answers — in that same language, not in English by default. Command lines (click, type, press...) stay in English.",
     '',
     "## Calling the team app's tools",
     'To call a tool, write one command line exactly like this (one line of JSON, no markdown):',

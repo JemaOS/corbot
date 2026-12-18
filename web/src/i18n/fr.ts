@@ -1492,6 +1492,7 @@ const dict: Record<string, string> = {
   "Showing its work": "Affichage de son travail",
   "Starting a project": "Lancement d’un projet",
   "Updating a Bot": "Mise à jour d’un Bot",
+  "Draft": "Brouillon",
 };
 
 export default dict;
