@@ -237,30 +237,30 @@ function watchRun(botId: string, s: Session) {
           const j = JSON.parse(line);
           if (j.type === 'turn_done' && j.text && String(j.text).trim()) {
             const shown = String(j.text).trim();
-            appendRow(botId, 'event', { type: 'event', event: 'pilot', text: `Pilote · ${shown.length > 400 ? `${shown.slice(0, 400)}…` : shown}` });
+            appendRow(botId, 'event', { type: 'event', event: 'pilot', text: `Pilot · ${shown.length > 400 ? `${shown.slice(0, 400)}…` : shown}` });
           }
           if (j.type === 'tool_done') {
             const name = String(j.name ?? 'tool');
             const ok = j.ok === true;
             const out = String(j.text ?? '').replace(/\s+/g, ' ').trim();
             const brief = out.length > 110 ? `${out.slice(0, 110)}…` : out;
-            appendRow(botId, 'event', { type: 'event', event: 'pilot', text: `Pilote · ${name}${ok ? ' →' : ' (échec)'}${brief ? ` ${brief}` : ''}` });
+            appendRow(botId, 'event', { type: 'event', event: 'pilot', text: `Pilot · ${name}${ok ? ' →' : ' (failed)'}${brief ? ` ${brief}` : ''}` });
           }
           if (j.type === 'run_done') {
             s.settled = true;
             const status = String(j.status ?? '');
             const summary = String(j.summary ?? '').trim();
-            const counts = `${j.turns ?? 0} tour(s), ${j.commands ?? 0} commande(s)`;
+            const counts = `${j.turns ?? 0} turn(s), ${j.commands ?? 0} command(s)`;
             // A task that ends on its own verdict — done, a question asked, or the turn budget — is
             // not a failure; only a stop, a stuck loop, a timeout or an engine error is one.
             const ok = status === 'done' || status === 'asked' || status === 'unverified';
             const text = status === 'max_turns'
-              ? `Pilote : arrêté après ${counts} sans avoir fini.`
+              ? `Pilot: stopped after ${counts} without finishing.`
               : status === 'stuck'
-                ? `Pilote : arrêté, les mêmes actions se répétaient (${counts}).`
+                ? `Pilot: stopped, the same actions kept repeating (${counts}).`
                 : status === 'timeout'
-                  ? `Pilote : arrêté, le temps limite est atteint (${counts}).`
-                  : `Pilote : ${summary || counts}`;
+                  ? `Pilot: stopped, the time limit is reached (${counts}).`
+                  : `Pilot: ${summary || counts}`;
             appendRow(botId, 'notice', { type: 'notice', text, tone: ok ? 'info' : 'error' });
           }
         } catch { /* a line cut by a write in progress: read again on the next turn */ }
@@ -332,7 +332,7 @@ export async function runPilotTask(botId: string, text: string): Promise<{ ok: t
     const list = waiting.get(botId) ?? [];
     list.push(text);
     waiting.set(botId, list);
-    appendRow(botId, 'notice', { type: 'notice', text: 'Pilote : en attente, il s’en occupe juste après.', tone: 'info' });
+    appendRow(botId, 'notice', { type: 'notice', text: 'Pilot: waiting, it takes it right after.', tone: 'info' });
     return { ok: true };
   }
   starting.set(botId, epoch);
@@ -401,7 +401,7 @@ export async function runPilotTask(botId: string, text: string): Promise<{ ok: t
     sessions.set(botId, session);
     starting.delete(botId);
     handed = true;
-    appendRow(botId, 'notice', { type: 'notice', text: 'Pilote : en cours.', tone: 'info' });
+    appendRow(botId, 'notice', { type: 'notice', text: 'Pilot: running.', tone: 'info' });
 
     const finish = (why: string) => {
       if (session.finished) return;
@@ -419,7 +419,7 @@ export async function runPilotTask(botId: string, text: string): Promise<{ ok: t
       // stuck, timeout...) gets its notice from run_done, never the two together.
       if (why === 'error') {
         const check = setTimeout(() => {
-          if (!session.settled) appendRow(botId, 'notice', { type: 'notice', text: `Pilote : échec (${last || 'le client s’est arrêté'})`, tone: 'error' });
+          if (!session.settled) appendRow(botId, 'notice', { type: 'notice', text: `Pilot: failed (${last || 'the client stopped'})`, tone: 'error' });
         }, 600);
         check.unref();
       }

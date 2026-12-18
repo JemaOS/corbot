@@ -120,6 +120,18 @@ export const SERVER_LABELS = [
   tx('Using its computer'),
   tx('Waiting on you'),
   tx('Writing a file'),
+  tx('Adding a task'),
+  tx('Checking if it needs help'),
+  tx('Creating a Bot'),
+  tx('Filling in a saved secret'),
+  tx('Handing over a task'),
+  tx('Putting a secret in the Vault'),
+  tx('Reading a Bot'),
+  tx('Reading the project'),
+  tx('Saving a skill'),
+  tx('Showing its work'),
+  tx('Starting a project'),
+  tx('Updating a Bot'),
 ];
 
 /** A server label in the current language. */
@@ -136,6 +148,54 @@ function scheduleWords(s: string): string {
   if ((m = /^Every (\d+) hours$/.exec(s))) return t('Every {n} hours', { n: m[1] });
   if ((m = /^When ([^:]+): (.+)$/.exec(s))) return t('When {app}: {event}', { app: m[1], event: m[2] });
   return s;
+}
+
+/** A pilot error or reason the app itself wrote, in the current language; anything else as received. */
+function pilotReason(s: string): string {
+  if (s === 'the client stopped' || s === 'le client s’est arrêté') return t('the client stopped');
+  if (s === 'This Bot has no model with a key the pilot can use.') return t('This Bot has no model with a key the pilot can use.');
+  if (s === 'This Bot has no screen yet.') return t('This Bot has no screen yet.');
+  if (s === 'Freefall is not installed on this computer yet.') return t('Freefall is not installed on this computer yet.');
+  if (s === 'The pilot brain did not start.') return t('The pilot brain did not start.');
+  if (s === 'No free port for the pilot.') return t('No free port for the pilot.');
+  let m: RegExpExecArray | null;
+  if ((m = /^The model (.+) does not read images: the pilot needs to see the screen\. Start Strata with its vision encoder, or pick a model that reads images\.$/.exec(s))) {
+    return t('The model {model} does not read images: the pilot needs to see the screen. Start Strata with its vision encoder, or pick a model that reads images.', { model: m[1] });
+  }
+  return s;
+}
+
+/**
+ * A line the pilot wrote ("Pilot: running.", "Pilot · click 10 10"), in the current language.
+ * New lines are stored in English; older rows still carry the French wording, mapped to the same keys.
+ */
+function pilotLine(text: string): string | null {
+  let m: RegExpExecArray | null;
+  if (text === 'Pilot: running.' || text === 'Pilote : en cours.') return t('Pilot: running.');
+  if (text === 'Pilot: waiting, it takes it right after.' || text === 'Pilote : en attente, il s’en occupe juste après.') return t('Pilot: waiting, it takes it right after.');
+  if (text === 'Pilot: turned off, the running task is stopped.' || text === 'Pilote : désactivé, la tâche en cours est arrêtée.') return t('Pilot: turned off, the running task is stopped.');
+  if ((m = /^Pilot: stopped after (\d+) turn\(s\), (\d+) command\(s\) without finishing\.$/.exec(text)) || (m = /^Pilote : arrêté après (\d+) tour\(s\), (\d+) commande\(s\) sans avoir fini\.$/.exec(text))) {
+    return t('Pilot: stopped after {turns} turn(s), {commands} command(s) without finishing.', { turns: m[1], commands: m[2] });
+  }
+  if ((m = /^Pilot: stopped, the same actions kept repeating \((\d+) turn\(s\), (\d+) command\(s\)\)\.$/.exec(text)) || (m = /^Pilote : arrêté, les mêmes actions se répétaient \((\d+) tour\(s\), (\d+) commande\(s\)\)\.$/.exec(text))) {
+    return t('Pilot: stopped, the same actions kept repeating ({turns} turn(s), {commands} command(s)).', { turns: m[1], commands: m[2] });
+  }
+  if ((m = /^Pilot: stopped, the time limit is reached \((\d+) turn\(s\), (\d+) command\(s\)\)\.$/.exec(text)) || (m = /^Pilote : arrêté, le temps limite est atteint \((\d+) tour\(s\), (\d+) commande\(s\)\)\.$/.exec(text))) {
+    return t('Pilot: stopped, the time limit is reached ({turns} turn(s), {commands} command(s)).', { turns: m[1], commands: m[2] });
+  }
+  if ((m = /^Pilot: failed \((.+)\)$/.exec(text)) || (m = /^Pilote : échec \((.+)\)$/.exec(text))) {
+    return t('Pilot: failed ({reason})', { reason: pilotReason(m[1]) });
+  }
+  if ((m = /^Pilot: (.+)$/.exec(text)) || (m = /^Pilote : (.+)$/.exec(text))) {
+    return t('Pilot: {text}', { text: pilotReason(m[1]) });
+  }
+  if ((m = /^Pilot · (.+?) \(failed\)(.*)$/.exec(text)) || (m = /^Pilote · (.+?) \(échec\)(.*)$/.exec(text))) {
+    return t('Pilot · {tool} (failed){rest}', { tool: m[1], rest: m[2] });
+  }
+  if ((m = /^Pilot · (.*)$/.exec(text)) || (m = /^Pilote · (.*)$/.exec(text))) {
+    return t('Pilot · {line}', { line: m[1] });
+  }
+  return null;
 }
 
 /**
@@ -157,5 +217,14 @@ export function serverText(text: string): string {
   if ((m = /^(.+) joined$/s.exec(text))) return t('{names} joined', { names: m[1] });
   if ((m = /^(.+) left$/s.exec(text))) return t('{names} left', { names: m[1] });
   if ((m = /^Allow (.+?) to (.+)\?$/s.exec(text))) return t('Allow {name} to {action}?', { name: m[1], action: m[2] === 'Run code that uses your connected apps' ? t('run code that uses your connected apps') : m[2] });
+  if (text === 'Persistent mode: the Bot judges the work finished.') return t('Persistent mode: the Bot judges the work finished.');
+  if (text === 'Persistent mode stopped after two hours. Ask again if it should go on.') return t('Persistent mode stopped after two hours. Ask again if it should go on.');
+  if ((m = /^Needs (.+?): (.*)$/.exec(text))) return t('Needs {name}: {why}', { name: m[1], why: m[2] });
+  if ((m = /^Can do it alone: (.*)$/.exec(text))) return t('Can do it alone: {why}', { why: m[1] });
+  if ((m = /^Voice call with (.+) started$/.exec(text))) return t('Voice call with {name} started', { name: m[1] });
+  if (text === 'Voice call ended') return t('Voice call ended');
+  if ((m = /^Voice call ended · (.+)$/s.exec(text))) return t('Voice call ended · {details}', { details: m[1] });
+  const pilot = pilotLine(text);
+  if (pilot !== null) return pilot;
   return text;
 }

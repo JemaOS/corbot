@@ -943,8 +943,8 @@ api.post('/bots/:id/messages', async (c) => {
   // With the pilot on, freefall drives this Bot's screen itself, line by line, instead of Hermes.
   else if (b.pilot === 'live') {
     runPilotTask(b.id, forBot).then((r) => {
-      if (!r.ok) { appendRow(b.id, 'notice', { type: 'notice', text: `Pilote : ${r.error}`, tone: 'error' }); emitBot(b.id); }
-    }).catch((e) => { appendRow(b.id, 'notice', { type: 'notice', text: `Pilote : ${e?.message ?? e}`, tone: 'error' }); emitBot(b.id); });
+      if (!r.ok) { appendRow(b.id, 'notice', { type: 'notice', text: `Pilot: ${r.error}`, tone: 'error' }); emitBot(b.id); }
+    }).catch((e) => { appendRow(b.id, 'notice', { type: 'notice', text: `Pilot: ${e?.message ?? e}`, tone: 'error' }); emitBot(b.id); });
   } else enqueue(b.id, { type: 'user', text: forBot, by: c.get('user').id });
   return c.json({ row });
 });
@@ -978,7 +978,7 @@ api.post('/bots/:id/pilot', async (c) => {
   if (mode === 'off') {
     const wasRunning = pilotRunning(b.id);
     stopPilot(b.id);
-    if (wasRunning) appendRow(b.id, 'notice', { type: 'notice', text: 'Pilote : désactivé, la tâche en cours est arrêtée.', tone: 'info' });
+    if (wasRunning) appendRow(b.id, 'notice', { type: 'notice', text: 'Pilot: turned off, the running task is stopped.', tone: 'info' });
   }
   db.prepare('UPDATE bots SET pilot=? WHERE id=?').run(mode, b.id);
   emitBot(b.id);
