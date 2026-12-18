@@ -608,6 +608,33 @@ const URL_ENV: Record<string, { env: string; url: string }> = {
   lmstudio: { env: 'LM_BASE_URL', url: 'http://127.0.0.1:1234/v1' },
 };
 
+/**
+ * Address and key of a model server that runs on a machine (Strata, Ollama, vLLM, LM Studio…), read
+ * from this Bot's engine config (where the Engine panel saved its address), with the built-in
+ * address as fallback. Used by whoever talks to that server outside Hermes (the Pilot).
+ */
+export function localServer(botId: string, providerId: string): { url: string; keyEnv: string; key: string } | null {
+  const extra = EXTRA_PROVIDERS.find((x) => x.id === providerId && x.local);
+  const own = URL_ENV[providerId];
+  if (!extra && !own) return null;
+  let url = extra?.api ?? own!.url;
+  let keyEnv = extra?.keyEnv ?? '';
+  let key = '';
+  const home = engineHome(botId);
+  if (home) {
+    try {
+      const cfg = readYaml(path.join(home, 'config.yaml'));
+      const entry = extra ? cfg?.providers?.[providerId] : undefined;
+      if (entry && typeof entry.api === 'string' && entry.api.trim()) url = entry.api.trim();
+      if (entry && typeof entry.key_env === 'string' && entry.key_env.trim()) keyEnv = entry.key_env.trim();
+      const saved = readDotenv(path.join(home, '.env'));
+      if (own && typeof saved[own.env] === 'string' && saved[own.env].trim()) url = saved[own.env].trim();
+      if (keyEnv) key = String(saved[keyEnv] ?? '').trim() || String((process.env as any)[keyEnv] ?? '').trim();
+    } catch { /* built-in address and no key */ }
+  }
+  return { url, keyEnv, key };
+}
+
 /** The providers whose models run on a machine: only these keep working after a client is gone. */
 const LOCAL_PROVIDERS = new Set([...EXTRA_PROVIDERS.filter((p) => p.local).map((p) => p.id), ...Object.keys(URL_ENV)]);
 

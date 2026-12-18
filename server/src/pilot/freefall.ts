@@ -4,7 +4,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { db } from '../db.js';
-import { engineHome, engineInfo } from '../engine.js';
+import { engineHome, engineInfo, localServer } from '../engine.js';
 import { displayNumberOf } from '../screens.js';
 import { appendRow, getBotRow } from '../store.js';
 import { env as serverEnv } from '../env.js';
@@ -45,7 +45,33 @@ function readEnvFile(file: string): Record<string, string> {
   return out;
 }
 
-async function modelSetup(botId: string): Promise<ModelSetup | null> {
+type ModelSetupResult = { ok: true; setup: ModelSetup } | { ok: false; error: string };
+
+/**
+ * Does a PolyStrata server's model read images? A server started without its vision encoder marks
+ * its models text-only and says so on /health. null when the server does not tell.
+ */
+async function strataModelVision(origin: string, model: string): Promise<boolean | null> {
+  try {
+    const r = await fetch(`${origin}/api/models`, { signal: AbortSignal.timeout(2500) });
+    if (r.ok) {
+      const data: any = await r.json();
+      const found = (Array.isArray(data?.models) ? data.models : []).find((m: any) => String(m?.id) === model);
+      if (found && found.multimodal === false) return false;
+    }
+  } catch { /* not a PolyStrata server */ }
+  try {
+    const r = await fetch(`${origin}/health`, { signal: AbortSignal.timeout(2500) });
+    if (r.ok) {
+      const data: any = await r.json();
+      if (data && data.images === false) return false;
+    }
+  } catch { /* no health route */ }
+  return null;
+}
+
+export async function modelSetup(botId: string): Promise<ModelSetupResult> {
+  const noModel: ModelSetupResult = { ok: false, error: 'This Bot has no model with a key the pilot can use.' };
   const bot = getBotRow(botId) as any;
   let provider = String(bot?.provider ?? '').toLowerCase();
   let model = String(bot?.model ?? '').trim();
@@ -58,14 +84,16 @@ async function modelSetup(botId: string): Promise<ModelSetup | null> {
       model = String(info.model ?? '').trim();
     } catch { /* the engine did not answer: no model to pilot with */ }
   }
-  if (!provider || !model) return null;
+  if (!provider || !model) return noModel;
   const home = engineHome(botId);
   const saved = home ? readEnvFile(path.join(home, '.env')) : {};
   const key = (name: string) => saved[name] || (process.env as any)[name] || '';
   // Kilocode speaks the OpenAI API on its gateway: freefall reaches it as an openai-compatible server.
   if (provider === 'kilocode') {
     const k = key('KILOCODE_API_KEY');
-    return k ? { provider: `openai-compatible:${model}`, env: { FREEFALL_OPENAI_COMPATIBLE_BASE_URL: 'https://api.kilo.ai/api/gateway', OPENAI_COMPATIBLE_API_KEY: k } } : null;
+    return k
+      ? { ok: true, setup: { provider: `openai-compatible:${model}`, env: { FREEFALL_OPENAI_COMPATIBLE_BASE_URL: 'https://api.kilo.ai/api/gateway', OPENAI_COMPATIBLE_API_KEY: k } } }
+      : noModel;
   }
   const direct: Record<string, string> = {
     openai: 'OPENAI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', gemini: 'GEMINI_API_KEY',
@@ -73,9 +101,33 @@ async function modelSetup(botId: string): Promise<ModelSetup | null> {
   };
   if (direct[provider]) {
     const k = key(direct[provider]);
-    return k ? { provider: `${provider}:${model}`, env: { [direct[provider]]: k } } : null;
+    return k ? { ok: true, setup: { provider: `${provider}:${model}`, env: { [direct[provider]]: k } } } : noModel;
   }
-  return null;
+  // A model server that runs on a machine (PolyStrata, Ollama, vLLM, LM Studio…): freefall reaches it
+  // as an openai-compatible endpoint, at the address saved in the Bot's engine settings.
+  const local = localServer(botId, provider);
+  if (local) {
+    const base = local.url.replace(/\/+$/, '');
+    const origin = base.replace(/\/v1$/i, '');
+    const url = /\/v1$/i.test(base) ? base : `${base}/v1`;
+    // The pilot drives the screen from screenshots: a text-only model cannot. PolyStrata says when
+    // it runs without its vision encoder, so say it plainly instead of failing on the first capture.
+    if (provider === 'strata') {
+      const vision = await strataModelVision(origin, model);
+      if (vision === false) {
+        return { ok: false, error: `The model ${model} does not read images: the pilot needs to see the screen. Start Strata with its vision encoder, or pick a model that reads images.` };
+      }
+    }
+    const env: Record<string, string> = {
+      FREEFALL_OPENAI_COMPATIBLE_BASE_URL: url,
+      OPENAI_COMPATIBLE_API_KEY: local.key || 'local',
+    };
+    // The server may answer on this machine's bridge (http://10.x…): freefall accepts plain http once
+    // told this link is trusted — it is the same address the Bot's own agent already uses.
+    if (/^http:\/\//i.test(url)) env.FREEFALL_ALLOW_CLEARTEXT_BASE_URL = '1';
+    return { ok: true, setup: { provider: `openai-compatible:${model}`, env } };
+  }
+  return noModel;
 }
 
 // ---------- availability ----------
@@ -289,9 +341,10 @@ export async function runPilotTask(botId: string, text: string): Promise<{ ok: t
     const screen = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(botId) as { screen_id: string } | undefined;
     if (!screen) return { ok: false, error: 'This Bot has no screen yet.' };
     const display = displayNumberOf(screen.screen_id);
-    const setup = await modelSetup(botId);
+    const setupResult = await modelSetup(botId);
     if (cancelled()) return { ok: true };
-    if (!setup) return { ok: false, error: 'This Bot has no model with a key the pilot can use.' };
+    if (!setupResult.ok) return { ok: false, error: setupResult.error };
+    const setup = setupResult.setup;
 
     let port: number;
     try { port = await pickPort(); } catch (e: any) { return { ok: false, error: e?.message ?? 'no port' }; }
