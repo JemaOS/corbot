@@ -4,6 +4,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { db } from './db.js';
 import { canUse } from './access.js';
 import { userFromCookieHeader } from './lib/auth.js';
+import { userFromClientViewToken } from './client-view.js';
 import { readyScreen, screenFor } from './computer.js';
 import { screens } from './screens.js';
 import { viewerClosed, viewerOpened } from './idle.js';
@@ -229,7 +230,8 @@ export function attachVncRelay(server: Server) {
     const url = new URL(req.url ?? '/', 'http://x');
     const m = url.pathname.match(/^\/api\/bots\/([^/]+)\/screen$/);
     if (!m) return; // not ours
-    const user = userFromCookieHeader(req.headers.cookie);
+    const clientTok = url.searchParams.get('client')?.trim();
+    const user = (clientTok ? userFromClientViewToken(clientTok) : null) ?? userFromCookieHeader(req.headers.cookie);
     const bot = user && canUse(user.id, m[1]) ? (db.prepare('SELECT * FROM bots WHERE id=?').get(m[1]) as any) : null;
     if (!user || !bot) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');

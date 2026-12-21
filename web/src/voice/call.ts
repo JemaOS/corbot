@@ -8,6 +8,7 @@ import { sortedRows, useStore } from '../store';
 import { voiceApi, type VoiceSession } from './api';
 import { MicCapture, PcmPlayer, base64ToPcm, createAudioContext, micErrorMessage, openMic, pcmToBase64 } from './audio';
 import { comboFromEvent, isTypingTarget } from './keys';
+import { clientViewToken } from '../lib/clientView';
 
 export interface Caption { id: string; role: 'user' | 'assistant'; text: string; final: boolean }
 
@@ -140,7 +141,8 @@ class VoiceCall {
   }
 
   private connect(sess: VoiceSession) {
-    const url = /^wss?:\/\//i.test(sess.websocketUrl) ? sess.websocketUrl : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${sess.websocketUrl}`;
+    const ct = clientViewToken();
+    const url = /^wss?:\/\//i.test(sess.websocketUrl) ? sess.websocketUrl : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${sess.websocketUrl}${ct ? `${sess.websocketUrl.includes('?') ? '&' : '?'}client=${encodeURIComponent(ct)}` : ''}`;
     const protocols = sess.protocols?.length ? sess.protocols : [`xai-client-secret.${sess.clientSecret}`];
     const ws = new WebSocket(url, protocols);
     this.ws = ws;

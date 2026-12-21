@@ -10,6 +10,7 @@ import { useT } from '../i18n';
 import { useSelectedBot, useStore } from '../store';
 import { Icon } from './Icon';
 import { TouchDrive, focusKeys } from './TouchDrive';
+import { clientViewToken } from '../lib/clientView';
 
 export type ScreenMode = 'watch' | 'control';
 type Conn = 'idle' | 'connecting' | 'connected' | 'disconnected' | 'error';
@@ -134,7 +135,8 @@ export function ComputerScreen({ bot, variant, initialMode = 'watch', hint, paus
       const { default: RFB } = await import('@novnc/novnc');
       if (disposed || !canvasRef.current) return;
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      const url = `${proto}://${location.host}/api/bots/${bot.id}/screen?mode=${mode}`;
+      const ct = clientViewToken();
+      const url = `${proto}://${location.host}/api/bots/${bot.id}/screen?mode=${mode}${ct ? `&client=${encodeURIComponent(ct)}` : ''}`;
       rfb = new RFB(canvasRef.current, url, { shared: true });
       rfb.viewOnly = mode === 'watch';
       rfb.scaleViewport = true;

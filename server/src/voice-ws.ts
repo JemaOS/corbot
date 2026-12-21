@@ -1,6 +1,7 @@
 import type { IncomingMessage, Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { userFromCookieHeader } from './lib/auth.js';
+import { userFromClientViewToken } from './client-view.js';
 import { voiceCallBridge } from './voice.js';
 
 /**
@@ -15,7 +16,8 @@ export function attachVoiceRelay(server: Server) {
     const url = new URL(req.url ?? '/', 'http://x');
     const m = url.pathname.match(/^\/api\/voice\/ws\/([^/]+)$/);
     if (!m) return;
-    const user = userFromCookieHeader(req.headers.cookie);
+    const clientTok = url.searchParams.get('client')?.trim();
+    const user = (clientTok ? userFromClientViewToken(clientTok) : null) ?? userFromCookieHeader(req.headers.cookie);
     const bridge = user ? voiceCallBridge(m[1], user.id) : null;
     if (!bridge) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
