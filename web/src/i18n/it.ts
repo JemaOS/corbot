@@ -408,7 +408,6 @@ const dict: Record<string, string> = {
   "Client name": "Nome del cliente",
   "Clients": "Clienti",
   "Create the project": "Crea il progetto",
-  "last activity {when}": "ultima attività {when}",
   "No client yet. They appear here once someone signs in and fills in their client.": "Ancora nessun cliente. Compaiono qui quando qualcuno accede e compila il suo cliente.",
   "One client, one project. This sets up the project and its bot.": "Un cliente, un progetto. Questo crea il progetto e il suo bot.",
   "optional": "facoltativo",
@@ -1670,6 +1669,10 @@ const dict: Record<string, string> = {
   "Stopped {when}": "Fermata {when}",
   "Blocked {when}": "Bloccata {when}",
   "No task yet.": "Ancora nessuna attività.",
+  "Project": "Progetto",
+  "Role": "Ruolo",
+  "Last activity": "Ultima attività",
+  "Actions": "Azioni",
 };
 
 export default dict;

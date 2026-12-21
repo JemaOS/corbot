@@ -65,7 +65,7 @@ export function AppSettings() {
       </aside>
       <div className="app-settings__main">
         <button type="button" className="app-settings__close icon-btn" onClick={close} aria-label={t('Close settings')} title={t('Close (Esc)')}><Icon name="close" opacity={0.8} /></button>
-        <div className="app-settings__page">
+        <div className={`app-settings__page${section === 'clients' ? ' is-wide' : ''}`}>
           {section === 'general' && <GeneralSection />}
           {section === 'computer' && <ComputerSection />}
           {section === 'server' && <ServerSection />}

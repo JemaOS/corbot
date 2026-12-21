@@ -51,6 +51,8 @@ export function ClientsSection() {
     } finally { setOpening(null); }
   };
 
+  const initials = (name: string) => (name.trim().split(/\s+/).map((x) => x[0]).slice(0, 2).join('') || '?').toUpperCase();
+
   const toggleAdmin = async (c: ClientSummary) => {
     if (roleBusy) return;
     setRoleBusy(c.id);
@@ -81,40 +83,58 @@ export function ClientsSection() {
       </div>
       {error && <p className="cfg-note cfg-note--error" role="alert">{error}</p>}
       {clients?.length === 0 && <p className="cfg-note">{t('No client yet. They appear here once someone signs in and fills in their client.')}</p>}
-      <div className="client-list">
+      <div className="cfg-card client-table">
+        <div className="client-table__head" aria-hidden>
+          <span>{t('Client')}</span>
+          <span>{t('Project')}</span>
+          <span>{t('Tasks')}</span>
+          <span>{t('Role')}</span>
+          <span>{t('Last activity')}</span>
+          <span>{t('Actions')}</span>
+        </div>
         {clients?.map((c) => (
-          <div className="cfg-card client-card" key={c.id} role="button" tabIndex={0}
+          <div className="client-table__row" key={c.id} role="button" tabIndex={0}
             onClick={() => void open(c.id)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void open(c.id); } }}
           >
-            <div className="cfg-row">
-              <div className="cfg-row__text">
-                <div className="cfg-row__title">
-                  {c.name}
-                  <span className={`client-kind${c.kind === 'personal' ? ' client-kind--personal' : ''}`}>{c.kind === 'personal' ? t('Personal') : t('Client')}</span>
-                  {c.owner && <span className="client-kind client-kind--admin">{t('Owner')}</span>}
-                  {!c.owner && c.admin && <span className="client-kind client-kind--admin">{t('Administrator')}</span>}
-                </div>
-                <div className="cfg-row__sub">{c.project} · {c.email}</div>
-                <div className="cfg-row__sub">
-                  {t('{n} open task', { n: c.openTasks })} · {t('last activity {when}', { when: agoLabel(c.lastActivity) })}
-                </div>
-              </div>
-              <div className="client-card__actions" onClick={(e) => e.stopPropagation()}>
-                {!c.owner && c.email.toLowerCase() !== myEmail && (
-                  <button type="button" className={`cfg-btn ${c.admin ? 'cfg-btn--secondary' : 'cfg-btn--ghost'}`} disabled={!!roleBusy} onClick={() => void toggleAdmin(c)} title={c.admin ? t('Remove administrator') : t('Make administrator')}>
-                    <Icon name="shield" size={14} opacity={0.8} /> {c.admin ? t('Remove administrator') : t('Make administrator')}
-                  </button>
-                )}
-                <button type="button" className="cfg-btn cfg-btn--secondary" disabled={opening === c.id} onClick={() => void open(c.id)}>
-                  {opening === c.id ? t('Opening…') : t('Open in a new tab')}
+            <div className="client-table__who">
+              <span className="client-table__avatar" aria-hidden>{initials(c.name)}</span>
+              <span className="client-table__ident">
+                <span className="client-table__name">{c.name}</span>
+                <span className="client-table__mail">{c.email}</span>
+              </span>
+            </div>
+            <div className="client-table__cell">
+              <span className="client-table__value">{c.project || '—'}</span>
+              <span className="client-table__sub">{c.kind === 'personal' ? t('Personal') : t('Client')}</span>
+            </div>
+            <div className="client-table__cell">
+              <span className="client-table__value">{c.openTasks}</span>
+              <span className="client-table__sub">{t('{n} open task', { n: c.openTasks })}</span>
+            </div>
+            <div className="client-table__cell">
+              {c.owner ? <span className="client-kind client-kind--admin">{t('Owner')}</span>
+                : c.admin ? <span className="client-kind client-kind--admin">{t('Administrator')}</span>
+                : <span className="client-kind client-kind--plain">{t('Client')}</span>}
+            </div>
+            <div className="client-table__cell">
+              <span className="client-table__value">{agoLabel(c.lastActivity)}</span>
+              <span className="client-table__sub">{t('Last activity')}</span>
+            </div>
+            <div className="client-table__actions" onClick={(e) => e.stopPropagation()}>
+              <button type="button" className="btn btn--primary btn--sm" disabled={opening === c.id} onClick={() => void open(c.id)} title={t('Open in a new tab')}>
+                {opening === c.id ? t('Opening…') : t('Open')}
+              </button>
+              {!c.owner && c.email.toLowerCase() !== myEmail && (
+                <button type="button" className="btn btn--secondary btn--sm" disabled={!!roleBusy} onClick={() => void toggleAdmin(c)} title={c.admin ? t('Remove administrator') : t('Make administrator')}>
+                  {c.admin ? t('Remove administrator') : t('Make administrator')}
                 </button>
-                {!c.owner && (
-                  <button type="button" className="cfg-btn cfg-btn--danger-ghost" onClick={() => setToDelete(c)} aria-label={`${t('Delete')} ${c.name}`} title={t('Delete')}>
-                    <Icon name="trash" size={14} opacity={0.8} />
-                  </button>
-                )}
-              </div>
+              )}
+              {!c.owner && (
+                <button type="button" className="cfg-btn cfg-btn--danger-ghost" onClick={() => setToDelete(c)} aria-label={`${t('Delete')} ${c.name}`} title={t('Delete')}>
+                  <Icon name="trash" size={14} opacity={0.8} />
+                </button>
+              )}
             </div>
           </div>
         ))}
