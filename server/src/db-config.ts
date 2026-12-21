@@ -260,6 +260,21 @@ CREATE TABLE IF NOT EXISTS turn_usage (
 CREATE INDEX IF NOT EXISTS turn_usage_user_created ON turn_usage(user_id, created_at);
 `);
 
+/** The last cumulative Hermes counters seen for a conversation, to price each turn's cache hits. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS hermes_usage_marks (
+  bot_id TEXT NOT NULL,
+  conversation TEXT NOT NULL,
+  session_id TEXT,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (bot_id, conversation)
+);
+`);
+
 /** Which engine speaks and listens for an account: xAI in the cloud, or the local models. */
 db.exec(`
 CREATE TABLE IF NOT EXISTS account_voice (

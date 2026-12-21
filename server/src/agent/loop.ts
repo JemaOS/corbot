@@ -9,6 +9,7 @@ import { emit } from '../observer/bus.js';
 import { accountAi, configProvider, engineFor, forgetInterruptedThread, kindOf, restartPrimary, stopEngine, usesLocalModel } from '../engine.js';
 import { enforceMemoryCap } from '../engine-memory.js';
 import { accountMemory } from '../memory-settings.js';
+import { recordTurnUsage } from '../usage-cache.js';
 import { canUse } from '../access.js';
 import { env } from '../env.js';
 import { instructionsFor } from './prompt.js';
@@ -513,6 +514,8 @@ async function runTurn(botId: string, trigger: Trigger) {
   let failed = false;
   let failure: string | null = null;
   const startedAt = Date.now();
+  const conversation = `corbot-${botId}-g${bot.generation}`;
+  let hermesSession = '';
   /** What the engine says this turn cost. Hermes reports it with the last event of a run, so most turns have one. */
   let usage: { input: number; output: number; total: number; model: string | null } | null = null;
 
@@ -542,7 +545,7 @@ async function runTurn(botId: string, trigger: Trigger) {
         input,
         instructions: await instructionsFor(userId, botId),
         // One engine-side thread per conversation; "New chat" bumps the generation and starts another.
-        conversation: `corbot-${botId}-g${bot.generation}`,
+        conversation,
         stream: true,
         store: true,
         ...(env.maxOutputTokens > 0 ? { max_output_tokens: env.maxOutputTokens } : {}),
@@ -553,6 +556,8 @@ async function runTurn(botId: string, trigger: Trigger) {
       }),
     });
     if (!res.ok || !res.body) throw new Error(await failureText(res));
+    // The Hermes session whose state.db counters measure this turn's cache reads and writes.
+    hermesSession = res.headers.get('x-hermes-session-id') ?? '';
 
     for await (const ev of sseEvents(res.body)) {
       const d = ev.data;
@@ -705,8 +710,13 @@ async function runTurn(botId: string, trigger: Trigger) {
     // Counting a turn must never be the reason a turn fails.
     if (usage) {
       try {
-        db.prepare('INSERT INTO turn_usage(id,bot_id,user_id,by_user,model,provider,input_tokens,output_tokens,total_tokens,duration_ms,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-          .run(newId('usg'), botId, userId, trigger.type === 'user' ? trigger.by ?? userId : userId, bot.model ?? accountAi(userId).model ?? usage.model, bot.provider ?? accountAi(userId).provider ?? configProvider(botId) ?? null, usage.input, usage.output, usage.total, Date.now() - startedAt, now());
+        const chosenModel = bot.model ?? accountAi(userId).model ?? usage.model;
+        const rec = recordTurnUsage({
+          botId, conversation, sessionId: hermesSession, startedAt,
+          eventInput: usage.input, eventOutput: usage.output, eventTotal: usage.total, eventModel: chosenModel,
+        });
+        db.prepare('INSERT INTO turn_usage(id,bot_id,user_id,by_user,model,provider,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,total_tokens,duration_ms,created_at,cache_source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          .run(newId('usg'), botId, userId, trigger.type === 'user' ? trigger.by ?? userId : userId, rec.model ?? chosenModel, bot.provider ?? accountAi(userId).provider ?? configProvider(botId) ?? null, rec.input, rec.output, rec.cacheRead, rec.cacheWrite, rec.total, Date.now() - startedAt, now(), rec.source);
       } catch (e: any) {
         console.warn('[usage] could not record this turn', e?.message ?? e);
       }

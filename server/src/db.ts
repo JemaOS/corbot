@@ -211,6 +211,11 @@ CREATE TABLE IF NOT EXISTS bot_reads (
 // Idempotent column migrations for tables that predate a column.
 // Who asked for a turn: a Bot shared with several people spends its owner's tokens on their behalf.
 addColumn('turn_usage', 'by_user', 'TEXT');
+// Cached input and cache writes are billed at their own rates: keep them apart from uncached input.
+addColumn('turn_usage', 'cache_read_tokens', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('turn_usage', 'cache_write_tokens', 'INTEGER NOT NULL DEFAULT 0');
+// 'hermes' = measured from the engine's counters, 'event' = engine totals only, 'backfill' = estimated from session history.
+addColumn('turn_usage', 'cache_source', 'TEXT');
 // A person who opened an invitation without an account: their account is tied to that invitation.
 addColumn('users', 'guest_invite', 'TEXT');
 function addColumn(table: string, col: string, ddl: string) {

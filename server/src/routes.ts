@@ -668,7 +668,7 @@ api.get('/usage', (c) => {
   for (const r of rows) {
     const p = String(r.provider ?? '');
     const m = String(r.model ?? '');
-    const cost = turnCost(r.model, r.input_tokens, r.output_tokens);
+    const cost = turnCost(r.model, r.input_tokens, r.output_tokens, r.cache_read_tokens ?? 0, r.cache_write_tokens ?? 0);
     if (!priceOf(r.model).known) unknownPrice++;
     add(totals, r, cost);
     duration += r.duration_ms;

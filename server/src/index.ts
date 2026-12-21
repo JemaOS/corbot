@@ -32,6 +32,7 @@ import { warmStores } from './marketplace/stores.js';
 import { stopAllPilots, sweepOrphanPilots } from './pilot/freefall.js';
 import { syncAllVaultFiles } from './vault.js';
 import { warmSttWorker } from './voice-local.js';
+import { backfillUsageCache } from './usage-cache.js';
 
 // One computer per account: give each its own screens, and move inherited leases into their block.
 maskConsole();
@@ -106,3 +107,5 @@ initEngines();
 warmScreens();
 // Load the local speech recognizer once so the first dictation after a stop is fast.
 warmSttWorker();
+// Price past usage with cached input tokens, using the cache share recorded by the agent engine.
+backfillUsageCache();
