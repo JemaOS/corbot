@@ -543,6 +543,8 @@ export interface AccountVoice {
   liveServerModel: string;
   /** API key of the OpenAI-compatible voice server; never sent to the browser. */
   liveServerKey: string;
+  /** xAI API key saved for live voice, dictation and spoken replies in the cloud; never sent back. */
+  xaiKey: string;
 }
 
 const cleanKey = (v: unknown): string => {
@@ -589,6 +591,7 @@ export function accountVoice(userId: string): AccountVoice {
     liveServerUrl: cleanServerUrl(r?.live_server_url),
     liveServerModel: String(r?.live_server_model ?? '').trim().slice(0, 120),
     liveServerKey: String(r?.live_server_key ?? '').trim().slice(0, 400),
+    xaiKey: String(r?.xai_api_key ?? '').trim().slice(0, 400),
   };
 }
 
@@ -629,12 +632,16 @@ export function setAccountVoice(userId: string, patch: Partial<Record<keyof Acco
     const k = String(patch.liveServerKey ?? '').trim().slice(0, 400);
     if (k) next.liveServerKey = k;
   }
-  db.prepare(`INSERT INTO account_voice(user_id, stt, tts, local_voice, dictation_language, dictation_whisper, read_aloud, reply_voice, reply_speed, pause_ms, push_to_talk_key, live_provider, live_voice, live_server_url, live_server_model, live_server_key, updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  if (patch.xaiKey !== undefined) {
+    const k = String(patch.xaiKey ?? '').trim().slice(0, 400);
+    if (!k || /^[\x21-\x7e]{8,400}$/.test(k)) next.xaiKey = k;
+  }
+  db.prepare(`INSERT INTO account_voice(user_id, stt, tts, local_voice, dictation_language, dictation_whisper, read_aloud, reply_voice, reply_speed, pause_ms, push_to_talk_key, live_provider, live_voice, live_server_url, live_server_model, live_server_key, xai_api_key, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(user_id) DO UPDATE SET stt=excluded.stt, tts=excluded.tts, local_voice=excluded.local_voice, dictation_language=excluded.dictation_language, dictation_whisper=excluded.dictation_whisper,
       read_aloud=excluded.read_aloud, reply_voice=excluded.reply_voice, reply_speed=excluded.reply_speed, pause_ms=excluded.pause_ms, push_to_talk_key=excluded.push_to_talk_key,
-      live_provider=excluded.live_provider, live_voice=excluded.live_voice, live_server_url=excluded.live_server_url, live_server_model=excluded.live_server_model, live_server_key=excluded.live_server_key, updated_at=excluded.updated_at`)
-    .run(userId, next.stt, next.tts, next.localVoice, next.dictationLanguage, next.useWhisper ? 1 : 0, next.readAloud ? 1 : 0, next.replyVoice, next.replySpeed, next.pauseMs, next.pushToTalkKey, next.liveProvider, next.liveVoice, next.liveServerUrl, next.liveServerModel, next.liveServerKey, Date.now());
+      live_provider=excluded.live_provider, live_voice=excluded.live_voice, live_server_url=excluded.live_server_url, live_server_model=excluded.live_server_model, live_server_key=excluded.live_server_key, xai_api_key=excluded.xai_api_key, updated_at=excluded.updated_at`)
+    .run(userId, next.stt, next.tts, next.localVoice, next.dictationLanguage, next.useWhisper ? 1 : 0, next.readAloud ? 1 : 0, next.replyVoice, next.replySpeed, next.pauseMs, next.pushToTalkKey, next.liveProvider, next.liveVoice, next.liveServerUrl, next.liveServerModel, next.liveServerKey, next.xaiKey, Date.now());
   return next;
 }
 

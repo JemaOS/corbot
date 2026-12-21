@@ -38,6 +38,7 @@ export function VoiceEngineSection() {
   const [serverUrl, setServerUrl] = useState('');
   const [serverModel, setServerModel] = useState('');
   const [serverKey, setServerKey] = useState('');
+  const [xaiKey, setXaiKey] = useState('');
 
   useEffect(() => { void loadVoiceEngines(); }, []);
   useEffect(() => { voiceApi.options().then(setOpts).catch(() => undefined); }, []);
@@ -54,7 +55,7 @@ export function VoiceEngineSection() {
     return () => clearInterval(timer);
   }, [downloading]);
 
-  const pick = async (patch: Partial<VoiceAccountSettings> & { liveServerKey?: string }) => {
+  const pick = async (patch: Partial<VoiceAccountSettings> & { liveServerKey?: string; xaiKey?: string }) => {
     setError(null);
     try { await voiceApi.setEngines(patch); }
     catch (e) { setError((e as Error).message); }
@@ -338,9 +339,22 @@ export function VoiceEngineSection() {
                     <Select<string> label={t('Voice')} value={eng.settings.liveVoice} options={liveVoiceOptions} onChange={(v) => void pick({ liveVoice: v })} />
                   </div>
                   <div className="cfg-field__hint">{t('Applies to your next voice conversation. A Bot with its own voice keeps it.')}</div>
-                  <button type="button" className={`btn btn--sm ${eng.settings.liveProvider === 'xai' ? 'btn--secondary' : 'btn--primary'}`} disabled={!eng.xaiAvailable || eng.settings.liveProvider === 'xai'} onClick={() => void pick({ liveProvider: 'xai' })}>
-                    {eng.settings.liveProvider === 'xai' ? t('In use') : t('Use this voice')}
-                  </button>
+                  {!eng.xaiAvailable ? (
+                    <>
+                      <div className="cfg-field__hint">{t('Add your xAI API key to turn on xAI live voice, cloud dictation and spoken replies.')}</div>
+                      <input className="text-input" type="password" value={xaiKey} onChange={(e) => setXaiKey(e.target.value)} placeholder="xai-…" aria-label="xAI API key" autoComplete="off" spellCheck={false} />
+                      <div className="voice-card__actions">
+                        <button type="button" className="btn btn--primary btn--sm" disabled={!xaiKey.trim()} onClick={() => void pick({ xaiKey: xaiKey.trim() }).then(() => setXaiKey(''))}>{t('Save')}</button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {eng.settings.xaiKeySet && <div className="cfg-field__hint">{t('xAI API key saved on this server.')}</div>}
+                      <button type="button" className={`btn btn--sm ${eng.settings.liveProvider === 'xai' ? 'btn--secondary' : 'btn--primary'}`} disabled={eng.settings.liveProvider === 'xai'} onClick={() => void pick({ liveProvider: 'xai' })}>
+                        {eng.settings.liveProvider === 'xai' ? t('In use') : t('Use this voice')}
+                      </button>
+                    </>
+                  )}
                 </div>
               </section>
 

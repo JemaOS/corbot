@@ -13,6 +13,9 @@ import { enqueue } from './agent/loop.js';
 import { computerState } from './computer.js';
 import type { ActivityKind, EventBody, MessageBody, RowBody, VoiceCallRecord, VoiceOption } from './types.js';
 import { listMemories } from './engine-memory.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { engineHome } from './engine.js';
 import type { WebSocket } from 'ws';
 import { LOCAL_VOICES, PAUSE_CHOICES, REPLY_SPEEDS, accountVoice, langBase, localModels, localSpeak, localTranscribe, localVoiceAvailable, setAccountVoice, startModelDownload, supertonicLang } from './voice-local.js';
 
@@ -22,7 +25,24 @@ const XAI = 'https://api.x.ai/v1';
 const VOICE_MODEL = process.env.XAI_VOICE_MODEL ?? 'grok-voice-latest';
 const STT_MODEL = process.env.XAI_STT_MODEL ?? 'grok-voice-transcribe-2.0';
 const SAMPLE_RATE = 24000;
-const xaiHeaders = () => ({ Authorization: `Bearer ${env.xaiKey}` });
+/** The xAI key saved in the voice settings, else the server's XAI_API_KEY, else the XAI_API_KEY of one of the user's Bots. */
+export function xaiKeyFor(userId: string): string {
+  const own = accountVoice(userId).xaiKey;
+  if (own) return own;
+  if (env.xaiKey) return env.xaiKey;
+  try {
+    for (const b of db.prepare("SELECT id FROM bots WHERE user_id=? AND COALESCE(kind,'agent')<>'room' LIMIT 8").all(userId) as any[]) {
+      const home = engineHome(b.id);
+      if (!home) continue;
+      let text = '';
+      try { text = fs.readFileSync(path.join(home, '.env'), 'utf8'); } catch { continue; }
+      const m = /^\s*(?:export\s+)?XAI_API_KEY\s*=\s*"?([^"\n\r]+)"?\s*$/m.exec(text);
+      if (m?.[1]?.trim()) return m[1].trim();
+    }
+  } catch { /* no key stored */ }
+  return '';
+}
+const xaiHeaders = (key = env.xaiKey) => ({ Authorization: `Bearer ${key}` });
 
 // ---------- voices / languages ----------
 
@@ -44,10 +64,12 @@ export const LANGUAGES: { code: string; name: string }[] = [
 export const SPEEDS = [0.7, 0.85, 1, 1.15, 1.3, 1.5];
 
 let voiceCache: { at: number; voices: VoiceOption[] } | null = null;
-async function listVoices(): Promise<VoiceOption[]> {
+async function listVoices(key?: string): Promise<VoiceOption[]> {
   if (voiceCache && Date.now() - voiceCache.at < 3600_000) return voiceCache.voices;
+  const useKey = key || env.xaiKey;
+  if (!useKey) return FALLBACK_VOICES;
   try {
-    const r = await fetch(`${XAI}/tts/voices`, { headers: xaiHeaders(), signal: AbortSignal.timeout(8000) });
+    const r = await fetch(`${XAI}/tts/voices`, { headers: xaiHeaders(useKey), signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = (await r.json()) as { voices?: { voice_id: string; name?: string; gender?: string }[] };
     const voices = (j.voices ?? []).map((v) => ({ id: v.voice_id, name: v.name ?? v.voice_id, gender: v.gender }));
@@ -226,7 +248,7 @@ ${recent || '(no messages yet)'}`;
 // ---------- calls ----------
 
 interface VoiceBridge { url: string; headers: Record<string, string>; socket: WebSocket | null }
-interface ActiveCall { id: string; botId: string; userId: string; startedAt: number; startSeq: number; tasks: string[]; bridge?: VoiceBridge }
+interface ActiveCall { id: string; botId: string; userId: string; startedAt: number; startSeq: number; tasks: string[]; bridge?: VoiceBridge; xaiKey?: string }
 const calls = new Map<string, ActiveCall>();
 
 /** The bridge an OpenAI-compatible voice server call needs; null for every other kind of call. */
@@ -260,17 +282,17 @@ const fmtDuration = (ms: number) => {
 };
 
 // Voice runs on xAI, an OpenAI-compatible voice server, or the local models installed on this computer.
-voiceApi.get('/options', async (c) => c.json({ voices: await listVoices(), languages: LANGUAGES, speeds: SPEEDS }));
+voiceApi.get('/options', async (c) => c.json({ voices: await listVoices(xaiKeyFor(c.get('user').id)), languages: LANGUAGES, speeds: SPEEDS }));
 
 function publicVoiceSettings(userId: string) {
-  const { liveServerKey, ...rest } = accountVoice(userId);
-  return { ...rest, liveServerKeySet: !!liveServerKey };
+  const { liveServerKey, xaiKey, ...rest } = accountVoice(userId);
+  return { ...rest, liveServerKeySet: !!liveServerKey, xaiKeySet: !!xaiKey };
 }
 
 /** Which engine speaks (responses) and listens (dictation) for this account, its conversation settings, and the local models' state. */
 function enginesSnapshot(userId: string) {
   return {
-    xaiAvailable: !!env.xaiKey,
+    xaiAvailable: !!xaiKeyFor(userId),
     localAvailable: localVoiceAvailable(),
     settings: publicVoiceSettings(userId),
     models: localModels(),
@@ -327,10 +349,11 @@ voiceApi.post('/session', async (c) => {
     serverUrl = liveServerUrl(av);
     if (!serverUrl) return c.json({ error: 'The voice server is not set up.' }, 409);
   } else {
-    if (!env.xaiKey) return c.json({ error: 'Voice calls use xAI: this server has no XAI_API_KEY.' }, 503);
+    const xaiKey = xaiKeyFor(user.id);
+    if (!xaiKey) return c.json({ error: 'Voice calls use xAI: add an xAI API key in Voice settings.' }, 409);
     const r = await fetch(`${XAI}/realtime/client_secrets`, {
       method: 'POST',
-      headers: { ...xaiHeaders(), 'Content-Type': 'application/json' },
+      headers: { ...xaiHeaders(xaiKey), 'Content-Type': 'application/json' },
       body: JSON.stringify({ expires_after: { seconds: 300 } }),
       signal: AbortSignal.timeout(15_000),
     }).catch((e) => ({ ok: false, status: 0, text: async () => String(e?.message ?? e) }) as any);
@@ -362,7 +385,8 @@ voiceApi.post('/session', async (c) => {
   const startRow = appendRow(bot.id, 'event', callEvent(`Voice call with ${bot.name} started`, { id: callId, phase: 'started' }));
   const headers: Record<string, string> = av.liveServerKey ? { Authorization: `Bearer ${av.liveServerKey}` } : {};
   const bridge: VoiceBridge | undefined = useServer ? { url: serverUrl, headers, socket: null } : undefined;
-  calls.set(callId, { id: callId, botId: bot.id, userId: user.id, startedAt: now(), startSeq: startRow.seq, tasks: [], ...(bridge ? { bridge } : {}) });
+  const callXaiKey = useServer ? '' : xaiKeyFor(user.id);
+  calls.set(callId, { id: callId, botId: bot.id, userId: user.id, startedAt: now(), startSeq: startRow.seq, tasks: [], ...(bridge ? { bridge } : {}), ...(callXaiKey ? { xaiKey: callXaiKey } : {}) });
   emitBot(bot.id);
 
   return c.json({
@@ -448,10 +472,11 @@ voiceApi.post('/tool', async (c) => {
   }
 });
 
-const xai = new OpenAI({ apiKey: env.xaiKey || 'unset', baseURL: XAI, timeout: 45_000 });
-
-async function summarizeCall(botName: string, transcript: { role: string; text: string }[], tasks: string[]): Promise<string | null> {
+async function summarizeCall(botName: string, transcript: { role: string; text: string }[], tasks: string[], xaiKey?: string): Promise<string | null> {
+  const key = xaiKey || env.xaiKey;
+  if (!key) return null;
   if (!transcript.length && !tasks.length) return null;
+  const xai = new OpenAI({ apiKey: key, baseURL: XAI, timeout: 45_000 });
   const lines = transcript.map((t) => `${t.role === 'user' ? 'User' : botName}: ${t.text}`).join('\n').slice(-12_000);
   const res: any = await xai.responses.create({
     model: env.xaiModel,
@@ -487,7 +512,7 @@ voiceApi.post('/end', async (c) => {
   emitBot(bot.id);
 
   // Summarise in the background and rewrite the row.
-  summarizeCall(bot.name, lines, call.tasks)
+  summarizeCall(bot.name, lines, call.tasks, call.xaiKey)
     .then((summary) => { if (summary) updateRow(bot.id, row.seq, callEvent(`${base}. ${summary}`, { ...record, summary })); })
     .catch((e) => console.warn('[voice] call summary failed:', e?.message));
   return c.json({ ok: true, seq: row.seq });
@@ -529,10 +554,11 @@ voiceApi.post('/preview', async (c) => {
       return c.json({ error: 'Preview unavailable' }, 502);
     }
   }
-  if (!env.xaiKey) return c.json({ error: 'Voice is switched off: this server has no XAI_API_KEY.' }, 503);
+  const xaiKey = xaiKeyFor(user.id);
+  if (!xaiKey) return c.json({ error: 'Voice is switched off: add an xAI API key in Voice settings.' }, 503);
   const r = await fetch(`${XAI}/tts`, {
     method: 'POST',
-    headers: { ...xaiHeaders(), 'Content-Type': 'application/json' },
+    headers: { ...xaiHeaders(xaiKey), 'Content-Type': 'application/json' },
     body: JSON.stringify({ text, voice_id: voice, language, speed, output_format: { codec, sample_rate: SAMPLE_RATE } }),
     signal: AbortSignal.timeout(30_000),
   }).catch(() => null);
@@ -565,13 +591,14 @@ voiceApi.post('/stt', async (c) => {
       return c.json({ error: 'Transcription failed' }, 502);
     }
   }
-  if (!env.xaiKey) return c.json({ error: 'Voice is switched off: this server has no XAI_API_KEY.' }, 503);
+  const xaiKey = xaiKeyFor(c.get('user').id);
+  if (!xaiKey) return c.json({ error: 'Voice is switched off: add an xAI API key in Voice settings.' }, 503);
   const out = new FormData();
   out.append('model', STT_MODEL);
   const lang = langBase(language);
   if (lang) out.append('language', lang);
   out.append('file', file, file.name || 'dictation.webm'); // must be last
-  const r = await fetch(`${XAI}/stt`, { method: 'POST', headers: xaiHeaders(), body: out, signal: AbortSignal.timeout(60_000) }).catch(() => null);
+  const r = await fetch(`${XAI}/stt`, { method: 'POST', headers: xaiHeaders(xaiKey), body: out, signal: AbortSignal.timeout(60_000) }).catch(() => null);
   if (!r?.ok) {
     console.warn('[voice] stt failed', r?.status, (await r?.text().catch(() => ''))?.slice(0, 200));
     return c.json({ error: 'Transcription failed' }, 502);

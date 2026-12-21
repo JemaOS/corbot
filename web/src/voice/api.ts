@@ -37,6 +37,7 @@ export interface VoiceAccountSettings {
   pauseMs: number; pushToTalkKey: string;
   liveProvider: 'xai' | 'server'; liveVoice: string;
   liveServerUrl: string; liveServerModel: string; liveServerKeySet: boolean;
+  xaiKeySet: boolean;
 }
 
 export interface VoiceEngines {

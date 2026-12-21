@@ -1617,6 +1617,8 @@ const dict: Record<string, string> = {
   "No skill is on a Bot yet. Tick skills above and choose \u201cAdd to\u2026\u201d.": "Aucune compétence sur un Bot pour l’instant. Cochez des compétences ci-dessus puis choisissez « Ajouter à… ».",
   "{n} library skill per Bot": "{n} compétence de la bibliothèque par Bot",
   "{n} library skills per Bot": "{n} compétences de la bibliothèque par Bot",
+  "Add your xAI API key to turn on xAI live voice, cloud dictation and spoken replies.": "Ajoutez votre clé API xAI pour activer la voix live xAI, la dictée cloud et les réponses lues.",
+  "xAI API key saved on this server.": "Clé API xAI enregistrée sur ce serveur.",
 };
 
 export default dict;
