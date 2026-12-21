@@ -1600,6 +1600,13 @@ const dict: Record<string, string> = {
   "Parakeet stays fast. Whisper listens only in the chosen language and takes about two seconds for a sentence.": "Parakeet sigue siendo rápido. Whisper solo escucha el idioma elegido y tarda unos dos segundos por frase.",
   "The file is large; only the beginning is shown.": "El archivo es grande; solo se muestra el principio.",
   "The code could not be loaded.": "No se pudo cargar el código.",
+  "Added to {bot}": "Añadidas a {bot}",
+  "Tick skills, then add them to a Bot.": "Marca habilidades y luego añádelas a un Bot.",
+  "Add to a Bot": "Añadir a un Bot",
+  "No Bot yet.": "Aún no hay ningún Bot.",
+  "Already on this Bot: {n}": "Ya en este Bot: {n}",
+  "Nothing to add": "Nada que añadir",
+  "Add {n}": "Añadir {n}",
 };
 
 export default dict;

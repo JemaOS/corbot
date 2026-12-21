@@ -210,6 +210,43 @@ configApi.delete('/skills/library/:id', (c) => {
   return c.json({ ok: true });
 });
 
+/** Add several library skills to Bots in one go: each becomes the Bot's own skill, which its prompt reads. */
+configApi.post('/skills/library/bulk-add', async (c) => {
+  const userId = c.get('user').id;
+  const { ids, botIds } = await c.req.json<{ ids?: string[]; botIds?: string[] }>().catch(() => ({} as { ids?: string[]; botIds?: string[] }));
+  const skillIds = [...new Set(Array.isArray(ids) ? ids.map(String) : [])].slice(0, 500);
+  const targets = [...new Set(Array.isArray(botIds) ? botIds.map(String) : [])].map((id) => ownBot(userId, id)).filter(Boolean);
+  if (!skillIds.length || !targets.length) return c.json({ error: 'not found' }, 404);
+  const exists = db.prepare('SELECT id FROM skills WHERE bot_id=? AND lower(name)=lower(?)');
+  const insert = db.prepare('INSERT INTO skills(id,bot_id,name,body,description,created_at,updated_at) VALUES (?,?,?,?,?,?,?)');
+  let added = 0;
+  const run = db.transaction(() => {
+    for (const id of skillIds) {
+      const cur = libSkill(userId, id);
+      if (!cur) continue;
+      for (const b of targets) {
+        if (exists.get(b!.id, cur.name)) continue;
+        insert.run(newId('skl'), b!.id, cur.name, cur.body, cur.description ?? '', now(), now());
+        added++;
+      }
+    }
+  });
+  run();
+  return c.json({ ok: true, added });
+});
+
+/** Delete several library skills in one go. */
+configApi.post('/skills/library/bulk-delete', async (c) => {
+  const userId = c.get('user').id;
+  const { ids } = await c.req.json<{ ids?: string[] }>().catch(() => ({} as { ids?: string[] }));
+  const list = [...new Set(Array.isArray(ids) ? ids.map(String) : [])].slice(0, 500);
+  const del = db.prepare('DELETE FROM skill_library WHERE id=? AND user_id=?');
+  let removed = 0;
+  const run = db.transaction(() => { for (const id of list) removed += del.run(id, userId).changes; });
+  run();
+  return c.json({ ok: true, removed });
+});
+
 /** Add a library skill to a Bot: it becomes that Bot's own skill, which is what its prompt reads. */
 configApi.post('/skills/library/:id/add', async (c) => {
   const userId = c.get('user').id;

@@ -974,3 +974,20 @@
 .voice-key.is-capturing { box-shadow: 0 0 0 1.5px var(--color-border-focus); }
 .voice-card__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .voice-card .text-input { width: 100%; }
+
+/* ---------- Skills: selection toolbar and Bot picker ---------- */
+.sk-row { cursor: pointer; margin: 0 -8px; padding: 10px 8px; border-radius: 10px; transition: background 0.12s ease; }
+.sk-row:hover { background: var(--color-bg-hover); }
+.sk-row.is-picked { background: var(--color-bg-subtle); box-shadow: inset 0 0 0 0.5px var(--color-border-secondary); }
+.sk-toolbar { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 10px 0 2px; padding: 8px 10px; border-radius: 12px; background: var(--color-bg-pane); box-shadow: inset 0 0 0 0.5px var(--color-border-secondary); }
+.sk-toolbar__spacer { flex: 1 1 auto; }
+.sk-toolbar__count { font-size: 12px; line-height: 16px; color: var(--color-text-secondary); }
+.sk-toolbar__hint { font-size: 12px; line-height: 16px; color: var(--color-text-tertiary); }
+.sk-toolbar__ok { font-size: 12px; line-height: 16px; color: var(--color-bot-green); }
+.sk-botpick { display: flex; flex-direction: column; max-height: 380px; overflow: auto; margin: 2px -8px 4px; }
+.sk-botpick__row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 8px; text-align: left; border-radius: 8px; border: 0; background: transparent; }
+.sk-botpick__row:hover:not(:disabled) { background: var(--color-bg-hover); }
+.sk-botpick__row:disabled { opacity: 0.5; cursor: default; }
+.sk-botpick__name { flex: 1 1 auto; min-width: 0; font-size: 14px; line-height: 20px; color: var(--color-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-botpick__meta { flex: none; font-size: 11px; line-height: 16px; color: var(--color-text-tertiary); }
+.sk-botpick__go { flex: none; padding: 4px 10px; border-radius: var(--radius-full); background: var(--color-bg-tertiary); font-size: 12px; line-height: 16px; color: var(--color-text-primary); }

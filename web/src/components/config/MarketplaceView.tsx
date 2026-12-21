@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentTemplate, AgentTemplateSummary, Bot } from '@shared/types';
 import type { Toolkit } from '@shared/types';
 import { NavButton } from '../NavButton';
@@ -397,16 +397,19 @@ function SkillsSection() {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
-  const [target, setTarget] = useState('');
+  const [targeting, setTargeting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [filter, setFilter] = useState<SkillFilter>('all');
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ name: '', description: '', body: '' });
+  const selectAllRef = useRef<HTMLInputElement>(null);
 
   const load = () => Promise.all([configApi.skillLibrary(), configApi.verifiedSkills()]).then(([lib, ver]) => {
     setSkills(lib.skills); setBots(lib.bots); setVerified(ver.skills);
-    if (!target && lib.bots[0]) setTarget(lib.bots[0].id);
   });
   useEffect(() => { load().catch((e) => setError((e as Error).message)); }, []);
+  // A new search or tab starts a fresh selection, so hidden rows are never added or deleted by mistake.
+  useEffect(() => { setPicked([]); setTargeting(false); setNotice(null); }, [query, filter]);
 
   const run = async (job: () => Promise<unknown>) => {
     setBusy(true); setError(null);
@@ -419,17 +422,39 @@ function SkillsSection() {
   const official = (verified ?? []).filter((s) => !q || s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q));
   const toggle = (id: string) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   const looksLikeLink = /^https?:\/\//i.test(query.trim());
+  const allSelected = mine.length > 0 && mine.every((s) => picked.includes(s.id));
+  useEffect(() => { if (selectAllRef.current) selectAllRef.current.indeterminate = picked.length > 0 && !allSelected; }, [picked, allSelected, mine]);
 
+  const addSelectedTo = async (botId: string, botName: string) => {
+    const ids = [...picked];
+    if (!ids.length) return;
+    await run(async () => {
+      await configApi.addLibrarySkills(ids, [botId]);
+      setPicked([]);
+      setTargeting(false);
+      setNotice(t('Added to {bot}', { bot: botName }));
+      window.setTimeout(() => setNotice(null), 3200);
+    });
+  };
+  const removeSelected = async () => {
+    const ids = [...picked];
+    if (!ids.length) return;
+    await run(async () => {
+      await configApi.deleteLibrarySkills(ids);
+      setPicked([]);
+    });
+  };
+
+  // The whole row is a label: clicking anywhere on it ticks the box. Adding is done in bulk from the toolbar.
   const row = (s: LibrarySkill) => (
-    <div key={s.id} className="sk-row">
+    <label key={s.id} className={`sk-row${picked.includes(s.id) ? ' is-picked' : ''}`}>
       <input type="checkbox" checked={picked.includes(s.id)} onChange={() => toggle(s.id)} aria-label={s.name} />
       <div className="sk-row__body">
         <div className="sk-row__name">{s.name}</div>
         {s.description && <div className="sk-row__desc">{s.description}</div>}
       </div>
       <div className="sk-row__bots">{s.bots.map((id) => <span key={id} className="sk-chip">{names.get(id) ?? ''}</span>)}</div>
-      <button type="button" className="sk-btn" disabled={busy || !target} onClick={() => void run(() => configApi.addLibrarySkill(s.id, target))}>{t('Add to')}</button>
-    </div>
+    </label>
   );
 
   return (
@@ -488,6 +513,25 @@ function SkillsSection() {
               <div className="mp-empty__sub">{t('A skill teaches a task to an agent. Add one below, or write your own.')}</div>
             </div>
           )}
+          {mine.length > 0 && (
+            <div className="sk-toolbar">
+              <label className="sk__pick">
+                <input ref={selectAllRef} type="checkbox" checked={allSelected} onChange={(e) => setPicked(e.target.checked ? mine.map((s) => s.id) : [])} />
+                {t('Select all')}
+              </label>
+              {notice && <span className="sk-toolbar__ok" role="status">{notice}</span>}
+              {picked.length > 0 ? (
+                <>
+                  <span className="sk-toolbar__count">{tn('{n} selected', '{n} selected', picked.length)}</span>
+                  <span className="sk-toolbar__spacer" />
+                  <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => setTargeting(true)}>{t('Add to')}…</button>
+                  <button type="button" className="sk-btn" disabled={busy} onClick={() => void removeSelected()}>{t('Delete selected')}</button>
+                </>
+              ) : (
+                <span className="sk-toolbar__hint">{t('Tick skills, then add them to a Bot.')}</span>
+              )}
+            </div>
+          )}
           {mine.filter((s) => s.bots.length === 0).length > 0 && (
             <section className="sk__section">
               <div className="section-label">{t('On no agent')} · {mine.filter((s) => s.bots.length === 0).length}</div>
@@ -500,21 +544,32 @@ function SkillsSection() {
               {mine.filter((s) => s.bots.length > 0).map(row)}
             </section>
           )}
-          {mine.length > 0 && (
-            <div className="sk__bar">
-              <label className="sk__pick">
-                <input type="checkbox" checked={mine.length > 0 && picked.length === mine.length} onChange={(e) => setPicked(e.target.checked ? mine.map((s) => s.id) : [])} />
-                {t('Select all')}
-              </label>
-              <button type="button" className="sk-btn" disabled={busy || picked.length === 0} onClick={() => void run(async () => { for (const id of picked) await configApi.deleteLibrarySkill(id); setPicked([]); })}>{t('Delete selected')}</button>
-              <select className="text-input sk__select" value={target} onChange={(e) => setTarget(e.target.value)} aria-label={t('Add to')}>
-                {bots.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
-            </div>
-          )}
         </>
       )}
       <StoresBlock query={query} busy={busy} onImport={(raw) => void run(() => configApi.importLibrarySkill(raw))} />
+      {targeting && (
+        <Modal onClose={() => setTargeting(false)} className="sk-modal" label={t('Add to a Bot')}>
+          <div className="modal__header">
+            <div className="modal__title">{t('Add to a Bot')}</div>
+            <button type="button" className="modal__close" onClick={() => setTargeting(false)} aria-label={t('Close')}><Icon name="close" size={14} opacity={0.68} /></button>
+          </div>
+          <div className="sk-botpick">
+            {bots.length === 0 && <div className="cfg-empty">{t('No Bot yet.')}</div>}
+            {bots.map((b) => {
+              const selected = (skills ?? []).filter((s) => picked.includes(s.id));
+              const already = selected.filter((s) => s.bots.includes(b.id)).length;
+              const adding = selected.length - already;
+              return (
+                <button key={b.id} type="button" className="sk-botpick__row" disabled={busy || adding === 0} onClick={() => void addSelectedTo(b.id, b.name)}>
+                  <span className="sk-botpick__name">{b.name}</span>
+                  {already > 0 && <span className="sk-botpick__meta">{t('Already on this Bot: {n}', { n: already })}</span>}
+                  <span className="sk-botpick__go">{adding === 0 ? t('Nothing to add') : t('Add {n}', { n: adding })}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Modal>
+      )}
       {creating && (
         <Modal onClose={() => setCreating(false)} className="sk-modal" label={t('Create a skill')}>
           <div className="modal__header">
