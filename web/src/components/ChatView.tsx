@@ -89,6 +89,9 @@ export function ChatView() {
         rows={rows}
         live={live}
         loaded={!!transcript?.loaded}
+        hasMore={!!transcript?.hasMore}
+        loadingOlder={!!transcript?.loadingOlder}
+        onLoadOlder={() => void useStore.getState().loadOlderRows(bot.id)}
         onReply={(row) => setReply(row)}
         focusSeq={null}
         searching={searching}

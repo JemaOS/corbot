@@ -1673,6 +1673,7 @@ const dict: Record<string, string> = {
   "Role": "Rolle",
   "Last activity": "Letzte Aktivität",
   "Actions": "Aktionen",
+  "Load older messages": "Ältere Nachrichten laden",
 };
 
 export default dict;

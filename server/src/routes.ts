@@ -996,7 +996,11 @@ api.get('/bots/:id/rows', async (c) => {
   // A Bot greets its owner once, not everyone it is shared with.
   if (b.user_id === c.get('user').id) await maybeWelcome(b);
   const beforeSeq = c.req.query('beforeSeq') ? Number(c.req.query('beforeSeq')) : undefined;
-  return c.json({ generation: b.generation, rows: listRows(b.id, { beforeSeq, limit: Number(c.req.query('limit') ?? 200) }) });
+  const limit = Math.min(500, Math.max(1, Number(c.req.query('limit') ?? 200)));
+  const rows = listRows(b.id, { beforeSeq, limit });
+  const oldest = rows[0]?.seq;
+  const hasMore = oldest !== undefined && !!db.prepare('SELECT 1 FROM rows WHERE bot_id=? AND generation=? AND seq<? LIMIT 1').get(b.id, b.generation, oldest);
+  return c.json({ generation: b.generation, rows, hasMore });
 });
 
 api.post('/bots/:id/messages', async (c) => {

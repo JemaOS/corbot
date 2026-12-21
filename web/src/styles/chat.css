@@ -492,3 +492,7 @@
 /* Observer: the explanation under its title says in plain words what it is for. */
 .observer__hint { padding: 0 12px 8px; font-size: 12px; line-height: 17px; color: var(--color-text-tertiary); }
 .observer__empty { color: var(--color-text-tertiary); }
+
+/* Older pages of a long conversation: a discreet button at the very top, and the auto-load trigger */
+.load-older { display: flex; justify-content: center; padding: 10px 0 2px; }
+.load-older .link-btn { padding: 4px 12px; border-radius: 999px; background: var(--color-bg-pane); box-shadow: inset 0 0 0 0.5px var(--color-border-secondary); }

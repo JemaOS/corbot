@@ -177,7 +177,7 @@ export const api = {
   installTeam: (id: string) => req<{ ok: true; installId: string; added: number; skipped: number; reason: string | null; bots: Bot[] }>('POST', `/marketplace/teams/${id}/install`),
   undoTeam: (installId: string) => req<{ ok: true; removed: number }>('POST', `/marketplace/teams/${installId}/undo`),
   markRead: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/read`),
-  rows: (id: string) => req<{ generation: number; rows: Row[] }>('GET', `/bots/${id}/rows`),
+  rows: (id: string, beforeSeq?: number, limit = 200) => req<{ generation: number; rows: Row[]; hasMore?: boolean }>('GET', `/bots/${id}/rows?limit=${limit}${beforeSeq ? `&beforeSeq=${beforeSeq}` : ''}`),
   send: (id: string, text: string, attachments: Attachment[] = [], quoteSeq?: number) => req<{ row: Row }>('POST', `/bots/${id}/messages`, { text, attachments, quoteSeq }),
   rowMeta: (id: string) => req<{ meta: Record<number, RowMeta> }>('GET', `/bots/${id}/rows-meta`),
   react: (id: string, seq: number, emoji: string) => req<{ reactions: RowReaction[] }>('POST', `/bots/${id}/rows/${seq}/reactions`, { emoji }),

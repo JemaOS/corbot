@@ -393,6 +393,10 @@ function SystemRow({ row }: { row: Row }) {
 
 interface Props {
   bot: Bot; rows: Row[]; live: LiveState | undefined; loaded: boolean;
+  /** Older messages exist before the ones held: a page is fetched when reaching the top. */
+  hasMore: boolean;
+  loadingOlder: boolean;
+  onLoadOlder: () => void;
   /** What the composer answers, set from here. */
   onReply: (row: Row) => void;
   /** A search hit was chosen: the view scrolls to it and marks it. */
@@ -402,10 +406,18 @@ interface Props {
   onCloseSearch: () => void;
 }
 
-export function Transcript({ bot, rows, live, loaded, onReply, focusSeq, searching, onCloseSearch }: Props) {
+export function Transcript({ bot, rows, live, loaded, hasMore, loadingOlder, onLoadOlder, onReply, focusSeq, searching, onCloseSearch }: Props) {
   const t = useT();
   const scrollRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  // Before an older page is inserted: its height and position, to keep the same message under the eye.
+  const olderAnchor = useRef<{ height: number; top: number; count: number } | null>(null);
+  const loadOlderNow = () => {
+    if (loadingOlder || !hasMore || olderAnchor.current) return;
+    const el = scrollRef.current;
+    if (el) olderAnchor.current = { height: el.scrollHeight, top: el.scrollTop, count: rows.length };
+    onLoadOlder();
+  };
   const [showJump, setShowJump] = useState(false);
   const items = useMemo(() => buildItems(rows), [rows]);
   const meta = useStore((s) => s.rowMeta[bot.id]);
@@ -459,10 +471,20 @@ export function Transcript({ bot, rows, live, loaded, onReply, focusSeq, searchi
   const serverSteps = running ? live?.steps ?? 0 : 0;
   const extraSteps = Math.max(0, serverSteps - turnSteps);
 
-  // Keep pinned to the bottom while new content arrives, unless the user scrolled up.
+  // Keep pinned to the bottom while new content arrives, unless the user scrolled up. When an older
+  // page was inserted, stay on the message that was on screen instead.
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    const a = olderAnchor.current;
+    // Wait for the rows to actually change: a re-render while loading must not consume the anchor.
+    if (a) {
+      if (rows.length === a.count) return;
+      el.scrollTop = el.scrollHeight - a.height + a.top;
+      olderAnchor.current = null;
+      return;
+    }
+    if (stick.current) el.scrollTop = el.scrollHeight;
   });
   // Jump to bottom when switching bots.
   useLayoutEffect(() => {
@@ -477,6 +499,8 @@ export function Transcript({ bot, rows, live, loaded, onReply, focusSeq, searchi
     stick.current = dist < 40;
     setShowJump(dist > 200);
     if (dist < 40 && rows.length) seeUpTo(bot.id, rows[rows.length - 1].seq);
+    // Reaching the top brings the previous page of a long conversation, like any chat.
+    if (el.scrollTop < 90 && hasMore && !loadingOlder) loadOlderNow();
   };
 
   const jump = () => {
@@ -520,6 +544,11 @@ export function Transcript({ bot, rows, live, loaded, onReply, focusSeq, searchi
     )}
     <div className="transcript" ref={scrollRef} onScroll={onScroll}>
       <div className="transcript__col">
+        {loaded && rows.length > 0 && hasMore && (
+          <div className="load-older">
+            <button type="button" className="link-btn link-btn--small" disabled={loadingOlder} onClick={loadOlderNow}>{loadingOlder ? t('Loading…') : t('Load older messages')}</button>
+          </div>
+        )}
         {loaded && rows.length === 0 && <EmptyChat bot={bot} />}
         {items.map((it) => {
           switch (it.kind) {

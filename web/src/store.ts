@@ -6,7 +6,7 @@ import { forgetClientView } from './lib/clientView';
 
 export type ModalKind = 'create' | 'search' | 'apps' | 'group' | null;
 
-interface Transcript { generation: number; bySeq: Record<number, Row>; loaded: boolean }
+interface Transcript { generation: number; bySeq: Record<number, Row>; loaded: boolean; hasMore: boolean; loadingOlder: boolean }
 /** What a row carries besides its text: the reactions on it and whether it is pinned. */
 export interface RowMeta { reactions: RowReaction[]; pinned: boolean }
 
@@ -66,6 +66,8 @@ interface State {
   loadBots(): Promise<void>;
   selectBot(id: string): void;
   loadRows(id: string): Promise<void>;
+  /** Fetch the page of messages just before the oldest one held (long conversations are paged). */
+  loadOlderRows(id: string): Promise<void>;
   loadRowMeta(id: string): Promise<void>;
   loadThreads(id: string): Promise<void>;
   openThread(id: string, generation: number): Promise<void>;
@@ -169,7 +171,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   async loadRows(id) {
-    const { generation, rows } = await api.rows(id);
+    const { generation, rows, hasMore } = await api.rows(id);
     const bySeq: Record<number, Row> = {};
     for (const r of rows) bySeq[r.seq] = r;
     // Merge with anything that streamed in while we were fetching.
@@ -177,10 +179,30 @@ export const useStore = create<State>((set, get) => ({
     if (prev && prev.generation === generation) {
       for (const r of Object.values(prev.bySeq)) if (!bySeq[r.seq] || bySeq[r.seq].updatedSeq < r.updatedSeq) bySeq[r.seq] = r;
     }
-    set((s) => ({ transcripts: { ...s.transcripts, [id]: { generation, bySeq, loaded: true } } }));
+    set((s) => ({ transcripts: { ...s.transcripts, [id]: { generation, bySeq, loaded: true, hasMore: prev && prev.generation === generation ? prev.hasMore : hasMore !== false, loadingOlder: false } } }));
     get().loadRowMeta(id).catch(console.error);
     if (import.meta.env.DEV && new URLSearchParams(location.search).has('fixtures')) {
       import('./dev/fixtures').then((m) => m.injectFixtures());
+    }
+  },
+
+  async loadOlderRows(id) {
+    const cur = get().transcripts[id];
+    if (!cur || !cur.loaded || !cur.hasMore || cur.loadingOlder) return;
+    const seqs = Object.keys(cur.bySeq).map(Number).filter((n) => Number.isFinite(n));
+    const beforeSeq = seqs.length ? Math.min(...seqs) : undefined;
+    if (!beforeSeq) return;
+    set((s) => ({ transcripts: { ...s.transcripts, [id]: { ...cur, loadingOlder: true } } }));
+    try {
+      const { generation, rows, hasMore } = await api.rows(id, beforeSeq, 500);
+      const now = get().transcripts[id];
+      if (!now || now.generation !== generation) return;
+      const bySeq = { ...now.bySeq };
+      for (const r of rows) if (!bySeq[r.seq] || bySeq[r.seq].updatedSeq < r.updatedSeq) bySeq[r.seq] = r;
+      set((s) => ({ transcripts: { ...s.transcripts, [id]: { ...now, bySeq, hasMore: hasMore !== false, loadingOlder: false } } }));
+    } catch {
+      const now = get().transcripts[id];
+      if (now) set((s) => ({ transcripts: { ...s.transcripts, [id]: { ...now, loadingOlder: false } } }));
     }
   },
 
@@ -209,7 +231,7 @@ export const useStore = create<State>((set, get) => ({
   /** Opens another conversation of the same Bot: the server moves the Bot, the view follows. */
   async openThread(id, generation) {
     await api.selectThread(id, generation);
-    set((s) => ({ transcripts: { ...s.transcripts, [id]: { generation, bySeq: {}, loaded: false } } }));
+    set((s) => ({ transcripts: { ...s.transcripts, [id]: { generation, bySeq: {}, loaded: false, hasMore: true, loadingOlder: false } } }));
     await get().loadRows(id);
     await get().loadThreads(id);
   },
@@ -235,7 +257,7 @@ export const useStore = create<State>((set, get) => ({
     set((s) => {
       const prev = s.transcripts[botId];
       if (prev && generation < prev.generation) return {};
-      const base: Transcript = !prev || generation > prev.generation ? { generation, bySeq: {}, loaded: prev?.loaded ?? false } : prev;
+      const base: Transcript = !prev || generation > prev.generation ? { generation, bySeq: {}, loaded: prev?.loaded ?? false, hasMore: true, loadingOlder: false } : prev;
       const bySeq = { ...base.bySeq };
       for (const r of rows) {
         const cur = bySeq[r.seq];
@@ -260,7 +282,7 @@ export const useStore = create<State>((set, get) => ({
         s.upsertRows(ev.botId, ev.generation, ev.rows);
         return;
       case 'cleared':
-        set((st) => ({ transcripts: { ...st.transcripts, [ev.botId]: { generation: ev.generation, bySeq: {}, loaded: true } } }));
+        set((st) => ({ transcripts: { ...st.transcripts, [ev.botId]: { generation: ev.generation, bySeq: {}, loaded: true, hasMore: false, loadingOlder: false } } }));
         get().loadThreads(ev.botId).catch(console.error);
         return;
       case 'row-meta': {
