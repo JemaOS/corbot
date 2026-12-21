@@ -1,4 +1,4 @@
-import type { Bot, ComputerState, EngineInfo, LibraryFile, Memory, Routine, Skill, Task, Toolkit } from '@shared/types';
+import type { Bot, ComputerState, EngineInfo, EngineProvider, LibraryFile, Memory, Routine, Skill, Task, Toolkit } from '@shared/types';
 import { ApiError } from './api';
 
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -32,6 +32,15 @@ export interface LibraryEntry { botId: string; botName: string; path: string; na
 export interface LibrarySkill { id: string; name: string; description: string; body: string; createdAt: number; updatedAt: number; bots: string[] }
 /** A saved secret. The value itself never leaves the server. */
 export interface VaultItem { id: string; name: string; kind: string; username: string; url: string; bots: string[]; createdAt: number; updatedAt: number }
+/** The provider and model of the account: every Bot without a choice of its own uses them. */
+export interface AccountAiInfo { provider: string | null; model: string | null }
+export interface AccountAiOverride { id: string; name: string; provider: string | null; model: string | null }
+/** A subscription sign-in followed by the server (Hermes does the OAuth itself). */
+export interface ProviderLoginState {
+  id: string; provider: string;
+  status: 'starting' | 'waiting' | 'success' | 'error' | 'cancelled';
+  url: string | null; code: string | null; log: string; error: string | null; startedAt: number;
+}
 
 /** One folder of the Library: a placement over the files on disk, never a move. */
 export interface LibFolder { id: string; botId: string; name: string; parentId: string | null; favorite: boolean; createdAt: number; deletedAt: number | null }
@@ -145,6 +154,13 @@ export const configApi = {
   /** Tells the bot the person has stopped driving its screen. */
   handback: (botId: string) => req<{ ok: true }>('POST', `/bots/${botId}/handback`),
 
+  accountAi: () => req<{ ai: AccountAiInfo; providers: EngineProvider[]; overrides: AccountAiOverride[] }>('GET', '/account/ai'),
+  setAccountAi: (p: { provider?: string | null; model?: string | null }) => req<{ ai: AccountAiInfo }>('PATCH', '/account/ai', p),
+  accountAiKey: (provider: string, key: string) => req<{ providers: EngineProvider[] }>('POST', '/account/ai/key', { provider, key }),
+  accountLogin: (provider: string) => req<{ id: string }>('POST', '/account/ai/login', { provider }),
+  accountLoginState: (id: string) => req<ProviderLoginState>('GET', `/account/ai/login/${id}`),
+  accountLoginInput: (id: string, text: string) => req<{ ok: true }>('POST', `/account/ai/login/${id}/input`, { text }),
+  accountLoginCancel: (id: string) => req<{ ok: boolean }>('POST', `/account/ai/login/${id}/cancel`),
   engine: (botId: string) => req<{ engine: EngineInfo }>('GET', `/bots/${botId}/engine`),
   setEngine: (botId: string, p: { provider?: string | null; model?: string | null }) => req<{ engine: EngineInfo }>('PATCH', `/bots/${botId}/engine`, p),
   /** Opens the provider's sign-in flow in a terminal on the bot's screen. */

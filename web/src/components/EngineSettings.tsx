@@ -5,6 +5,7 @@ import { tn, tx, useT } from '../i18n';
 import { useStore } from '../store';
 import { Icon } from './Icon';
 import { Select } from './Select';
+import { ProviderLoginModal } from './modals/ProviderLoginModal';
 
 const KIND: Record<EngineProvider['kind'], string> = { subscription: tx('Subscription'), api_key: tx('API key') };
 const STATUS: Record<EngineInfo['status'], string> = { ready: tx('ready'), starting: tx('starting'), stopped: tx('stopped'), error: tx('error') };
@@ -33,20 +34,18 @@ const RELAY_COMMAND = 'curl -fsSL https://raw.githubusercontent.com/JemaOS/corbo
 
 export function EngineSettings({ bot }: { bot: Bot }) {
   const t = useT();
-  const viewerOpen = useStore((s) => s.viewerOpen);
-  const set = useStore((s) => s.set);
   const [engine, setEngine] = useState<EngineInfo | null>(null);
   const [phase, setPhase] = useState<'loading' | 'ok' | 'unavailable'>('loading');
   const [provider, setProvider] = useState('');
   const [model, setModel] = useState('');
-  const [busy, setBusy] = useState<'save' | 'signin' | 'restart' | 'screen' | 'key' | 'url' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'restart' | 'screen' | 'key' | 'url' | null>(null);
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [url, setUrl] = useState('');
   const [editKey, setEditKey] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const [signingIn, setSigningIn] = useState(false);
+  const [login, setLogin] = useState<{ id: string; name: string } | null>(null);
   const dirty = useRef(false);
   const botId = bot.id;
 
@@ -67,7 +66,7 @@ export function EngineSettings({ bot }: { bot: Bot }) {
     return () => { alive = false; };
   }, [botId, apply]);
 
-  useEffect(() => { dirty.current = false; setEngine(null); setNote(null); setSigningIn(false); setPicking(false); setQuery(''); setApiKey(''); setUrl(''); setEditKey(false); return load(); }, [load]);
+  useEffect(() => { dirty.current = false; setEngine(null); setNote(null); setLogin(null); setPicking(false); setQuery(''); setApiKey(''); setUrl(''); setEditKey(false); return load(); }, [load]);
 
   // The agent takes a moment to come up after a change or a restart.
   const starting = engine?.status === 'starting';
@@ -76,14 +75,6 @@ export function EngineSettings({ bot }: { bot: Bot }) {
     const timer = setInterval(() => load(true), 3000);
     return () => clearInterval(timer);
   }, [starting, load]);
-
-  // Signing in happens on the bot's computer. Check while that view is open, and once more when it closes.
-  useEffect(() => {
-    if (!signingIn) return;
-    if (!viewerOpen) { setSigningIn(false); load(true); return; }
-    const timer = setInterval(() => load(true), 5000);
-    return () => clearInterval(timer);
-  }, [signingIn, viewerOpen, load]);
 
   if (phase !== 'ok' || !engine) {
     return (
@@ -153,16 +144,11 @@ export function EngineSettings({ bot }: { bot: Bot }) {
     finally { setBusy(null); }
   };
 
-  const signIn = async () => {
-    if (busy) return;
-    setBusy('signin'); setNote(null);
-    try {
-      await configApi.engineLogin(botId, signInTo?.id);
-      // The sign-in runs in a terminal on the bot's screen, so take the person there with the mouse and keyboard.
-      set({ viewerOpen: true, viewerMode: 'control', viewerHint: t('Finish signing in on {name}’s computer, then hand back.', { name: bot.name }) });
-      setSigningIn(true);
-    } catch (e) { setNote(t('Couldn’t start sign-in: {reason}', { reason: (e as Error).message || t('the engine did not answer') })); }
-    finally { setBusy(null); }
+  const signIn = () => {
+    const target = signInTo ?? openSubscriptions[0];
+    if (!target) return;
+    setNote(null);
+    setLogin({ id: target.id, name: target.name });
   };
 
   const restart = async () => {
@@ -297,9 +283,9 @@ export function EngineSettings({ bot }: { bot: Bot }) {
         {changed && <button type="button" className="link-btn link-btn--small" onClick={() => { dirty.current = false; setNote(null); setProvider(engine.provider ?? ''); setModel(engine.model ?? ''); }}>{t('Undo')}</button>}
       </div>
       {(signInTo || openSubscriptions.length > 0) && (
-        <button type="button" className="panel-row panel-row--action engine__signin" onClick={signIn} disabled={busy === 'signin'}>
+        <button type="button" className="panel-row panel-row--action engine__signin" onClick={signIn}>
           <Icon name="monitor" size={14} opacity={0.56} />
-          {busy === 'signin' ? t('Opening sign-in…') : signInTo ? t('Sign in to {name}…', { name: signInTo.name }) : t('Sign in to a subscription…')}
+          {signInTo ? t('Sign in to {name}…', { name: signInTo.name }) : t('Sign in to a subscription…')}
         </button>
       )}
       {engine.ownScreen && (
@@ -319,6 +305,14 @@ export function EngineSettings({ bot }: { bot: Bot }) {
         )}
       </div>
       {engine.status === 'error' && engine.error && <div className="engine__error">{engine.error}</div>}
+      {login && (
+        <ProviderLoginModal
+          provider={login.id}
+          name={login.name}
+          onClose={() => { setLogin(null); }}
+          onDone={() => { load(true); }}
+        />
+      )}
     </div>
   );
 }

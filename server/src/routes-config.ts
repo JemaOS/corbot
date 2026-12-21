@@ -13,7 +13,8 @@ import { seal, syncVaultFiles } from './vault.js';
 import { computerState, readyScreen, resetBotScreen } from './computer.js';
 import { box } from './box.js';
 import { openTerminal } from './desk.js';
-import { configProvider, engineHome, engineInfo, engineKind, forgetEngineOptions, restartEngine, setProviderKey, setProviderUrl, stopOwnScreen } from './engine.js';
+import { accountAi, configProvider, engineHome, engineInfo, engineKind, forgetEngineOptions, restartEngine, setAccountAi, setProviderKey, setProviderUrl, stopOwnScreen } from './engine.js';
+import { cancelProviderLogin, providerLoginInput, providerLoginState, startProviderLogin } from './engine-login.js';
 import { contextUse, listMemories } from './engine-memory.js';
 import { idleConfig, viewerCount } from './idle.js';
 import type { LibraryFile, Skill } from './types.js';
@@ -421,6 +422,77 @@ configApi.post('/bots/:id/engine/login', async (c) => {
   } catch (e: any) {
     return c.json({ error: String(e?.message ?? e).slice(0, 300) }, 502);
   }
+});
+
+// ---------- one AI provider for the whole account ----------
+
+/** The account's provider and model, every provider Hermes knows (connected ones first), and the Bots with a choice of their own. */
+configApi.get('/account/ai', async (c) => {
+  const user = c.get('user');
+  const bots = listBots(user.id).filter((b) => b.kind !== 'room');
+  const bot = bots.find((b) => (b as any).engine === 'primary') ?? bots[0];
+  const engine = bot ? await engineInfo(bot.id).catch(() => null) : null;
+  return c.json({
+    ai: accountAi(user.id),
+    providers: engine?.providers ?? [],
+    overrides: bots.filter((b) => (b as any).provider || (b as any).model).map((b) => ({ id: b.id, name: b.name, provider: (b as any).provider ?? null, model: (b as any).model ?? null })),
+  });
+});
+
+/** Pick the provider and model all Bots use (a Bot with its own choice loses it and follows the account again). */
+configApi.patch('/account/ai', async (c) => {
+  const user = c.get('user');
+  const p = await c.req.json<{ provider?: string | null; model?: string | null }>().catch(() => ({} as { provider?: string | null; model?: string | null }));
+  const clean = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 200) : null);
+  const ai = setAccountAi(user.id, p.provider === undefined ? undefined : clean(p.provider), p.model === undefined ? undefined : clean(p.model));
+  for (const b of listBots(user.id)) if (b.kind !== 'room') emitBot(b.id);
+  return c.json({ ai });
+});
+
+/** Connect a provider by its API key for the whole account (an empty key disconnects it). */
+configApi.post('/account/ai/key', async (c) => {
+  const user = c.get('user');
+  const p = await c.req.json<{ provider?: string; key?: string }>().catch(() => ({} as { provider?: string; key?: string }));
+  if (typeof p.provider !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,40}$/.test(p.provider)) return c.json({ error: 'bad provider' }, 400);
+  const bots = listBots(user.id).filter((b) => b.kind !== 'room');
+  if (!bots.length) return c.json({ error: 'Create a Bot first.' }, 409);
+  try {
+    await setProviderKey(bots[0].id, p.provider, typeof p.key === 'string' ? p.key : '');
+    const engine = await engineInfo(bots[0].id).catch(() => null);
+    return c.json({ providers: engine?.providers ?? [] });
+  } catch (e: any) {
+    return c.json({ error: String(e?.message ?? e).slice(0, 300) }, 400);
+  }
+});
+
+/**
+ * Sign in to a provider's subscription (Claude, ChatGPT, Grok…) without a Bot's screen: Hermes runs
+ * the OAuth in the main agent home and the modal follows its output; the tokens then reach every Bot.
+ */
+configApi.post('/account/ai/login', async (c) => {
+  const user = c.get('user');
+  const p = await c.req.json<{ provider?: string }>().catch(() => ({} as { provider?: string }));
+  if (typeof p.provider !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,40}$/.test(p.provider)) return c.json({ error: 'bad provider' }, 400);
+  try {
+    return c.json(startProviderLogin(user.id, p.provider));
+  } catch (e: any) {
+    return c.json({ error: String(e?.message ?? e).slice(0, 300) }, 502);
+  }
+});
+
+configApi.get('/account/ai/login/:id', (c) => {
+  const s = providerLoginState(c.get('user').id, c.req.param('id'));
+  return s ? c.json(s) : c.json({ error: 'not found' }, 404);
+});
+
+configApi.post('/account/ai/login/:id/input', async (c) => {
+  const id = c.req.param('id');
+  const p = await c.req.json<{ text?: string }>().catch(() => ({} as { text?: string }));
+  return providerLoginInput(c.get('user').id, id, String(p.text ?? '')) ? c.json({ ok: true }) : c.json({ error: 'not waiting' }, 409);
+});
+
+configApi.post('/account/ai/login/:id/cancel', (c) => {
+  return cancelProviderLogin(c.get('user').id, c.req.param('id')) ? c.json({ ok: true }) : c.json({ ok: false });
 });
 
 /** Connect a provider by pasting its API key (an empty key disconnects it). The key is stored with the agent and never returned. */

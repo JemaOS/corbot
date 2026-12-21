@@ -6,7 +6,7 @@ import type { ActivityKind, MessageBody, ToolCallBody } from '../types.js';
 import { toolkitInfo } from '../composio.js';
 import { screenForWork, focusScreen } from '../computer.js';
 import { emit } from '../observer/bus.js';
-import { configProvider, engineFor, forgetInterruptedThread, kindOf, restartPrimary, stopEngine, usesLocalModel } from '../engine.js';
+import { accountAi, configProvider, engineFor, forgetInterruptedThread, kindOf, restartPrimary, stopEngine, usesLocalModel } from '../engine.js';
 import { canUse } from '../access.js';
 import { env } from '../env.js';
 import { instructionsFor } from './prompt.js';
@@ -520,10 +520,10 @@ async function runTurn(botId: string, trigger: Trigger) {
       signal: ctrl.signal,
       headers: { 'content-type': 'application/json', accept: 'text/event-stream', ...(engine.key ? { authorization: `Bearer ${engine.key}` } : {}) },
       body: JSON.stringify({
-        model: bot.model || 'hermes-agent',
+        model: bot.model || accountAi(userId).model || 'hermes-agent',
         // Hermes only applies an explicit model when a provider rides along; fall back to the bot's
         // config provider so a per-bot model change is never silently ignored.
-        ...((bot.provider || configProvider(botId)) ? { provider: bot.provider || configProvider(botId) } : {}),
+        ...((bot.provider || accountAi(userId).provider || configProvider(botId)) ? { provider: bot.provider || accountAi(userId).provider || configProvider(botId) } : {}),
         input,
         instructions: await instructionsFor(userId, botId),
         // One engine-side thread per conversation; "New chat" bumps the generation and starts another.
@@ -691,7 +691,7 @@ async function runTurn(botId: string, trigger: Trigger) {
     if (usage) {
       try {
         db.prepare('INSERT INTO turn_usage(id,bot_id,user_id,by_user,model,provider,input_tokens,output_tokens,total_tokens,duration_ms,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-          .run(newId('usg'), botId, userId, trigger.type === 'user' ? trigger.by ?? userId : userId, bot.model ?? usage.model, bot.provider ?? configProvider(botId) ?? null, usage.input, usage.output, usage.total, Date.now() - startedAt, now());
+          .run(newId('usg'), botId, userId, trigger.type === 'user' ? trigger.by ?? userId : userId, bot.model ?? accountAi(userId).model ?? usage.model, bot.provider ?? accountAi(userId).provider ?? configProvider(botId) ?? null, usage.input, usage.output, usage.total, Date.now() - startedAt, now());
       } catch (e: any) {
         console.warn('[usage] could not record this turn', e?.message ?? e);
       }

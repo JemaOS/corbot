@@ -790,11 +790,71 @@ export async function setProviderUrl(botId: string, providerId: string, url: str
   }
 }
 
+// ---------- one AI provider for the whole account ----------
+
+export interface AccountAi { provider: string | null; model: string | null }
+
+/** The provider and model chosen once for this account (null until the person picks one). */
+export function accountAi(userId: string): AccountAi {
+  const r = db.prepare('SELECT provider, model FROM account_ai WHERE user_id=?').get(userId) as any;
+  return { provider: r?.provider || null, model: r?.model || null };
+}
+
+/**
+ * Choose the provider and model every Bot of the account uses. A Bot that had been given a provider
+ * or model of its own loses it here: the new account setting applies to all of them.
+ */
+export function setAccountAi(userId: string, provider?: string | null, model?: string | null): AccountAi {
+  const cur = accountAi(userId);
+  const next: AccountAi = {
+    provider: provider === undefined ? cur.provider : provider || null,
+    model: model === undefined ? cur.model : model || null,
+  };
+  db.prepare('INSERT INTO account_ai(user_id, provider, model, updated_at) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET provider=excluded.provider, model=excluded.model, updated_at=excluded.updated_at')
+    .run(userId, next.provider, next.model, Date.now());
+  db.prepare("UPDATE bots SET provider=NULL, model=NULL, updated_at=? WHERE user_id=? AND COALESCE(kind,'agent') <> 'room'").run(Date.now(), userId);
+  for (const b of db.prepare("SELECT id FROM bots WHERE user_id=? AND COALESCE(kind,'agent') <> 'room'").all(userId) as any[]) optionsCache.delete(b.id);
+  return next;
+}
+
+/**
+ * Give every Bot of the account the sign-in of a provider just done in the main agent home: OAuth
+ * tokens live in auth.json, which each agent home keeps for itself. Entries are copied (never moved),
+ * so a Bot works with a subscription connected once for the account.
+ */
+export function syncProviderAuth(userId: string, provider: string): void {
+  const srcFile = path.join(env.hermesHome, 'auth.json');
+  let src: any;
+  try { src = JSON.parse(fs.readFileSync(srcFile, 'utf8')); } catch { return; }
+  const pEntry = src?.providers?.[provider];
+  const cEntry = src?.credential_pool?.[provider];
+  if (!pEntry && !cEntry) return;
+  const bots = db.prepare("SELECT id FROM bots WHERE user_id=? AND COALESCE(kind,'agent') <> 'room' AND deleted_at IS NULL").all(userId) as any[];
+  for (const b of bots) {
+    const home = engineHome(b.id);
+    if (!home || home === env.hermesHome) continue;
+    try {
+      const file = path.join(home, 'auth.json');
+      let tgt: any = {};
+      try { tgt = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { tgt = { version: 1, providers: {}, credential_pool: {}, updated_at: new Date().toISOString() }; }
+      tgt.version = tgt.version ?? 1;
+      tgt.providers = tgt.providers ?? {};
+      tgt.credential_pool = tgt.credential_pool ?? {};
+      if (pEntry) tgt.providers[provider] = pEntry;
+      if (cEntry) tgt.credential_pool[provider] = cEntry;
+      tgt.updated_at = new Date().toISOString();
+      writePrivate(file, JSON.stringify(tgt, null, 2) + '\n');
+      optionsCache.delete(b.id);
+    } catch { /* this Bot's home stays as it is */ }
+  }
+}
+
 export async function engineInfo(botId: string): Promise<EngineInfo> {
   const b = botRow(botId);
   if (!b) throw new Error('bot not found');
   const kind = engineKind(botId);
-  const base: EngineInfo = { botId, profile: kind === 'primary' ? 'default' : botId, status: 'stopped', error: null, model: b.model ?? null, provider: b.provider ?? null, version: null, providers: [], ownScreen: kind ? ownScreenOn(botId) : false };
+  const acct = accountAi(b.user_id);
+  const base: EngineInfo = { botId, profile: kind === 'primary' ? 'default' : botId, status: 'stopped', error: null, model: b.model ?? acct.model ?? null, provider: b.provider ?? acct.provider ?? null, version: null, providers: [], ownScreen: kind ? ownScreenOn(botId) : false };
   if (!kind) return { ...base, status: 'error', error: 'This bot has no agent.' };
 
   let e: { url: string; key: string };
@@ -833,8 +893,8 @@ export async function engineInfo(botId: string): Promise<EngineInfo> {
     ...base,
     status: 'ready',
     version: typeof health.version === 'string' && health.version !== 'unknown' ? health.version : null,
-    model: b.model ?? data?.model ?? null,
-    provider: b.provider ?? data?.provider ?? null,
+    model: b.model ?? acct.model ?? data?.model ?? null,
+    provider: b.provider ?? acct.provider ?? data?.provider ?? null,
     providers,
   };
 }

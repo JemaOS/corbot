@@ -15,10 +15,12 @@ import { ToolkitLogo } from '../ToolkitLogo';
 import { Glyph } from './glyphs';
 import { ConfirmButton, agoLabel } from './ui';
 import { ClientsSection } from './ClientsSection';
+import { AiProviderSection } from './AiProviderSection';
 
 const SECTIONS: { id: AppSection; label: string }[] = [
   { id: 'general', label: tx('General') },
   { id: 'computer', label: tx('Computer') },
+  { id: 'ai', label: tx('AI provider') },
   { id: 'permissions', label: tx('Permissions') },
   { id: 'apps', label: tx('Connected apps') },
   { id: 'webhooks', label: tx('Webhooks') },
@@ -60,6 +62,7 @@ export function AppSettings() {
         <div className="app-settings__page">
           {section === 'general' && <GeneralSection />}
           {section === 'computer' && <ComputerSection />}
+          {section === 'ai' && <AiProviderSection />}
           {section === 'permissions' && <PermissionsSection />}
           {section === 'apps' && <AppsSection />}
         {section === 'webhooks' && <WebhooksSection />}

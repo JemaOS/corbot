@@ -260,6 +260,16 @@ CREATE TABLE IF NOT EXISTS turn_usage (
 CREATE INDEX IF NOT EXISTS turn_usage_user_created ON turn_usage(user_id, created_at);
 `);
 
+/** The AI provider chosen once for an account: every Bot without a choice of its own uses it. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS account_ai (
+  user_id TEXT PRIMARY KEY,
+  provider TEXT,
+  model TEXT,
+  updated_at INTEGER NOT NULL
+);
+`);
+
 /** Secrets of one account. The value is sealed; nothing here is ever sent back to a client. */
 db.exec(`
 CREATE TABLE IF NOT EXISTS vault_items (
