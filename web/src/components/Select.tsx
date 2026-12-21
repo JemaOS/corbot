@@ -30,6 +30,8 @@ interface Props<T> {
   /** Classes of the button. Default: the small inline look. */
   className?: string;
   disabled?: boolean;
+  /** Extra class on the popup list itself (when a parent wants it styled differently). */
+  listClass?: string;
 }
 
 /** A list longer than this gets a search field. */
@@ -40,7 +42,7 @@ const EDGE = 8;
 
 interface Place { left: number; top: number | null; bottom: number | null; maxHeight: number }
 
-export function Select<T extends string | number>({ label, value, options, onChange, display, className = 'mini-select', disabled }: Props<T>) {
+export function Select<T extends string | number>({ label, value, options, onChange, display, className = 'mini-select', disabled, listClass }: Props<T>) {
   const t = useT();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -164,7 +166,7 @@ export function Select<T extends string | number>({ label, value, options, onCha
       </button>
       {open && createPortal(
         <div
-          ref={pop} className="select-pop"
+          ref={pop} className={`select-pop${listClass ? ` ${listClass}` : ''}`}
           style={place ? { left: place.left, top: place.top ?? undefined, bottom: place.bottom ?? undefined, maxHeight: place.maxHeight } : { left: 0, top: 0, visibility: 'hidden' }}
         >
           {searchable && (

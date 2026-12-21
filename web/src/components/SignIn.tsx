@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Select } from './Select';
+import { useEffect, useMemo, useState } from 'react';
+import { Icon } from './Icon';
+import { Modal } from './modals/Modal';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { api } from '../lib/api';
 import { useT } from '../i18n';
@@ -16,8 +17,14 @@ export function SignIn() {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(() => (new URLSearchParams(location.search).get('login') === 'failed' ? t('Sign-in didn’t finish. Try again.') : null));
-  const [accounts, setAccounts] = useState<{ id: string; name: string; email: string; project: string; kind: 'client' | 'personal' | null }[]>([]);
+  type Account = { id: string; name: string; email: string; project: string; kind: 'client' | 'personal' | null; owner?: boolean };
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [query, setQuery] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [toDelete, setToDelete] = useState<Account | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
+  const loadAccounts = () => api.accounts().then((r) => setAccounts(r.accounts ?? [])).catch(() => undefined);
   useEffect(() => {
     if (!devLogin) return;
     let alive = true;
@@ -25,11 +32,30 @@ export function SignIn() {
     return () => { alive = false; };
   }, [devLogin]);
 
+  const shownAccounts = useMemo(() => {
+    const w = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!w.length) return accounts;
+    return accounts.filter((a) => w.every((x) => `${a.name} ${a.email} ${a.project}`.toLowerCase().includes(x)));
+  }, [accounts, query]);
+
   const pickAccount = async (id: string) => {
     if (!id || busy) return;
     setBusy(true); setError(null);
     try { await api.devAccount(id); await checkAuth(); } catch (err) { setError((err as Error).message); setBusy(false); }
   };
+
+  const deleteAccount = async () => {
+    if (!toDelete || deleting) return;
+    setDeleting(true); setError(null);
+    try {
+      await api.deleteClientAccount(toDelete.id);
+      setToDelete(null);
+      await loadAccounts();
+    } catch (err) { setError((err as Error).message); }
+    finally { setDeleting(false); }
+  };
+
+  const initial = (name: string) => (name.trim().split(/\s+/).map((x) => x[0]).slice(0, 2).join('') || '?').toUpperCase();
 
   const dev = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,32 +78,78 @@ export function SignIn() {
             <GoogleG /> {t('Sign in with Google')}
           </a>
         )}
-        {devLogin && accounts.length > 0 && (
-          <div className="signin__accounts">
-            <Select<string>
-              label={t('Existing account')}
-              value=""
-              display={busy ? t('Signing in…') : t('Sign in to an existing account')}
-              className="text-input signin__select"
-              disabled={busy}
-              options={accounts.map((a) => ({ value: a.id, label: a.name, hint: a.email }))}
-              onChange={(id) => void pickAccount(id)}
-            />
-          </div>
-        )}
         {devLogin && (
-          <form className="signin__dev" onSubmit={dev}>
-            <div className="signin__divider"><span>{t('Sign in or create your client / personal project')}</span></div>
-            <input className="text-input" type="email" placeholder={t('Email')} value={email} onChange={(e) => setEmail(e.target.value)} aria-label={t('Email')} />
-            <input className="text-input" placeholder={t('Name (optional)')} value={name} onChange={(e) => setName(e.target.value)} aria-label={t('Name')} />
-            <button type="submit" className="btn btn--secondary" disabled={busy}>{busy ? t('Signing in…') : t('Continue with email')}</button>
-          </form>
+          <div className="signin__accounts">
+            <div className="signin__section-head">
+              <span>{t('My accounts')}</span>
+              {accounts.length > 6 && (
+                <span className="signin__search">
+                  <Icon name="search" size={13} opacity={0.55} />
+                  <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Search')} aria-label={t('Search')} autoComplete="off" />
+                </span>
+              )}
+            </div>
+            <div className="signin__acc-list" role="list">
+              {shownAccounts.map((a) => (
+                <div key={a.id} className="signin__acc" role="listitem">
+                  <button type="button" className="signin__acc-main" disabled={busy} onClick={() => void pickAccount(a.id)}>
+                    <span className={`signin__acc-avatar${a.kind === 'personal' ? ' is-personal' : ''}`} aria-hidden>{initial(a.name)}</span>
+                    <span className="signin__acc-text">
+                      <span className="signin__acc-name">{a.name}</span>
+                      <span className="signin__acc-mail">{a.email}</span>
+                    </span>
+                    <span className="signin__acc-go">{busy ? t('Signing in…') : t('Sign in')}</span>
+                  </button>
+                  {!a.owner && (
+                    <button type="button" className="signin__acc-del" disabled={busy} onClick={() => setToDelete(a)} aria-label={t('Delete {name}', { name: a.name })} title={t('Delete')}>
+                      <Icon name="trash" size={14} opacity={0.75} />
+                    </button>
+                  )}
+                </div>
+              ))}
+              {shownAccounts.length === 0 && accounts.length > 0 && <div className="signin__acc-empty">{t('No account matches.')}</div>}
+              {accounts.length === 0 && <div className="signin__acc-empty">{t('No account yet. Create a client or personal project below.')}</div>}
+            </div>
+            <button type="button" className={`signin__new${creating ? ' is-open' : ''}`} onClick={() => setCreating(!creating)} aria-expanded={creating}>
+              <Icon name={creating ? 'chev_down' : 'plus'} size={13} opacity={0.7} /> {creating ? t('Create a client or personal project') : t('New account')}
+            </button>
+            {creating && (
+              <form className="signin__dev signin__dev--new" onSubmit={dev}>
+                <p className="signin__new-hint">{t('Your email opens your space: a client project, or a personal one.')}</p>
+                <input className="text-input" type="email" placeholder={t('Email')} value={email} onChange={(e) => setEmail(e.target.value)} aria-label={t('Email')} />
+                <input className="text-input" placeholder={t('Name (optional)')} value={name} onChange={(e) => setName(e.target.value)} aria-label={t('Name')} />
+                <button type="submit" className="btn btn--primary" disabled={busy}>{busy ? t('Signing in…') : t('Continue with email')}</button>
+              </form>
+            )}
+          </div>
         )}
         <GuestSignIn />
         <a className="signin__tour" href="/visite">{t('Take the guided tour')}</a>
         {error && <div className="card__error signin__error">{error}</div>}
         <p className="signin__foot">{t('Your team. Their own computers.')}</p>
       </div>
+      {toDelete && (
+        <Modal onClose={() => !deleting && setToDelete(null)} className="wipe-modal" label={t('Delete {name}', { name: toDelete.name })}>
+          <div className="modal__header">
+            <div className="modal__title">{t('Delete {name} completely', { name: toDelete.name })}</div>
+            <button type="button" className="modal__close" onClick={() => setToDelete(null)} aria-label={t('Close')}><Icon name="close" size={14} opacity={0.68} /></button>
+          </div>
+          <div className="wipe">
+            <div className="wipe__intro">{t('Deleting {name} erases, for good:', { name: toDelete.name })}</div>
+            <ul className="wipe__list">
+              <li>{t('their account ({email}) and every way to sign in to it;', { email: toDelete.email })}</li>
+              <li>{t('their project and all its Bots, with their conversations, files and library;')}</li>
+              <li>{t('what their Bots remember: memories, skills, routines and tasks;')}</li>
+              <li>{t('their Bots’ computers, screens, browser profiles and connected apps.')}</li>
+            </ul>
+            <div className="wipe__warning">{t('This cannot be undone. The person will have to start from scratch with a new account if they come back.')}</div>
+            <div className="modal__footer">
+              <button type="button" className="cfg-btn cfg-btn--secondary" onClick={() => setToDelete(null)} disabled={deleting}>{t('Cancel')}</button>
+              <button type="button" className="cfg-btn cfg-btn--danger" onClick={() => void deleteAccount()} disabled={deleting}>{deleting ? t('Deleting…') : t('Yes, delete completely')}</button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

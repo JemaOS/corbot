@@ -97,6 +97,16 @@ export interface Workflow {
   triggers: WorkflowTrigger[];
   lastRun: { status: string; error: string | null; created_at: number } | null;
 }
+export interface ServerResources {
+  at: number;
+  host: { name: string; platform: string; arch: string; uptimeSeconds: number };
+  node: { version: string; memory: number; uptimeSeconds: number };
+  cpu: { model: string; cores: number; percent: number | null; load: { one: number; five: number; fifteen: number } };
+  memory: { total: number; used: number; free: number; swapTotal: number; swapFree: number };
+  disks: { key: string; label: string; dir: string; total: number; free: number; used: number }[];
+  gpu: { model: string | null; driver: string | null; vramTotal: number | null; vramUsed: number | null; utilization: number | null; temperature: number | null; live: boolean };
+}
+
 export interface WorkflowRunStep { id: string; position: number; status: string; output: string | null; error: string | null; startedAt: number; endedAt: number | null }
 export interface WorkflowRun { id: string; status: string; source: string; error: string | null; createdAt: number; updatedAt: number; steps: WorkflowRunStep[] }
 export interface WorkflowVersion { version: number; createdAt: number; snapshot: { name: string; description: string; steps: { kind: string; prompt: string }[]; fields: WorkflowField[]; triggers: WorkflowTrigger[] } }
@@ -118,12 +128,16 @@ export const api = {
   openGate: (password: string) => req<{ ok: true }>('POST', '/auth/gate', { password }),
   devLogin: (email: string, name?: string) => req<{ ok: true }>('POST', '/auth/dev', { email, name }),
   /** Existing accounts, for the local sign-in list. Empty when dev sign-in is off. */
-  accounts: () => req<{ accounts: { id: string; name: string; email: string; project: string; kind: 'client' | 'personal' | null }[] }>('GET', '/auth/accounts'),
+  accounts: () => req<{ accounts: { id: string; name: string; email: string; project: string; kind: 'client' | 'personal' | null; owner?: boolean }[] }>('GET', '/auth/accounts'),
   devAccount: (id: string) => req<{ ok: true }>('POST', '/auth/dev-account', { id }),
+  /** Delete an account completely from the local sign-in list. */
+  deleteClientAccount: (id: string) => req<{ ok: true }>('DELETE', `/auth/accounts/${id}`),
   logout: () => req<{ ok: true }>('POST', '/auth/logout'),
   /** Someone who accepted an invitation comes back with the email or the name they gave then. */
   guestLogin: (identifier: string) => req<{ ok: true }>('POST', '/auth/guest', { identifier }),
   version: () => req<{ current: string; latest: string | null; updateAvailable: boolean; url: string | null; updating: boolean }>('GET', '/version'),
+  /** The machine running Corbot: CPU, memory, disks and graphics card. */
+  resources: () => req<ServerResources>('GET', '/resources'),
   update: () => req<{ ok: true }>('POST', '/update'),
 
   bots: () => req<{ bots: Bot[]; live: LiveState[] }>('GET', '/bots'),

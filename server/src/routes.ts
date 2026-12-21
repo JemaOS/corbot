@@ -42,6 +42,7 @@ import { registerBotSettings } from './bot-settings.js';
 import { registerRoutines } from './routine-routes.js';
 import { accessRules, createHook, deleteHook, listHooks, setAccess } from './app-access.js';
 import { registerDiagnostics } from './diagnostics.js';
+import { registerResources } from './resources.js';
 import { threadsPage } from './threads-page.js';
 import { registerMail } from './mail.js';
 import { priceOf, turnCost } from './prices.js';
@@ -149,6 +150,7 @@ api.get('/auth/accounts', (c) => {
       email: r.email,
       project: r.project ?? '',
       kind: r.kind === 'personal' ? 'personal' : r.kind === 'client' ? 'client' : null,
+      owner: !!env.ownerEmail && String(r.email).toLowerCase() === env.ownerEmail.toLowerCase(),
     })),
   });
 });
@@ -162,6 +164,17 @@ api.post('/auth/dev-account', async (c) => {
   const u = id ? (db.prepare('SELECT id FROM users WHERE id=?').get(id) as any) : null;
   if (!u) return c.json({ error: 'not found' }, 404);
   createSession(c, u.id);
+  return c.json({ ok: true });
+});
+
+/** Delete an existing account completely from the local sign-in list (never the owner's own account). */
+api.delete('/auth/accounts/:id', async (c) => {
+  if (!env.devLogin) return c.json({ error: 'disabled' }, 403);
+  if (!hasGate(c)) return c.json({ error: 'gate' }, 403);
+  const target = db.prepare('SELECT id, email FROM users WHERE id=?').get(c.req.param('id')) as any;
+  if (!target) return c.json({ error: 'not found' }, 404);
+  if (env.ownerEmail && String(target.email).toLowerCase() === env.ownerEmail.toLowerCase()) return c.json({ error: 'The owner\'s account cannot be deleted here.' }, 403);
+  await destroyAccount(target.id);
   return c.json({ ok: true });
 });
 
@@ -319,6 +332,7 @@ registerThreads(api, usableBot);
 registerBotSettings(api, usableBot);
 registerRoutines(api);
 registerDiagnostics(api);
+registerResources(api);
 registerMail(api);
 
 api.get('/bots', (c) => c.json({ bots: listBots(c.get('user').id), live: allLive(c.get('user').id) }));

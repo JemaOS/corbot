@@ -18,10 +18,12 @@ import { ClientsSection } from './ClientsSection';
 import { AiProviderSection } from './AiProviderSection';
 import { VoiceEngineSection } from './VoiceEngineSection';
 import { MemorySection } from './MemorySection';
+import { ServerSection } from './ServerSection';
 
 const SECTIONS: { id: AppSection; label: string }[] = [
   { id: 'general', label: tx('General') },
   { id: 'computer', label: tx('Computer') },
+  { id: 'server', label: tx('Server') },
   { id: 'ai', label: tx('AI provider') },
   { id: 'voice', label: tx('Voice') },
   { id: 'memory', label: tx('Memory') },
@@ -66,6 +68,7 @@ export function AppSettings() {
         <div className="app-settings__page">
           {section === 'general' && <GeneralSection />}
           {section === 'computer' && <ComputerSection />}
+          {section === 'server' && <ServerSection />}
           {section === 'ai' && <AiProviderSection />}
           {section === 'voice' && <VoiceEngineSection />}
           {section === 'memory' && <MemorySection />}

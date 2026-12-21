@@ -267,9 +267,41 @@
 .invite-modal__label { font-size: 12px; color: var(--color-text-tertiary); }
 .invite-modal__hint { font-size: 12px; line-height: 18px; color: var(--color-text-tertiary); }
 
-/* existing accounts on the sign-in screen: one dropdown that signs straight into the picked account */
-.signin__accounts { width: 100%; margin-top: 16px; }
-.signin__select { width: 100%; justify-content: space-between; gap: 8px; padding: 0 12px; height: 40px; border-radius: 10px; font-size: 14px; line-height: 20px; text-align: left; }
-.signin__select .select__value { flex: 1 1 auto; }
-.signin__select.select--placeholder { color: var(--color-text-secondary); }
-.signin__accounts + .signin__dev { margin-top: 14px; }
+
+
+
+/* ---------- Sign-in: the list of accounts of this server, inside the card ---------- */
+.signin__accounts { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 18px; }
+.signin__section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.2px; color: var(--color-text-secondary); }
+.signin__search { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; height: 26px; border-radius: 8px; background: var(--color-bg-tertiary); }
+.signin__search input { width: 110px; border: 0; outline: none; background: transparent; color: var(--color-text-primary); font: inherit; font-size: 12px; font-weight: 400; }
+.signin__acc-list { display: flex; flex-direction: column; gap: 2px; max-height: 232px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; margin: 0 -4px; padding: 2px 4px; }
+.signin__acc { display: flex; align-items: center; gap: 2px; border-radius: 12px; }
+.signin__acc:hover { background: var(--color-bg-hover); }
+.signin__acc-main { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; padding: 6px 6px; border: 0; background: transparent; border-radius: 12px; text-align: left; cursor: pointer; }
+.signin__acc-main:disabled { opacity: 0.6; cursor: default; }
+.signin__acc-avatar { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; background: var(--color-bot-blue); color: #FFFFFF; font-size: 12px; font-weight: 600; letter-spacing: 0.2px; }
+.signin__acc-avatar.is-personal { background: var(--color-bot-purple); }
+.signin__acc-text { display: flex; flex-direction: column; gap: 0; flex: 1 1 auto; min-width: 0; }
+.signin__acc-name { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.signin__acc-mail { font-size: 11px; line-height: 15px; color: var(--color-text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.signin__acc-go { flex-shrink: 0; padding: 3px 9px; border-radius: var(--radius-full); background: var(--color-bg-tertiary); font-size: 11px; line-height: 16px; color: var(--color-text-secondary); opacity: 0; transition: opacity 0.12s ease; }
+.signin__acc:hover .signin__acc-go, .signin__acc:focus-within .signin__acc-go { opacity: 1; }
+.signin__acc-del { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex-shrink: 0; border: 0; border-radius: 8px; background: transparent; color: var(--color-text-tertiary); cursor: pointer; opacity: 0; transition: opacity 0.12s ease; }
+.signin__acc:hover .signin__acc-del, .signin__acc:focus-within .signin__acc-del { opacity: 1; }
+.signin__acc-del:hover { background: var(--color-danger-bg); color: var(--color-danger-text); }
+.signin__acc-empty { padding: 10px 6px; font-size: 12px; line-height: 17px; color: var(--color-text-tertiary); text-align: center; }
+.signin__new { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; border-radius: 10px; border: 0.5px solid var(--color-border-secondary); background: transparent; font-size: 13px; line-height: 18px; color: var(--color-text-primary); cursor: pointer; }
+.signin__new:hover { background: var(--color-bg-hover); }
+.signin__new.is-open { background: var(--color-bg-tertiary); border-color: transparent; }
+.signin__dev--new { margin-top: 4px; padding: 12px; border-radius: 12px; background: var(--color-bg-subtle, var(--color-bg-tertiary)); gap: 8px; }
+.signin__new-hint { margin: 0 0 2px; font-size: 12px; line-height: 17px; color: var(--color-text-secondary); }
+.signin__dev { margin-top: 16px; }
+@media (pointer: coarse) {
+  .signin__acc-go, .signin__acc-del { opacity: 1; }
+  .signin__acc-del { width: 34px; height: 34px; }
+  .signin__acc-list { max-height: 300px; }
+}
+@media (max-width: 420px) {
+  .signin__acc-go { display: none; }
+}
