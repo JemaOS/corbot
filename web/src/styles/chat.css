@@ -15,7 +15,12 @@
   pointer-events: none;
 }
 .chat__header > * { pointer-events: auto; }
-.chat__pill-anchor { position: relative; min-width: 0; max-width: 100%; display: flex; justify-content: center; }
+/* Fixed columns even when the menu button is hidden (wide screens): every item keeps its own column,
+   so a long Bot name shrinks (ellipsis) instead of pushing the buttons over it, and the buttons can
+   never slide left over the name. */
+.chat__header > .nav-btn { grid-column: 1; }
+.chat__pill-anchor { grid-column: 2; position: relative; min-width: 0; max-width: 100%; display: flex; justify-content: center; }
+.chat__header-right { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 8px; }
 .chat__pill {
   display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0;
   padding: 7.5px 13.5px 7.5px 7.5px; border-radius: var(--radius-full);
@@ -24,7 +29,6 @@
 }
 .chat__pill:hover { background: var(--color-bg-elevated-hover); }
 .chat__pill-name { min-width: 0; flex: 0 1 auto; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; color: var(--color-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chat__header-right { justify-self: end; display: flex; align-items: center; gap: 8px; }
 .share-btn {
   height: 36px; padding: 8px 16px; border-radius: var(--radius-full);
   background: var(--color-bg-pane); border: 1px solid var(--color-border-tertiary);
@@ -270,6 +274,14 @@
   max-height: 200px; display: block;
 }
 .composer__input::placeholder { color: var(--color-text-quaternary); opacity: 1; }
+/* The hint is drawn over the field so a long Bot name stays on one line and ends with an ellipsis,
+   as a native textarea placeholder would wrap and be cut in the middle of its second line. */
+.composer__field { position: relative; display: flex; flex: 1 1 0; min-width: 0; }
+.composer__placeholder {
+  position: absolute; left: 0; right: 0; top: 12px; pointer-events: none; user-select: none;
+  font-size: 14px; line-height: 20px; letter-spacing: 0.14px; color: var(--color-text-quaternary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .composer__cta {
   display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
   background: var(--bot-action, var(--color-primary)); color: var(--bot-on-action, #FFFFFF); flex-shrink: 0; transition: background-color 120ms, transform 120ms;

@@ -158,12 +158,10 @@ body { overscroll-behavior: none; }
   .sidebar.is-collapsed ~ .app__backdrop--details { left: calc(88px + var(--safe-l)); }
 }
 
-/* chat column too narrow for a centred pill beside the buttons: put the header in one row
-   (menu button on phones) · bot pill · details + share */
+/* fold cover screens and tablets: tighter header gaps (the columns stay the same as on wide screens) */
 @media (max-width: 899.98px) {
-  .chat__header { justify-content: space-between; gap: 8px; padding: 0 8px; }
-  .chat__pill-anchor { flex: 0 1 auto; max-width: 100%; margin: 0 auto; }
-  .chat__header-right { position: static; flex-shrink: 0; gap: 6px; }
+  .chat__header { gap: 6px; padding: 0 8px; }
+  .chat__header-right { gap: 6px; }
 }
 
 /* =====================================================================
@@ -204,7 +202,6 @@ body { overscroll-behavior: none; }
   .vcall { width: 100%; }
   .bubble__time { display: none; } /* shown on hover only; there is no room beside a full-width bubble */
   .empty-chat { padding: 24px 16px; }
-  .composer__input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .tasks-view__header { padding-left: 8px; padding-right: 12px; gap: 8px; }
   .tasks-view__title { margin-right: auto; }
@@ -386,6 +383,7 @@ body { overscroll-behavior: none; }
   .composer__plus-anchor, .composer__right { padding: 4px 0; }
   .composer { padding: 0 4px; }
   .composer__input { padding: 13px 0; line-height: 22px; }
+  .composer__placeholder { font-size: 16px; line-height: 22px; top: 13px; }
   .screen__seg-btn, .screen__pill-btn { height: 36px; }
   .screen__pill-icon { width: 36px; height: 36px; }
   .details__top { height: 64px; }

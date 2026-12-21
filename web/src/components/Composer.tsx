@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Attachment, Bot, MessageBody, Row } from '@shared/types';
 import { api } from '../lib/api';
-import { displayName, useStore } from '../store';
+import { useStore } from '../store';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
 import { endCall, isCallActive, startCall, useVoice } from '../voice/call';
@@ -179,12 +179,13 @@ export function Composer({ bot, running, reply, onCancelReply }: { bot: Bot; run
               />
             )}
           </span>
+          <span className="composer__field">
+            {!text && <span className="composer__placeholder" aria-hidden>{t('Message {name}', { name: bot.name })}</span>}
           <textarea
             ref={ref}
             className="composer__input"
             rows={1}
             value={text}
-            placeholder={t('Message {name}', { name: displayName(bot) })}
             onChange={(e) => setText(e.target.value)}
             onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }}
             onKeyDown={(e) => {
@@ -192,6 +193,7 @@ export function Composer({ bot, running, reply, onCancelReply }: { bot: Bot; run
             }}
             aria-label={t('Message {name}', { name: bot.name })}
           />
+          </span>
         </div>
         <div className="composer__right">
           <button
