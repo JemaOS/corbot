@@ -642,14 +642,14 @@ const ALL_TOOLS: ToolDef[] = [
   },
   {
     name: 'request_app_connection',
-    description: 'Ask the user to connect an app (e.g. gmail, googlecalendar, slack, github, notion, linear) so you can use it. Use the Composio toolkit slug.',
+    description: 'Ask the user to connect an app (e.g. gmail, googlecalendar, slack, github, notion, linear, vercel) so you can use it: the app card with its logo, description and an Authorize button appears in the chat. Use the Composio toolkit slug (COMPOSIO_SEARCH_TOOLS finds it when unsure).',
     parameters: obj({ toolkit: { type: 'string' }, reason: { type: 'string' } }, ['toolkit', 'reason']),
     activity: 'connecting_service',
     label: 'Using a connected app',
     impl: async (a, ctx) => {
       const info = await toolkitInfo(String(a.toolkit).toLowerCase());
-      if (!info) return { output: `Unknown toolkit "${a.toolkit}". Use COMPOSIO_SEARCH_TOOLS to find the right toolkit slug.` };
-      appendRow(ctx.botId, 'card', { type: 'card', card: 'connect', toolkit: info.slug, toolkitName: info.name, logo: info.logo, reason: a.reason, status: 'pending' });
+      if (!info) return { output: `Unknown toolkit "${a.toolkit}". COMPOSIO_SEARCH_TOOLS may give the right slug; if the service is not on Composio at all, sign in on its website yourself in your browser (Vault: list_secrets and fill_secret) instead of asking for a card.` };
+      appendRow(ctx.botId, 'card', { type: 'card', card: 'connect', toolkit: info.slug, toolkitName: info.name, logo: info.logo, description: info.description, reason: a.reason, status: 'pending' });
       return { output: `Asked the user to connect ${info.name}. Stop here; you'll be told when it's connected.`, endTurn: true };
     },
   },

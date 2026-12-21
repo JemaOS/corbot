@@ -1548,6 +1548,9 @@ const dict: Record<string, string> = {
   "In the cloud": "Na nuvem",
   "Where dictation is recognised and how answers sound. The local models run on this computer; xAI works in the cloud. Voice calls still use xAI in real time.": "Onde o ditado é reconhecido e como as respostas soam. Os modelos locais correm neste computador; a xAI funciona na nuvem. As chamadas de voz continuam a usar a xAI em tempo real.",
   "Read aloud": "Ler em voz alta",
+  "Authorize": "Autorizar",
+  "Enlarge": "Ampliar",
+  "HTML preview": "Pré-visualização HTML",
 };
 
 export default dict;

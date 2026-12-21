@@ -131,6 +131,8 @@ export type CardBody =
       toolkit: string;
       toolkitName: string;
       logo?: string;
+      /** What the app does, from the catalogue ("Search, read, draft, and manage email."). */
+      description?: string;
       reason: string;
       status: 'pending' | 'connected' | 'skipped';
     }

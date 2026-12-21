@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Bot, Row } from '@shared/types';
-import { api } from '../lib/api';
+import { api, openPopup } from '../lib/api';
 import { useT } from '../i18n';
 import { useStore } from '../store';
 import '../styles/config.css';
@@ -9,7 +9,7 @@ import '../styles/config.css';
 type Item =
   | { kind: 'approval'; seq: number; approvalId: string; title: string; detail: string }
   | { kind: 'question'; seq: number; question: string; options: string[] }
-  | { kind: 'connect'; seq: number; toolkitName: string; reason: string };
+  | { kind: 'connect'; seq: number; toolkit: string; toolkitName: string; reason: string };
 
 function pendingItems(rows: Row[]): Item[] {
   const out: Item[] = [];
@@ -18,7 +18,7 @@ function pendingItems(rows: Row[]): Item[] {
     if (r.kind !== 'card' || b.type !== 'card' || b.status !== 'pending') continue;
     if (b.card === 'approval') out.push({ kind: 'approval', seq: r.seq, approvalId: b.approvalId, title: b.title, detail: b.detail });
     else if (b.card === 'question') out.push({ kind: 'question', seq: r.seq, question: b.question, options: b.options });
-    else if (b.card === 'connect') out.push({ kind: 'connect', seq: r.seq, toolkitName: b.toolkitName, reason: b.reason });
+    else if (b.card === 'connect') out.push({ kind: 'connect', seq: r.seq, toolkit: b.toolkit, toolkitName: b.toolkitName, reason: b.reason });
   }
   return out.sort((x, y) => x.seq - y.seq);
 }
@@ -32,12 +32,27 @@ export function AttentionBar({ bot }: { bot: Bot }) {
   const t = useT();
   const transcript = useStore((s) => s.transcripts[bot.id]);
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const connectionsVersion = useStore((s) => s.connectionsVersion);
   const items = transcript ? pendingItems(Object.values(transcript.bySeq)) : [];
   const first = items[0];
+  useEffect(() => { setWaiting(false); }, [connectionsVersion]);
 
   const run = async (job: () => Promise<unknown>) => {
     setBusy(true);
     try { await job(); } catch { /* the card stays and can be answered again */ }
+    setBusy(false);
+  };
+
+  // A popup must be opened in the same gesture as the click, before the request: it is then sent to the sign-in page.
+  const authorize = (it: Extract<Item, { kind: 'connect' }>) => async () => {
+    const popup = openPopup('about:blank');
+    setBusy(true);
+    try {
+      const { redirectUrl } = await api.connect(it.toolkit, bot.id, it.seq);
+      if (popup) popup.location.href = redirectUrl; else window.open(redirectUrl, '_blank');
+      setWaiting(true);
+    } catch { popup?.close(); }
     setBusy(false);
   };
 
@@ -49,7 +64,7 @@ export function AttentionBar({ bot }: { bot: Bot }) {
     ]
     : first.kind === 'question'
       ? first.options.map((o) => () => void run(() => api.answer(bot.id, first.seq, o)))
-      : [() => void run(() => api.dismiss(bot.id, first.seq))];
+      : [() => void authorize(first)(), () => void run(() => api.dismiss(bot.id, first.seq))];
 
   useEffect(() => {
     if (!first || busy) return;
@@ -100,7 +115,10 @@ export function AttentionBar({ bot }: { bot: Bot }) {
           <button key={o} type="button" className="attn__btn" onClick={actions[i]} disabled={busy}><kbd>{i + 1}</kbd> {o}</button>
         ))}
         {first.kind === 'connect' && (
-          <button type="button" className="attn__btn" onClick={actions[0]} disabled={busy}><kbd>1</kbd> {t('Skip')}</button>
+          <>
+            <button type="button" className="attn__btn attn__btn--primary" onClick={actions[0]} disabled={busy}><kbd>1</kbd> {waiting ? t('Waiting for sign-in…') : t('Authorize')}</button>
+            <button type="button" className="attn__btn" onClick={actions[1]} disabled={busy}><kbd>2</kbd> {t('Skip')}</button>
+          </>
         )}
       </div>
     </div>

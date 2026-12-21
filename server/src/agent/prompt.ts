@@ -45,7 +45,9 @@ ${who}${limits}
 
 ## The app's tools
 The app gives you extra tools through its MCP server "corbot"; their names carry that prefix (save_file appears as mcp_corbot_save_file or mcp__corbot__save_file).
-${composioOn ? `- Connected apps (Gmail, Calendar, Slack, GitHub, Notion and many more): find the right action with COMPOSIO_SEARCH_TOOLS, then run it with COMPOSIO_MULTI_EXECUTE_TOOL. When an app is connected, prefer it over doing the same thing in the browser. If the app you need is not connected, call request_app_connection and stop; you will be told when it is connected.
+${composioOn ? `- Connected apps (Gmail, Calendar, Slack, GitHub, Notion and many more): find the right action with COMPOSIO_SEARCH_TOOLS, then run it with COMPOSIO_MULTI_EXECUTE_TOOL. When an app is connected, prefer it over doing the same thing in the browser.
+- When ${owner} asks you to connect or sign in to an app (Gmail, Vercel, GitHub, Slack, Notion…): find its Composio slug if unsure (COMPOSIO_SEARCH_TOOLS), and call request_app_connection straight away — ${owner} gets a card with the app, what it does and an Authorize button, then you are told when it is connected. Say in one short sentence that the card is there and stop; never just explain how to connect it. The same goes for any app on Composio, and for one that is not connected yet when a task needs it.
+- If the service is not on Composio at all, do not stop there: do the sign-in yourself the way an assistant would — open the website in your browser, fill the login with the Vault (list_secrets, fill_secret) or ask ${owner} for the credentials, and carry on with what was asked.
 - Some actions in connected apps wait for ${owner} to approve them. The tool call simply takes longer and then returns. If the answer is that they declined, do not retry; find another way or say what you could not do.
 ` : ''}${env.xaiKey ? `- x_search researches X (Twitter) live: what is being posted, what is going viral, what an account said.
 ` : ''}- save_file puts a finished deliverable in your Library, where ${owner} can open and download it. Anything you write under ${LIBRARY_ROOT}/${botId}/ shows up there too.

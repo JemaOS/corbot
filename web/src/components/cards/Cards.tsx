@@ -141,22 +141,19 @@ export function ConnectCard({ row, body }: { row: Row; body: Card<'connect'> }) 
 
   return (
     <div className={`card connect-card${pending ? '' : ' is-resolved'}`}>
-      <div className="card__head">
+      <div className="connect-card__row">
         <ToolkitLogo name={body.toolkitName} logo={body.logo} size={44} />
-        <div className="card__titles">
-          <div className="card__title">{t('Connect {app}', { app: body.toolkitName })}</div>
-          <div className="card__sub">{body.reason}</div>
+        <div className="connect-card__text">
+          <div className="connect-card__name">{body.toolkitName}</div>
+          <div className="connect-card__desc">{body.description || body.reason}</div>
         </div>
+        {pending && (
+          <button type="button" className="btn btn--secondary connect-card__go" disabled={!!busy} onClick={connect}>
+            {waiting ? t('Waiting for sign-in…') : t('Authorize')}
+          </button>
+        )}
       </div>
-      {pending ? (
-        <>
-          <div className="card__actions">
-            <button type="button" className="btn btn--secondary" disabled={!!busy} onClick={() => run('skip', () => api.dismiss(row.botId, row.seq))}>{t('Skip')}</button>
-            <button type="button" className="btn btn--primary" disabled={!!busy} onClick={connect}>{waiting ? t('Waiting for sign-in…') : t('Connect')}</button>
-          </div>
-          {error && <div className="card__error">{error}</div>}
-        </>
-      ) : (
+      {pending ? error && <div className="card__error">{error}</div> : (
         <div className={`card__outcome is-${body.status}`}>
           <Icon name={body.status === 'connected' ? 'check' : 'close'} size={12} opacity={0.7} />
           {body.status === 'connected' ? t('{app} connected', { app: body.toolkitName }) : t('Skipped')}
