@@ -360,15 +360,20 @@ function serveThumb(thumb: string): Response {
 }
 
 /** Serves a file for the built-in viewer: inline, with a type that cannot run code, and with ranges. */
-function servePreview(file: string, name: string, download: boolean, range: string | null): Response {
+function servePreview(file: string, name: string, download: boolean, range: string | null, html = false): Response {
   const x = ext(name);
   const size = fs.statSync(file).size;
-  const type = download ? 'application/octet-stream' : (INLINE_TYPE[x] ?? 'text/plain; charset=utf-8');
+  const isHtml = html && (x === 'html' || x === 'htm' || x === 'xhtml');
+  const type = download ? 'application/octet-stream' : isHtml ? 'text/html; charset=utf-8' : (INLINE_TYPE[x] ?? 'text/plain; charset=utf-8');
   const headers: Record<string, string> = {
     'content-type': type,
     'x-content-type-options': 'nosniff',
-    // A file is never a page: no script, no network, no framing.
-    'content-security-policy': "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox",
+    // An ordinary file is never a page: no script, no network, no framing. An HTML preview may run
+    // its own scripts, but only inside an opaque sandboxed origin (no cookies, no parent access),
+    // so opening its URL directly stays harmless too.
+    'content-security-policy': isHtml
+      ? 'sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-pointer-lock'
+      : "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox",
     'cache-control': 'private, max-age=60',
     'accept-ranges': 'bytes',
   };
@@ -430,6 +435,17 @@ export function registerLibrary(api: Hono<AuthVars>, listBots: (userId: string) 
     const thumb = await makeThumb(file, w);
     if (!thumb) return servePreview(file, rel.split('/').pop()!, false, null);
     return serveThumb(thumb);
+  });
+
+  /** HTML preview for the chat's live frame: scripts allowed in a sandboxed, cookie-less origin. */
+  api.get('/library/file/preview', (c) => {
+    const userId = c.get('user').id;
+    const botId = c.req.query('botId') ?? '';
+    const rel = safeRel(c.req.query('path'));
+    if (!rel || !own(userId, botId)) return c.json({ error: 'not found' }, 404);
+    const file = resolveFile(botId, rel);
+    if (!file) return c.json({ error: 'not found' }, 404);
+    return servePreview(file, rel.split('/').pop()!, false, c.req.header('range') ?? null, true);
   });
 
   api.get('/library/file', (c) => {

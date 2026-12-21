@@ -1598,6 +1598,8 @@ const dict: Record<string, string> = {
   "Parakeet finds the spoken language itself and dictates fast. If it writes the wrong language, select your language here; you can then turn on Whisper large-v3 turbo ({size}) below to hear only that language. Its text shows only after you stop.": "Parakeet trouve lui-même la langue parlée et dicte vite. S’il écrit la mauvaise langue, choisissez votre langue ici ; vous pouvez ensuite activer Whisper large-v3 turbo ({size}) ci-dessous pour n’entendre que cette langue. Son texte n’apparaît qu’après l’arrêt.",
   "Use Whisper for the chosen language": "Utiliser Whisper pour la langue choisie",
   "Parakeet stays fast. Whisper listens only in the chosen language and takes about two seconds for a sentence.": "Parakeet reste rapide. Whisper n’écoute que la langue choisie et prend environ deux secondes pour une phrase.",
+  "The file is large; only the beginning is shown.": "Le fichier est volumineux ; seul le début est affiché.",
+  "The code could not be loaded.": "Le code n’a pas pu être chargé.",
 };
 
 export default dict;

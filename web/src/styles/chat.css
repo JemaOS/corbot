@@ -471,3 +471,20 @@
   .artifact--expanded .artifact__frame { min-height: 0; height: auto; }
   .artifact__diagram { padding: 14px 8px; min-height: 200px; }
 }
+
+/* ---------- Pictures and HTML files of a message ---------- */
+.image-card { margin: 0; display: flex; flex-direction: column; gap: 6px; max-width: 100%; }
+.image-card__btn { display: block; padding: 0; border: 0; background: var(--color-bg-pane); border-radius: 12px; overflow: hidden; cursor: zoom-in; max-width: 100%; box-shadow: var(--color-border-secondary) 0 0 0 0.5px inset; }
+.image-card__img { display: block; max-width: 100%; max-height: 360px; width: auto; height: auto; object-fit: contain; }
+.image-card__cap { display: flex; align-items: center; gap: 4px; max-width: 100%; }
+.image-card__name { margin-right: auto; font-size: 12px; line-height: 16px; color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bubble.is-user .image-card__name { color: #FFFFFFA8; }
+.image-modal { width: min(1200px, 94vw); max-height: 92vh; padding: 0; overflow: hidden; display: flex; }
+.image-modal__body { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; max-height: 92vh; background: var(--color-bg-pane); }
+.image-modal__img { display: block; max-width: 100%; max-height: 92vh; object-fit: contain; }
+.image-modal__close { position: absolute; top: 10px; right: 10px; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: var(--color-bg-pane); box-shadow: var(--color-border-secondary) 0 0 0 0.5px inset; color: var(--color-text-primary); }
+.bubble-wrap.has-html { width: 100%; max-width: 760px; }
+.bubble.has-html { width: 100%; max-width: 100%; }
+.bubble__files--html { width: 100%; align-items: stretch; }
+.bubble.is-user .bubble__files--html { align-items: stretch; }
+.bubble__files--html .artifact { margin: 0; width: 100%; }

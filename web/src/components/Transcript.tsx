@@ -12,6 +12,8 @@ import { ThinkingBlock } from './ActivityLine';
 import { CardRow } from './cards/Cards';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
+import { HtmlFileArtifact } from './HtmlArtifact';
+import { Modal } from './modals/Modal';
 import { AnchoredMenu, anchorOf, type Anchor } from './AnchoredMenu';
 import { ThreadTabs } from './ThreadTabs';
 import { previewVoice } from '../voice/call';
@@ -42,7 +44,7 @@ function buildItems(rows: Row[]): Item[] {
     }
     if (last?.kind === 'steps' && last.endTs === null) last.endTs = row.createdAt;
     if (b.type === 'message') {
-      if (b.deleted || (!b.text && !b.streaming)) continue;
+      if (b.deleted || (!b.text && !b.streaming && !b.attachments?.length)) continue;
       const side = b.role === 'user' && (!b.from || b.from.kind === 'voice') ? 'right' : 'left';
       const sender = b.from ? `${b.from.kind}:${b.from.id}` : b.role;
       const lastRow = last?.kind === 'group' ? last.rows[last.rows.length - 1] : null;
@@ -122,6 +124,61 @@ function shortFileName(name: string, max = 22): string {
   return `${stem.slice(0, head)}…${stem.slice(-tail)}${ext}`;
 }
 
+const IMAGE_RE = /\.(png|jpe?g|webp|gif|avif|bmp|svg)$/i;
+const HTML_RE = /\.(html?|xhtml)$/i;
+
+/** A path the Bot wrote on its computer, as a path inside its Library (or null when it is elsewhere). */
+function libraryPath(botId: string, raw: string): string | null {
+  let p = raw.trim().replace(/^file:\/\//i, '').replace(/^["']|["']$/g, '');
+  const prefix = `/root/corbot/files/${botId}/`;
+  if (p.startsWith(prefix)) p = p.slice(prefix.length);
+  else if (p.startsWith('/')) return null;
+  p = p.replace(/^\.\//, '');
+  return p || null;
+}
+
+/** Lines "MEDIA:/absolute/path" (the agent engine's way of handing over a picture or page) become media items. */
+function parseMedia(text: string, botId: string): { text: string; media: { name: string; path: string }[] } {
+  const media: { name: string; path: string }[] = [];
+  const kept: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\s*MEDIA:\s*(.+?)\s*$/.exec(line);
+    const rel = m ? libraryPath(botId, m[1]) : null;
+    if (rel) media.push({ name: rel.split('/').pop() || rel, path: rel });
+    else kept.push(line);
+  }
+  return { text: kept.join('\n').trim(), media };
+}
+
+/** A picture of a message, shown in the thread and enlarged in a dialog on click. */
+function ImageCard({ botId, name, path: rel }: { botId: string; name: string; path: string }) {
+  const t = useT();
+  const [big, setBig] = useState(false);
+  const base = `/api/library/file?botId=${encodeURIComponent(botId)}&path=${encodeURIComponent(rel)}`;
+  return (
+    <>
+      <figure className="image-card">
+        <button type="button" className="image-card__btn" onClick={() => setBig(true)} aria-label={`${t('Enlarge')} ${name}`} title={t('Enlarge')}>
+          <img className="image-card__img" src={base} alt={name} loading="lazy" />
+        </button>
+        <figcaption className="image-card__cap">
+          <span className="image-card__name" title={name}>{shortFileName(name)}</span>
+          <a className="file-card__act" href={`${base}&download=1`} download={name} aria-label={t('Download')} title={t('Download')}><Icon name="download" size={15} opacity={0.62} /></a>
+          <a className="file-card__act" href={base} target="_blank" rel="noreferrer" aria-label={t('Open')} title={t('Open')}><Icon name="external" size={15} opacity={0.62} /></a>
+        </figcaption>
+      </figure>
+      {big && (
+        <Modal onClose={() => setBig(false)} className="image-modal" label={name}>
+          <div className="image-modal__body">
+            <img className="image-modal__img" src={base} alt={name} />
+            <button type="button" className="image-modal__close" onClick={() => setBig(false)} aria-label={t('Close')}><Icon name="close" size={14} opacity={0.8} /></button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 /** A file of a message: icon, name, size, Download and Open (the built-in viewer's inline copy). */
 function FileCard({ botId, name, path: rel, size }: { botId: string; name: string; path: string; size: number }) {
   const t = useT();
@@ -149,19 +206,34 @@ const Bubble = memo(function Bubble({ row, side, pos, meta, onReply, onJump }: {
   const b = row.body as MessageBody;
   const [menu, setMenu] = useState<Anchor | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const copy = () => { navigator.clipboard?.writeText(b.text).catch(() => undefined); };
+  const parsed = parseMedia(b.text || '', row.botId);
+  const shownText = parsed.text;
+  const items = [
+    ...parsed.media.map((m) => ({ ...m, size: 0 })),
+    ...(b.attachments ?? []).map((a) => ({ name: a.name, path: a.path, size: a.size })),
+  ];
+  const hasHtml = items.some((x) => HTML_RE.test(x.name) || HTML_RE.test(x.path));
+  const copy = () => { navigator.clipboard?.writeText(shownText || b.text).catch(() => undefined); };
   return (
-    <div className={`bubble-wrap is-${side}`} id={`row-${row.seq}`}>
-      <div className={`bubble is-${side === 'right' ? 'user' : 'agent'}${pos}${b.streaming ? ' is-streaming' : ''}`}>
+    <div className={`bubble-wrap is-${side}${hasHtml ? ' has-html' : ''}`} id={`row-${row.seq}`}>
+      <div className={`bubble is-${side === 'right' ? 'user' : 'agent'}${pos}${b.streaming ? ' is-streaming' : ''}${hasHtml ? ' has-html' : ''}`}>
         {b.quote && (
           <button type="button" className="bubble__quote" onClick={() => onJump(b.quote!.seq)}>
             <span className="bubble__quote-text">{b.quote.text}</span>
           </button>
         )}
-        {side === 'right' ? (b.text ? <div className="bubble__plain">{b.text}</div> : null) : <Markdown text={b.text || ' '} />}
-        {b.attachments && b.attachments.length > 0 && (
-          <div className="bubble__files">
-            {b.attachments.map((a) => <FileCard key={a.path} botId={row.botId} name={a.name} path={a.path} size={a.size} />)}
+        {side === 'right'
+          ? (shownText ? <div className="bubble__plain">{shownText}</div> : null)
+          : (shownText ? <Markdown text={shownText} /> : null)}
+        {items.length > 0 && (
+          <div className={`bubble__files${hasHtml ? ' bubble__files--html' : ''}`}>
+            {items.map((it) => (
+              IMAGE_RE.test(it.name) || IMAGE_RE.test(it.path)
+                ? <ImageCard key={`img:${it.path}`} botId={row.botId} name={it.name} path={it.path} />
+                : HTML_RE.test(it.name) || HTML_RE.test(it.path)
+                  ? <HtmlFileArtifact key={`html:${it.path}`} botId={row.botId} path={it.path} name={it.name} />
+                  : <FileCard key={`file:${it.path}`} botId={row.botId} name={it.name} path={it.path} size={it.size} />
+            ))}
           </div>
         )}
         {b.citations && b.citations.length > 0 && (
@@ -186,7 +258,7 @@ const Bubble = memo(function Bubble({ row, side, pos, meta, onReply, onJump }: {
             items={[
                 { label: t('Reply'), onSelect: () => onReply(row) },
                 { label: t('Copy'), onSelect: copy },
-                ...(side === 'left' && b.text.trim() ? [{ label: t('Read aloud'), onSelect: () => { void previewVoice({ botId: row.botId, text: b.text.slice(0, 3000) }).catch(() => undefined); } }] : []),
+                ...(side === 'left' && shownText.trim() ? [{ label: t('Read aloud'), onSelect: () => { void previewVoice({ botId: row.botId, text: shownText.slice(0, 3000) }).catch(() => undefined); } }] : []),
                 { label: meta?.pinned ? t('Unpin') : t('Pin'), onSelect: () => (meta?.pinned ? api.unpin(row.botId, row.seq) : api.pin(row.botId, row.seq)).catch(() => undefined) },
                 { label: t('Mark as unread'), onSelect: () => api.markUnread(row.botId).catch(() => undefined) },
                 // Deleting asks first, and the question is asked in place: the menu stays open.

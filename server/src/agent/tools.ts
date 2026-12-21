@@ -710,7 +710,7 @@ const ALL_TOOLS: ToolDef[] = [
   },
   {
     name: 'attach_files',
-    description: "Attach files from your Library to your next reply so the user gets them as cards with Open and Download in the chat. Give the paths list_library_files returns (or the absolute path save_file gave), up to 10. Call it before you write the reply; files must exist. Reads only.",
+    description: "Attach files from your Library to your next reply so the user gets them in the chat: HTML files appear as a live preview card (Preview, Code, Copy, Enlarge), images appear inline, other files as cards with Open and Download. Give the paths list_library_files returns (or the absolute path save_file gave), up to 10. Call it before you write the reply; files must exist. Reads only.",
     parameters: obj({ paths: { type: 'array', items: { type: 'string' }, description: 'Library paths of the files to attach.' } }, ['paths']),
     activity: 'working',
     label: 'Attaching files',
