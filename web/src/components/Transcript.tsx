@@ -14,6 +14,7 @@ import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import { AnchoredMenu, anchorOf, type Anchor } from './AnchoredMenu';
 import { ThreadTabs } from './ThreadTabs';
+import { previewVoice } from '../voice/call';
 
 type Item =
   | { kind: 'divider'; key: string; ts: number }
@@ -162,6 +163,7 @@ const Bubble = memo(function Bubble({ row, side, pos, meta, onReply, onJump }: {
             items={[
                 { label: t('Reply'), onSelect: () => onReply(row) },
                 { label: t('Copy'), onSelect: copy },
+                ...(side === 'left' && b.text.trim() ? [{ label: t('Read aloud'), onSelect: () => { void previewVoice({ botId: row.botId, text: b.text.slice(0, 3000) }).catch(() => undefined); } }] : []),
                 { label: meta?.pinned ? t('Unpin') : t('Pin'), onSelect: () => (meta?.pinned ? api.unpin(row.botId, row.seq) : api.pin(row.botId, row.seq)).catch(() => undefined) },
                 { label: t('Mark as unread'), onSelect: () => api.markUnread(row.botId).catch(() => undefined) },
                 // Deleting asks first, and the question is asked in place: the menu stays open.

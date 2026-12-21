@@ -260,6 +260,17 @@ CREATE TABLE IF NOT EXISTS turn_usage (
 CREATE INDEX IF NOT EXISTS turn_usage_user_created ON turn_usage(user_id, created_at);
 `);
 
+/** Which engine speaks and listens for an account: xAI in the cloud, or the local models. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS account_voice (
+  user_id TEXT PRIMARY KEY,
+  stt TEXT NOT NULL DEFAULT 'xai',
+  tts TEXT NOT NULL DEFAULT 'xai',
+  local_voice TEXT NOT NULL DEFAULT 'F1',
+  updated_at INTEGER NOT NULL
+);
+`);
+
 /** The AI provider chosen once for an account: every Bot without a choice of its own uses it. */
 db.exec(`
 CREATE TABLE IF NOT EXISTS account_ai (

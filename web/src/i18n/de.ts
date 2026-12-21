@@ -1531,6 +1531,23 @@ const dict: Record<string, string> = {
   "Paste the API key": "API-Schlüssel einfügen",
   "Saved: every Bot now uses the account\u2019s provider and model.": "Gespeichert: Alle Bots nutzen jetzt Anbieter und Modell des Kontos.",
   "Key saved for every Bot.": "Schlüssel für alle Bots gespeichert.",
+  "Speech recognition": "Spracherkennung",
+  "Answer voice": "Antwortstimme",
+  "Change": "Ändern",
+  "xAI (cloud)": "xAI (Cloud)",
+  "In the cloud, nothing to download": "In der Cloud, nichts herunterzuladen",
+  "On this computer": "Auf diesem Computer",
+  "Recommended": "Empfohlen",
+  "xAI is not configured on this server.": "xAI ist auf diesem Server nicht konfiguriert.",
+  "The local voice engine is not installed on this computer.": "Die lokale Sprach-Engine ist auf diesem Computer nicht installiert.",
+  "On this computer \u00b7 {size}": "Auf diesem Computer · {size}",
+  "25 European languages, French included": "25 europäische Sprachen, darunter Französisch",
+  "31 languages, 10 voices": "31 Sprachen, 10 Stimmen",
+  "Downloading\u2026 {pct} %": "Wird heruntergeladen… {pct} %",
+  "Download size: {size}": "Downloadgröße: {size}",
+  "In the cloud": "In der Cloud",
+  "Where dictation is recognised and how answers sound. The local models run on this computer; xAI works in the cloud. Voice calls still use xAI in real time.": "Wo das Diktat erkannt wird und wie Antworten klingen. Die lokalen Modelle laufen auf diesem Computer; xAI arbeitet in der Cloud. Sprachanrufe nutzen weiterhin xAI in Echtzeit.",
+  "Read aloud": "Vorlesen",
 };
 
 export default dict;

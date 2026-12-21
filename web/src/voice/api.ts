@@ -18,6 +18,19 @@ export interface VoiceSession {
 
 export interface VoiceOptions { voices: VoiceOption[]; languages: { code: string; name: string }[]; speeds: number[] }
 
+/** A local voice model (speech recognition or answer voice) that can be downloaded on this computer. */
+export interface LocalVoiceModel {
+  kind: 'stt' | 'tts'; id: string; name: string; note: string;
+  sizeBytes: number; installed: boolean; installedBytes: number;
+  downloading: boolean; progress: number | null; error: string | null;
+}
+export interface VoiceEngines {
+  xaiAvailable: boolean; localAvailable: boolean;
+  settings: { stt: 'xai' | 'local'; tts: 'xai' | 'local'; localVoice: string };
+  models: { stt: LocalVoiceModel; tts: LocalVoiceModel };
+  localVoices: string[]; xaiVoiceModel: string; xaiSttModel: string;
+}
+
 async function post<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(`/api/voice${path}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!res.ok) {
@@ -48,6 +61,18 @@ export const voiceApi = {
     const buf = await res.arrayBuffer();
     return new Int16Array(buf, 0, buf.byteLength >> 1);
   },
+  engines: (): Promise<VoiceEngines> => fetch('/api/voice/engines', { credentials: 'include' }).then((r) => {
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json() as Promise<VoiceEngines>;
+  }),
+  setEngines: (patch: Partial<VoiceEngines['settings']>) => fetch('/api/voice/engines', { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) }).then(async (r) => {
+    if (!r.ok) { let msg = `HTTP ${r.status}`; try { msg = ((await r.json()) as { error?: string }).error ?? msg; } catch { /* not json */ } throw new Error(msg); }
+    return r.json() as Promise<VoiceEngines>;
+  }),
+  downloadModel: (kind: 'stt' | 'tts') => fetch(`/api/voice/models/${kind}/download`, { method: 'POST', credentials: 'include' }).then(async (r) => {
+    if (!r.ok) { let msg = `HTTP ${r.status}`; try { msg = ((await r.json()) as { error?: string }).error ?? msg; } catch { /* not json */ } throw new Error(msg); }
+    return r.json() as Promise<VoiceEngines>;
+  }),
   async transcribe(blob: Blob, language?: string): Promise<string> {
     const fd = new FormData();
     if (language) fd.append('language', language);

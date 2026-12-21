@@ -440,8 +440,8 @@ function landedNote(request: string, replies: Row[], after: Row[]): string {
   return `The work you handed off just finished. Request: "${clip(request, 200)}". ${text ? `Your text agent replied:\n"""\n${clip(text, 1800)}\n"""` : 'It finished without a written reply.'}${waiting.length ? `\nStill waiting on the user in the chat: ${waiting.join('; ')}.` : ''}`;
 }
 
-/** Play a short TTS sample through the same PCM path the call uses. */
-export async function previewVoice(p: { botId: string; voice?: string; speed?: number; language?: string }): Promise<void> {
+/** Play a TTS sample (or a reply, read aloud) through the same PCM path the call uses. */
+export async function previewVoice(p: { botId: string; voice?: string; speed?: number; language?: string; text?: string }): Promise<void> {
   const ctx = createAudioContext();
   const player = new PcmPlayer(ctx);
   try {

@@ -27,6 +27,10 @@ tar -xzf "$tgz" -C "$APP"
 # works as before and the pilot button simply does not appear.
 bash "$(dirname "$0")/install-freefall.sh" || echo "corbot: the pilot could not be installed; the rest goes on"
 
+# 1c. The local voice engines (speech recognition and answer voice on this computer). Optional:
+# without them the voice settings only offer xAI.
+bash "$(dirname "$0")/install-voice.sh" || echo "corbot: the local voice engines could not be installed; the cloud voice still works"
+
 # 2. The main bot's agent: its API server, and the screen and browser it works on.
 envfile="$HERMES_HOME_DIR/.env"; touch "$envfile"; chmod 600 "$envfile"
 setenv() { if grep -q "^$1=" "$envfile"; then sed -i "s|^$1=.*|$1=$2|" "$envfile"; else echo "$1=$2" >> "$envfile"; fi; }

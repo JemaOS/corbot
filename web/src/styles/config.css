@@ -914,3 +914,27 @@
 .login-input__row .text-input { flex: 1 1 auto; min-width: 0; }
 .login-log { margin: 0; padding: 8px 10px; max-height: 140px; overflow: auto; font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 11px; line-height: 16px; color: var(--color-text-secondary); background: var(--color-bg-pane); border: 0.5px solid var(--color-border-tertiary); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .login-ok { display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--color-text-primary); }
+
+/* ---------- account voice engines ---------- */
+.voice-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 700px) { .voice-cards { grid-template-columns: minmax(0, 1fr); } }
+.voice-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; border: 0.5px solid var(--color-border-secondary); background: var(--color-bg-pane); min-width: 0; }
+.voice-card.is-local { border-color: var(--color-border-focus); }
+.voice-card__head { display: flex; align-items: center; gap: 10px; }
+.voice-card__icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; background: var(--color-bg-tertiary); color: var(--color-ink); flex-shrink: 0; }
+.voice-card__title { flex: 1 1 auto; min-width: 0; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--color-text-primary); }
+.voice-card__edit { flex-shrink: 0; }
+.voice-card__pick { display: flex; flex-direction: column; gap: 6px; }
+.voice-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 10px; border-radius: 9px; border: 0.5px solid var(--color-border-secondary); background: var(--color-bg-pane); text-align: left; }
+.voice-pick.is-active { border-color: var(--color-border-focus); background: var(--color-bg-elevated-hover); }
+.voice-pick:disabled { opacity: 0.5; cursor: default; }
+.voice-pick__name { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--color-text-primary); }
+.voice-pick__note { font-size: 12px; line-height: 16px; color: var(--color-text-tertiary); }
+.voice-card__badge { font-size: 11px; line-height: 16px; padding: 0 6px; border-radius: var(--radius-full); border: 0.5px solid var(--color-border-secondary); color: var(--color-text-secondary); }
+.voice-card__body { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.voice-card__name { font-size: 17px; line-height: 24px; font-weight: 500; color: var(--color-text-primary); overflow-wrap: anywhere; }
+.voice-card__meta { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--color-text-secondary); }
+.voice-card__download { display: inline-flex; align-items: center; gap: 6px; }
+.voice-card__row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--color-text-secondary); }
+.voice-card__bar { width: 100%; height: 6px; border-radius: 999px; background: var(--color-bg-tertiary); overflow: hidden; }
+.voice-card__bar span { display: block; height: 100%; border-radius: 999px; background: var(--bot-action, var(--color-primary)); transition: width 0.4s ease; }

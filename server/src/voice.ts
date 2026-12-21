@@ -13,6 +13,7 @@ import { enqueue } from './agent/loop.js';
 import { computerState } from './computer.js';
 import type { ActivityKind, EventBody, MessageBody, RowBody, VoiceCallRecord, VoiceOption } from './types.js';
 import { listMemories } from './engine-memory.js';
+import { LOCAL_VOICES, accountVoice, localModels, localSpeak, localTranscribe, localVoiceAvailable, setAccountVoice, startModelDownload, supertonicLang } from './voice-local.js';
 
 export const voiceApi = new Hono<AuthVars>();
 
@@ -235,15 +236,53 @@ const fmtDuration = (ms: number) => {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 };
 
-// Voice runs on xAI. Without a key every voice call answers plainly instead of failing upstream.
+// Voice runs on xAI in the cloud, or on the local models installed on this computer.
 voiceApi.use('*', async (c, next) => {
-  if (env.xaiKey || c.req.path.endsWith('/options')) return next();
+  if (env.xaiKey || localVoiceAvailable() || c.req.path.endsWith('/options') || c.req.path.endsWith('/engines')) return next();
   return c.json({ error: 'Voice is switched off: this server has no XAI_API_KEY.' }, 503);
 });
 
 voiceApi.get('/options', async (c) => c.json({ voices: await listVoices(), languages: LANGUAGES, speeds: SPEEDS }));
 
+/** Which engine speaks (responses) and listens (dictation) for this account, and the local models' state. */
+function enginesSnapshot(userId: string) {
+  return {
+    xaiAvailable: !!env.xaiKey,
+    localAvailable: localVoiceAvailable(),
+    settings: accountVoice(userId),
+    models: localModels(),
+    localVoices: LOCAL_VOICES,
+    xaiVoiceModel: VOICE_MODEL,
+    xaiSttModel: STT_MODEL,
+  };
+}
+
+voiceApi.get('/engines', (c) => c.json(enginesSnapshot(c.get('user').id)));
+
+voiceApi.patch('/engines', async (c) => {
+  const p = await c.req.json<{ stt?: string; tts?: string; localVoice?: string }>().catch(() => ({} as any));
+  if (p.stt && p.stt !== 'xai' && p.stt !== 'local') return c.json({ error: 'bad stt engine' }, 400);
+  if (p.tts && p.tts !== 'xai' && p.tts !== 'local') return c.json({ error: 'bad tts engine' }, 400);
+  if ((p.stt === 'local' || p.tts === 'local') && !localVoiceAvailable()) return c.json({ error: 'The local voice engine is not installed on this computer.' }, 409);
+  setAccountVoice(c.get('user').id, { stt: p.stt as any, tts: p.tts as any, localVoice: p.localVoice });
+  return c.json(enginesSnapshot(c.get('user').id));
+});
+
+/** Download a local model (parakeet for speech recognition, supertonic for the answer voice). */
+voiceApi.post('/models/:kind/download', (c) => {
+  const kind = c.req.param('kind') === 'stt' ? 'stt' : c.req.param('kind') === 'tts' ? 'tts' : null;
+  if (!kind) return c.json({ error: 'unknown model' }, 400);
+  if (!localVoiceAvailable()) return c.json({ error: 'The local voice engine is not installed on this computer.' }, 409);
+  try {
+    const model = startModelDownload(kind);
+    return c.json(enginesSnapshot(c.get('user').id));
+  } catch (e: any) {
+    return c.json({ error: String(e?.message ?? e).slice(0, 300) }, 500);
+  }
+});
+
 voiceApi.post('/session', async (c) => {
+  if (!env.xaiKey) return c.json({ error: 'Voice calls use xAI: this server has no XAI_API_KEY.' }, 503);
   const user = c.get('user');
   const { botId } = await c.req.json<{ botId: string }>().catch(() => ({ botId: '' }));
   const bot = ownBot(user.id, botId);
@@ -425,8 +464,20 @@ voiceApi.post('/preview', async (c) => {
   const s = bot ? settingsOf(bot) : { voice: 'luna', speed: 1, language: 'auto' };
   const voice = String(p.voice || s.voice).slice(0, 80);
   const language = p.language && langName(p.language) ? p.language : s.language;
-  const text = String(p.text || `Hi, I'm ${bot?.name ?? 'your Bot'}. This is how I'll sound when we talk.`).slice(0, 400);
+  const text = String(p.text || `Hi, I'm ${bot?.name ?? 'your Bot'}. This is how I'll sound when we talk.`).slice(0, 3000);
   const codec = p.codec === 'pcm' ? 'pcm' : 'mp3';
+  // Local answer voice (Supertonic): the account's local voice, or the Bot's voice when it is one of its voices.
+  if (accountVoice(user.id).tts === 'local' && codec === 'pcm') {
+    try {
+      const av = accountVoice(user.id);
+      const useVoice = LOCAL_VOICES.includes(voice) ? voice : av.localVoice;
+      const pcm = await localSpeak({ text, voice: useVoice, speed: clampSpeed(p.speed ?? s.speed), language: supertonicLang(language) });
+      return c.body(Buffer.from(pcm), 200, { 'Content-Type': `audio/pcm;rate=${SAMPLE_RATE}`, 'Cache-Control': 'no-store' });
+    } catch (e: any) {
+      console.warn('[voice] local tts failed', String(e?.message ?? e).slice(0, 200));
+      return c.json({ error: 'Preview unavailable' }, 502);
+    }
+  }
   const r = await fetch(`${XAI}/tts`, {
     method: 'POST',
     headers: { ...xaiHeaders(), 'Content-Type': 'application/json' },
@@ -449,6 +500,17 @@ voiceApi.post('/stt', async (c) => {
   if (!file || typeof file === 'string') return c.json({ error: 'file required' }, 400);
   if (file.size > 25 * 1024 * 1024) return c.json({ error: 'recording too long' }, 413);
   if (file.size < 200) return c.json({ text: '' });
+  // Local speech recognition (Parakeet) when the account chose it.
+  if (accountVoice(c.get('user').id).stt === 'local') {
+    try {
+      const buf = Buffer.from(await file.arrayBuffer());
+      const text = await localTranscribe(buf, file.name || 'dictation.webm');
+      return c.json({ text });
+    } catch (e: any) {
+      console.warn('[voice] local stt failed', String(e?.message ?? e).slice(0, 200));
+      return c.json({ error: 'Transcription failed' }, 502);
+    }
+  }
   const out = new FormData();
   out.append('model', STT_MODEL);
   const lang = String(form?.get('language') ?? '');
