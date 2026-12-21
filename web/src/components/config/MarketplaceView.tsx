@@ -341,7 +341,15 @@ function StoresBlock({ query, busy, onImport }: { query: string; busy: boolean; 
   const t = useT();
   const [stores, setStores] = useState<{ id: string; name: string; url: string; total: number; error: string | null; skills: { name: string; description: string; folder: string; raw: string }[] }[] | null>(null);
   const [unfolded, setUnfolded] = useState<Record<string, boolean>>({});
+  // Names already in the person's library: a store skill has a name (frontmatter), the library matches by it.
+  const [inLibrary, setInLibrary] = useState<Set<string>>(new Set());
+  const [imported, setImported] = useState<Record<string, boolean>>({});
   useEffect(() => { configApi.skillStores().then((r) => setStores(r.stores)).catch(() => setStores([])); }, []);
+  const refreshLibrary = () => configApi.skillLibrary()
+    .then((r) => setInLibrary(new Set(r.skills.map((s) => String(s.name).trim().toLowerCase()))))
+    .catch(() => undefined);
+  useEffect(() => { void refreshLibrary(); }, []);
+  useEffect(() => { if (busy) return; void refreshLibrary(); }, [busy]);
   if (!stores || stores.length === 0) return null;
   const q = query.trim().toLowerCase();
   return (
@@ -365,15 +373,21 @@ function StoresBlock({ query, busy, onImport }: { query: string; busy: boolean; 
           <section key={st.id} className="sk__section">
             <div className="section-label"><a href={st.url} target="_blank" rel="noreferrer">{st.name}</a> · {list.length}</div>
             <div className="sk-grid">
-              {shown.map((s) => (
-                <div key={s.raw} className="sk-card">
-                  <div className="sk-card__body">
-                    <div className="sk-card__name">{s.name}</div>
-                    <div className="sk-card__desc">{s.description || s.folder}</div>
+              {shown.map((s) => {
+                const key = s.raw;
+                const have = inLibrary.has(s.name.trim().toLowerCase()) || !!imported[key];
+                return (
+                  <div key={key} className="sk-card">
+                    <div className="sk-card__body">
+                      <div className="sk-card__name">{s.name}</div>
+                      <div className="sk-card__desc">{s.description || s.folder}</div>
+                    </div>
+                    {have
+                      ? <span className="cfg-badge">{t('In your library')}</span>
+                      : <button type="button" className="sk-btn" disabled={busy} onClick={() => { setImported((m) => ({ ...m, [key]: true })); onImport(s.raw); }}>{t('Import')}</button>}
                   </div>
-                  <button type="button" className="sk-btn" disabled={busy} onClick={() => onImport(s.raw)}>{t('Import')}</button>
-                </div>
-              ))}
+                );
+              })}
             </div>
             {!q && list.length > 8 && (
               <button type="button" className="btn btn--secondary btn--sm mp__more" onClick={() => setUnfolded((u) => ({ ...u, [st.id]: !open }))}>
@@ -404,6 +418,7 @@ function SkillsSection() {
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ name: '', description: '', body: '' });
   const selectAllRef = useRef<HTMLInputElement>(null);
+  const mineRef = useRef<HTMLDivElement>(null);
 
   const load = () => Promise.all([configApi.skillLibrary(), configApi.verifiedSkills()]).then(([lib, ver]) => {
     setSkills(lib.skills); setBots(lib.bots); setVerified(ver.skills);
@@ -464,6 +479,10 @@ function SkillsSection() {
         <div>
           <h2 className="mp-section__title">{t('Skills')}</h2>
           <p className="mp-section__sub">{t('Instructions that teach a task or a tool to an agent.')}</p>
+        </div>
+        <div className="sk-jump">
+          <span className="sk-jump__count">{skills ? tn('{n} skill in your library', '{n} skills in your library', skills.length) : ''}</span>
+          <button type="button" className="btn btn--secondary btn--sm" onClick={() => { setFilter('all'); setQuery(''); window.setTimeout(() => mineRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }}>{t('Your skills')}</button>
         </div>
         <div className="segmented" role="tablist" aria-label={t('Skills')}>
           {([['all', t('All')], ['verified', t('Verified')], ['imported', t('Imported')]] as [SkillFilter, string][]).map(([f, label]) => (
@@ -533,18 +552,18 @@ function SkillsSection() {
               )}
             </div>
           )}
-          {mine.filter((s) => s.bots.length === 0).length > 0 && (
+          {skills && mine.filter((s) => s.bots.length === 0).length > 0 && (
             <section className="sk__section">
               <div className="section-label">{t('On no agent')} · {mine.filter((s) => s.bots.length === 0).length}</div>
               {mine.filter((s) => s.bots.length === 0).map(row)}
             </section>
           )}
-          {mine.filter((s) => s.bots.length > 0).length > 0 && (
-            <section className="sk__section">
-              <div className="section-label">{t('Your skills')} · {mine.filter((s) => s.bots.length > 0).length}</div>
-              {mine.filter((s) => s.bots.length > 0).map(row)}
-            </section>
-          )}
+          {skills !== null && <section className="sk__section" ref={mineRef}>
+            <div className="section-label">{t('Your skills')} · {mine.filter((s) => s.bots.length > 0).length}</div>
+            {mine.filter((s) => s.bots.length > 0).length === 0
+              ? <div className="cfg-row__sub">{t('No skill is on a Bot yet. Tick skills above and choose “Add to…”.')}</div>
+              : mine.filter((s) => s.bots.length > 0).map(row)}
+          </section>}
         </>
       )}
       <StoresBlock query={query} busy={busy} onImport={(raw) => void run(() => configApi.importLibrarySkill(raw))} />

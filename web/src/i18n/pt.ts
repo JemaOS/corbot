@@ -1612,6 +1612,9 @@ const dict: Record<string, string> = {
   "Choose the Bot that receives the selected skills.": "Escolha o Bot que recebe as competências selecionadas.",
   "Search for a Bot": "Procurar um Bot",
   "No Bot matches.": "Nenhum Bot corresponde.",
+  "{n} skill in your library": "{n} competência na sua biblioteca",
+  "{n} skills in your library": "{n} competências na sua biblioteca",
+  "No skill is on a Bot yet. Tick skills above and choose \u201cAdd to\u2026\u201d.": "Ainda nenhuma competência está num Bot. Marque competências acima e escolha «Adicionar a…».",
 };
 
 export default dict;
