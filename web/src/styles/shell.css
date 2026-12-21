@@ -199,3 +199,11 @@
 
 /* What is left to do once the tour is over. */
 .tour-dock__list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 20px; color: var(--color-text-secondary); }
+
+/* A tab opened on a client by the owner: who is shown, and the way back to the owner's account. */
+.app.has-client-view { padding-top: 32px; }
+.client-view-banner { position: fixed; top: 0; left: 0; right: 0; height: 32px; z-index: 90; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--color-bg-pane); color: var(--color-text-primary); font-size: 12px; line-height: 18px; border-bottom: 0.5px solid var(--color-border-secondary); }
+.client-view-banner__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--color-bot-green); flex-shrink: 0; }
+.client-view-banner__text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-secondary); }
+.client-view-banner__leave { flex-shrink: 0; padding: 3px 10px; border-radius: var(--radius-full); background: var(--color-bg-tertiary); color: var(--color-text-primary); font-size: 12px; line-height: 18px; }
+.client-view-banner__leave:hover { background: var(--color-bg-hover); }

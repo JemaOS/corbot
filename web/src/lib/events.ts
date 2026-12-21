@@ -1,6 +1,7 @@
 import type { ServerEvent } from '@shared/types';
 import { useStore } from '../store';
 import { api } from './api';
+import { clientViewToken } from './clientView';
 
 /**
  * One EventSource for the whole app. EventSource retries on its own, but a server restart
@@ -22,7 +23,8 @@ export function startEvents(): () => void {
 
   const open = () => {
     if (stopped) return;
-    es = new EventSource('/api/events', { withCredentials: true });
+    const ct = clientViewToken();
+    es = new EventSource(ct ? `/api/events?client=${encodeURIComponent(ct)}` : '/api/events', { withCredentials: true });
     es.onopen = () => {
       retry = 1000;
       useStore.getState().set({ sseConnected: true });

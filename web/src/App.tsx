@@ -12,6 +12,7 @@ import { SignIn } from './components/SignIn';
 import { Gate } from './components/Gate';
 import { UpdateBanner } from './components/UpdateBanner';
 import { ConnectionBanner } from './components/ConnectionBanner';
+import { ClientViewBanner } from './components/ClientViewBanner';
 import { GuidedTour } from './components/tour/GuidedTour';
 import { UndoDelete } from './components/UndoDelete';
 import { TeachBar } from './components/TeachBar';
@@ -108,6 +109,7 @@ function Shell() {
   const navOpen = useStore((s) => s.navOpen);
   const selectedBotId = useStore((s) => s.selectedBotId);
   const overlayDetails = useMediaQuery(OVERLAY_DETAILS);
+  const clientView = useStore((s) => s.clientView);
   useKeyboardInset();
 
   // The mailbox takes seconds to answer its first list: it is asked for in the background once the
@@ -156,9 +158,10 @@ function Shell() {
   }, []);
 
   return (
-    <div className={`app${collapsed ? ' is-sidebar-collapsed' : ''}${detailsOpen && hasBot && view === 'chat' ? ' has-details' : ''}${navOpen ? ' is-nav-open' : ''}`}>
+    <div className={`app${clientView ? ' has-client-view' : ''}${collapsed ? ' is-sidebar-collapsed' : ''}${detailsOpen && hasBot && view === 'chat' ? ' has-details' : ''}${navOpen ? ' is-nav-open' : ''}`}>
       <UpdateBanner />
       <ConnectionBanner />
+      <ClientViewBanner />
       <Sidebar />
       {/* Backdrops for the drawers; responsive.css shows them only at the widths where the sidebar or the details panel floats. */}
       {navOpen && <div className="app__backdrop app__backdrop--nav" onClick={() => useStore.setState({ navOpen: false })} aria-hidden />}

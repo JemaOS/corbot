@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type ClientSummary } from '../../lib/api';
 import { useT } from '../../i18n';
+import { Icon } from '../Icon';
+import { Modal } from '../modals/Modal';
 import { agoLabel } from './ui';
 
 /**
- * Every client of this install, for the person who owns it: who they are, which project they have,
- * how much is open, and a link that signs one browser in as that client for a quarter of an hour.
+ * Every client of this install, for the person who owns it. Clicking a client opens its account in a
+ * new tab of this browser (a per-tab token: the owner's own session stays untouched), and the owner
+ * can delete a client completely after a warning that says exactly what goes.
  */
 export function ClientsSection() {
   const t = useT();
   const [clients, setClients] = useState<ClientSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [link, setLink] = useState<{ id: string; url: string } | null>(null);
+  const [opening, setOpening] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<ClientSummary | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -26,45 +31,96 @@ export function ClientsSection() {
 
   useEffect(() => { load(); }, [load]);
 
+  // Open the new tab in the click itself (a popup opened after an await is blocked), then point it
+  // at the one-time client-view link once the server answers.
   const open = async (id: string) => {
+    if (opening) return;
+    const tab = window.open('about:blank', '_blank');
+    setOpening(id);
+    setError(null);
     try {
-      const { url } = await api.clientLink(id);
-      setLink({ id, url });
+      const { url } = await api.clientOpen(id);
+      if (tab) tab.location.href = url;
+      else window.location.href = url;
+    } catch (e) {
+      tab?.close();
+      setError((e as Error).message);
+    } finally { setOpening(null); }
+  };
+
+  const remove = async () => {
+    if (!toDelete || deleting) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await api.deleteClient(toDelete.id);
+      setToDelete(null);
+      await load();
     } catch (e) {
       setError((e as Error).message);
-    }
+    } finally { setDeleting(false); }
   };
 
   return (
     <>
-      <div className="cfg-section__label">{t('Clients')}</div>
-      {error && <p className="cfg-note cfg-note--error">{error}</p>}
+      <div className="app-settings__head">
+        <h1>{t('Clients')}</h1>
+        <p>{t('Click a client to open their account in a new tab. Your own session stays open in this tab.')}</p>
+      </div>
+      {error && <p className="cfg-note cfg-note--error" role="alert">{error}</p>}
       {clients?.length === 0 && <p className="cfg-note">{t('No client yet. They appear here once someone signs in and fills in their client.')}</p>}
-      {clients?.map((c) => (
-        <div className="cfg-card" key={c.id}>
-          <div className="cfg-row">
-            <div className="cfg-row__text">
-              <div className="cfg-row__title">
-                {c.name}
-                <span className={`client-kind${c.kind === 'personal' ? ' client-kind--personal' : ''}`}>{c.kind === 'personal' ? t('Personal') : t('Client')}</span>
-              </div>
-              <div className="cfg-row__sub">{c.project} · {c.email}</div>
-              <div className="cfg-row__sub">
-                {t('{n} open task', { n: c.openTasks })} · {t('last activity {when}', { when: agoLabel(c.lastActivity) })}
-              </div>
-            </div>
-            <button className="cfg-btn cfg-btn--secondary" onClick={() => open(c.id)}>{t('Open')}</button>
-          </div>
-          {link?.id === c.id && (
+      <div className="client-list">
+        {clients?.map((c) => (
+          <div className="cfg-card client-card" key={c.id} role="button" tabIndex={0}
+            onClick={() => void open(c.id)}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void open(c.id); } }}
+          >
             <div className="cfg-row">
               <div className="cfg-row__text">
-                <div className="cfg-row__sub">{t('This link signs one browser in as this client, once, for 15 minutes.')}</div>
-                <input className="text-input" readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} />
+                <div className="cfg-row__title">
+                  {c.name}
+                  <span className={`client-kind${c.kind === 'personal' ? ' client-kind--personal' : ''}`}>{c.kind === 'personal' ? t('Personal') : t('Client')}</span>
+                </div>
+                <div className="cfg-row__sub">{c.project} · {c.email}</div>
+                <div className="cfg-row__sub">
+                  {t('{n} open task', { n: c.openTasks })} · {t('last activity {when}', { when: agoLabel(c.lastActivity) })}
+                </div>
+              </div>
+              <div className="client-card__actions" onClick={(e) => e.stopPropagation()}>
+                <button type="button" className="cfg-btn cfg-btn--secondary" disabled={opening === c.id} onClick={() => void open(c.id)}>
+                  {opening === c.id ? t('Opening…') : t('Open in a new tab')}
+                </button>
+                <button type="button" className="cfg-btn cfg-btn--danger-ghost" onClick={() => setToDelete(c)} aria-label={`${t('Delete')} ${c.name}`} title={t('Delete')}>
+                  <Icon name="trash" size={14} opacity={0.8} />
+                </button>
               </div>
             </div>
-          )}
-        </div>
-      ))}
+          </div>
+        ))}
+      </div>
+
+      {toDelete && (
+        <Modal onClose={() => !deleting && setToDelete(null)} className="wipe-modal" label={t('Delete {name} completely', { name: toDelete.name })}>
+          <div className="modal__header">
+            <div className="modal__title">{t('Delete {name} completely', { name: toDelete.name })}</div>
+            <button type="button" className="modal__close" onClick={() => setToDelete(null)} aria-label={t('Close')}><Icon name="close" size={14} opacity={0.68} /></button>
+          </div>
+          <div className="wipe">
+            <div className="wipe__intro">{t('Deleting {name} erases, for good:', { name: toDelete.name })}</div>
+            <ul className="wipe__list">
+              <li>{t('their account ({email}) and every way to sign in to it;', { email: toDelete.email })}</li>
+              <li>{t('their project and all its Bots ({n}), with their conversations, files and library,', { n: toDelete.bots })}</li>
+              <li>{t('what their Bots remember: memories, skills, routines and tasks;')}</li>
+              <li>{t('their Bots’ computers, screens, browser profiles and connected apps.')}</li>
+            </ul>
+            <div className="wipe__warning">{t('This cannot be undone. The person will have to start from scratch with a new account if they come back.')}</div>
+            <div className="modal__footer">
+              <button type="button" className="cfg-btn cfg-btn--secondary" onClick={() => setToDelete(null)} disabled={deleting}>{t('Cancel')}</button>
+              <button type="button" className="cfg-btn cfg-btn--danger" onClick={() => void remove()} disabled={deleting}>{deleting ? t('Deleting…') : t('Yes, delete completely')}</button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

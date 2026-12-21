@@ -15,6 +15,8 @@ interface State {
   client: Client | null;
   /** What the client form starts with, when there is no client yet. */
   clientSuggestion: { name: string; project: string } | null;
+  /** This tab was opened as a client by the owner: a banner says so and offers to leave. */
+  clientView: boolean;
   devLogin: boolean;
   gate: boolean;
   gateRequired: boolean;
@@ -92,6 +94,7 @@ export const useStore = create<State>((set, get) => ({
   user: null,
   client: null,
   clientSuggestion: null,
+  clientView: false,
   devLogin: false,
   gate: true,
   gateRequired: false,
@@ -123,8 +126,8 @@ export const useStore = create<State>((set, get) => ({
 
   async checkAuth() {
     try {
-      const { user, gate, gateRequired, devLogin, features, client, suggestion } = await api.me();
-      set({ user, gate: gate !== false, gateRequired: !!gateRequired, devLogin, googleLogin: features?.googleLogin !== false, client: client ?? null, clientSuggestion: suggestion ?? null, authChecked: true });
+      const { user, gate, gateRequired, devLogin, features, client, suggestion, clientView } = await api.me();
+      set({ user, gate: gate !== false, gateRequired: !!gateRequired, devLogin, googleLogin: features?.googleLogin !== false, client: client ?? null, clientSuggestion: suggestion ?? null, clientView: !!clientView, authChecked: true });
     } catch {
       // The server could not be reached: this says nothing about who we are. Keep it, and let the
       // connection banner say the app is offline instead of showing a sign-in form to someone signed in.

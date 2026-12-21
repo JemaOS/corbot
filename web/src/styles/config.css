@@ -1012,3 +1012,20 @@
   .sk-botpick__row { gap: 10px; padding: 9px 6px; }
   .sk-botpick__go { padding: 6px 10px; font-size: 12px; }
 }
+
+/* ---------- Clients: the list, a clickable card, and the delete warning ---------- */
+.client-list { display: flex; flex-direction: column; gap: 8px; }
+.client-card { cursor: pointer; transition: box-shadow 0.12s ease, background 0.12s ease; padding: 0; }
+.client-card:hover { background: var(--color-bg-hover); }
+.client-card:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 1px; }
+.client-card .cfg-row { padding: 12px; align-items: center; }
+.client-card__actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.cfg-btn--danger-ghost { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 8px; border: 0; background: transparent; color: var(--color-text-secondary); }
+.cfg-btn--danger-ghost:hover { background: var(--color-danger-bg); color: var(--color-danger-text); }
+.wipe-modal { width: min(480px, 100%); }
+.wipe-modal .wipe { padding: 4px 16px 0; }
+.wipe-modal .modal__footer { margin: 0 -16px; }
+@media (max-width: 640px) {
+  .client-card .cfg-row { flex-wrap: wrap; }
+  .client-card__actions { width: 100%; justify-content: flex-end; }
+}

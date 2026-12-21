@@ -416,7 +416,6 @@ const dict: Record<string, string> = {
   "optional": "facoltativo",
   "Project name": "Nome del progetto",
   "The client name and the project name are both needed": "Servono sia il nome del cliente sia il nome del progetto",
-  "This link signs one browser in as this client, once, for 15 minutes.": "Questo link fa accedere un browser come questo cliente, una volta sola, per 15 minuti.",
   "Website": "Sito web",
   "What the bot should know": "Cosa deve sapere il bot",
   "Your client": "Il tuo cliente",
@@ -1619,6 +1618,19 @@ const dict: Record<string, string> = {
   "{n} library skills per Bot": "{n} competenze della libreria per Bot",
   "Add your xAI API key to turn on xAI live voice, cloud dictation and spoken replies.": "Aggiungi la tua chiave API xAI per attivare la voce live xAI, la dettatura cloud e le risposte parlate.",
   "xAI API key saved on this server.": "Chiave API xAI salvata su questo server.",
+  "You are viewing the account of {name} in this tab.": "Stai visualizzando l’account di {name} in questa scheda.",
+  "Leave this view": "Esci da questa vista",
+  "Click a client to open their account in a new tab. Your own session stays open in this tab.": "Fai clic su un cliente per aprire il suo account in una nuova scheda. La tua sessione resta aperta in questa scheda.",
+  "Open in a new tab": "Apri in una nuova scheda",
+  "Delete {name} completely": "Elimina {name} completamente",
+  "Deleting {name} erases, for good:": "Eliminare {name} cancella definitivamente:",
+  "their account ({email}) and every way to sign in to it;": "il suo account ({email}) e ogni modo per accedervi;",
+  "their project and all its Bots ({n}), with their conversations, files and library,": "il suo progetto e tutti i suoi Bot ({n}), con le conversazioni, i file e la libreria;",
+  "what their Bots remember: memories, skills, routines and tasks;": "ciò che i loro Bot ricordano: memorie, competenze, routine e attività;",
+  "their Bots\u2019 computers, screens, browser profiles and connected apps.": "i computer dei loro Bot, gli schermi, i profili dei browser e le app collegate.",
+  "This cannot be undone. The person will have to start from scratch with a new account if they come back.": "L’operazione è irreversibile. La persona dovrà ricominciare da zero con un nuovo account se tornerà.",
+  "Deleting\u2026": "Eliminazione…",
+  "Yes, delete completely": "Sì, elimina completamente",
 };
 
 export default dict;

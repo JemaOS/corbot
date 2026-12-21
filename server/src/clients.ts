@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import crypto from 'node:crypto';
 import { db, now } from './db.js';
+import { createClientViewToken } from './client-view.js';
 import { env } from './env.js';
 import { newId } from './lib/ids.js';
 import { requireUser, type AuthVars } from './lib/auth.js';
@@ -70,6 +71,10 @@ export const signInLinks = new Map<string, { userId: string; expires: number }>(
 
 export const clientsApi = new Hono<AuthVars>();
 
+/** Set by routes.ts: wipes an account completely (Bots, engines, screens, files, sessions, user). */
+let destroyAccount: (userId: string) => Promise<void> = async () => { throw new Error('account deletion is not wired'); };
+export function setAccountDestroyer(fn: (userId: string) => Promise<void>) { destroyAccount = fn; }
+
 /** Every client of this install. Only the owner sees this. */
 clientsApi.get('/', requireUser, (c) => {
   const user = c.get('user');
@@ -88,6 +93,31 @@ clientsApi.get('/', requireUser, (c) => {
       bots: r.bots, openTasks: r.open_tasks, lastActivity: r.last_activity ?? r.updated_at, createdAt: r.created_at,
     })),
   });
+});
+
+/** Open a client in a new tab of the owner's browser, without touching the owner's own session. */
+clientsApi.post('/:id/open', requireUser, (c) => {
+  const user = c.get('user');
+  if (!isOwner(user.email)) return c.json({ error: 'only the owner of this install can open a client' }, 403);
+  const row = db.prepare('SELECT user_id FROM clients WHERE id=?').get(c.req.param('id')) as any;
+  if (!row) return c.json({ error: 'not found' }, 404);
+  const token = createClientViewToken(row.user_id, user.id);
+  return c.json({ url: `${env.appUrl}/?client=${encodeURIComponent(token)}` });
+});
+
+/** Delete a client completely: the account, its Bots and everything attached to them. Owner only. */
+clientsApi.delete('/:id', requireUser, async (c) => {
+  const user = c.get('user');
+  if (!isOwner(user.email)) return c.json({ error: 'only the owner of this install can delete a client' }, 403);
+  const row = db.prepare('SELECT user_id FROM clients WHERE id=?').get(c.req.param('id')) as any;
+  if (!row) return c.json({ error: 'not found' }, 404);
+  try {
+    await destroyAccount(row.user_id);
+  } catch (e: any) {
+    console.warn('[clients] delete failed', e?.message ?? e);
+    return c.json({ error: 'Could not delete this client completely.' }, 500);
+  }
+  return c.json({ ok: true });
 });
 
 /** A link that signs one browser in as this client, once, for a quarter of an hour. */

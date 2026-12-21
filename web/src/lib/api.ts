@@ -105,12 +105,16 @@ export interface WorkflowTemplate { id: string; name: string; description: strin
 export interface RoomMember { id: string; name: string; label: string; avatarShape: string; avatarColor: string }
 
 export const api = {
-  me: () => req<{ user: User | null; gate?: boolean; gateRequired?: boolean; devLogin: boolean; client?: Client | null; suggestion?: { name: string; project: string } | null; features?: { googleLogin?: boolean } }>('GET', '/auth/me'),
+  me: () => req<{ user: User | null; clientView?: boolean; gate?: boolean; gateRequired?: boolean; devLogin: boolean; client?: Client | null; suggestion?: { name: string; project: string } | null; features?: { googleLogin?: boolean } }>('GET', '/auth/me'),
   createClient: (input: { kind: 'client' | 'personal'; name: string; project: string; website?: string; notes?: string }) => req<{ client: Client; botId: string }>('POST', '/clients/mine', input),
   updateClient: (input: { kind: 'client' | 'personal'; name: string; project: string; website?: string; notes?: string }) => req<{ client: Client }>('PATCH', '/clients/mine', input),
   deleteAccount: () => req<{ ok: true }>('DELETE', '/account'),
   clients: () => req<{ clients: ClientSummary[] }>('GET', '/clients'),
   clientLink: (id: string) => req<{ url: string }>('POST', `/clients/${id}/link`),
+  /** A per-tab link that opens this client in a new tab, leaving the owner's session alone. */
+  clientOpen: (id: string) => req<{ url: string }>('POST', `/clients/${id}/open`),
+  /** Delete a client completely: its account, Bots, files, memories, routines and screen. */
+  deleteClient: (id: string) => req<{ ok: true }>('DELETE', `/clients/${id}`),
   openGate: (password: string) => req<{ ok: true }>('POST', '/auth/gate', { password }),
   devLogin: (email: string, name?: string) => req<{ ok: true }>('POST', '/auth/dev', { email, name }),
   logout: () => req<{ ok: true }>('POST', '/auth/logout'),

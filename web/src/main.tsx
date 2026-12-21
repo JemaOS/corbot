@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { captureClientViewFromUrl, installClientViewFetch } from './lib/clientView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './styles/tokens.css';
 import './styles/base.css';
@@ -13,6 +14,10 @@ import './styles/viewer.css';
 import './styles/voice.css';
 import './styles/responsive.css';
 import './styles/glass.css';
+
+// Per-tab client view token in ?client=: kept for this tab and added to its API calls before the app boots.
+captureClientViewFromUrl();
+installClientViewFetch();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

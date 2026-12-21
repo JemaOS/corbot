@@ -416,7 +416,6 @@ const dict: Record<string, string> = {
   "optional": "optional",
   "Project name": "Name des Projekts",
   "The client name and the project name are both needed": "Der Name des Kunden und der Name des Projekts werden beide benötigt",
-  "This link signs one browser in as this client, once, for 15 minutes.": "Dieser Link meldet einen Browser einmalig für 15 Minuten als diesen Kunden an.",
   "Website": "Webseite",
   "What the bot should know": "Was der Bot wissen sollte",
   "Your client": "Ihr Kunde",
@@ -1619,6 +1618,19 @@ const dict: Record<string, string> = {
   "{n} library skills per Bot": "{n} Bibliotheksfähigkeiten pro Bot",
   "Add your xAI API key to turn on xAI live voice, cloud dictation and spoken replies.": "Füge deinen xAI-API-Schlüssel hinzu, um die xAI-Live-Stimme, das Cloud-Diktat und vorgelesene Antworten zu aktivieren.",
   "xAI API key saved on this server.": "xAI-API-Schlüssel auf diesem Server gespeichert.",
+  "You are viewing the account of {name} in this tab.": "Du siehst das Konto von {name} in diesem Tab.",
+  "Leave this view": "Diese Ansicht verlassen",
+  "Click a client to open their account in a new tab. Your own session stays open in this tab.": "Klicke auf einen Kunden, um sein Konto in einem neuen Tab zu öffnen. Deine eigene Sitzung bleibt in diesem Tab offen.",
+  "Open in a new tab": "In neuem Tab öffnen",
+  "Delete {name} completely": "{name} vollständig löschen",
+  "Deleting {name} erases, for good:": "{name} zu löschen entfernt endgültig:",
+  "their account ({email}) and every way to sign in to it;": "seinen Account ({email}) und jede Möglichkeit, sich anzumelden;",
+  "their project and all its Bots ({n}), with their conversations, files and library,": "sein Projekt und alle seine Bots ({n}), mit ihren Unterhaltungen, Dateien und ihrer Bibliothek;",
+  "what their Bots remember: memories, skills, routines and tasks;": "was ihre Bots behalten: Erinnerungen, Fähigkeiten, Routinen und Aufgaben;",
+  "their Bots\u2019 computers, screens, browser profiles and connected apps.": "die Computer ihrer Bots, Bildschirme, Browserprofile und verbundenen Apps.",
+  "This cannot be undone. The person will have to start from scratch with a new account if they come back.": "Das kann nicht rückgängig gemacht werden. Die Person müsste mit einem neuen Konto bei null anfangen, wenn sie zurückkommt.",
+  "Deleting\u2026": "Wird gelöscht…",
+  "Yes, delete completely": "Ja, vollständig löschen",
 };
 
 export default dict;

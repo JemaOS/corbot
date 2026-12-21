@@ -5,11 +5,12 @@ import { env } from '../env.js';
 import { db, now } from '../db.js';
 import { token } from './ids.js';
 import type { User } from '../types.js';
+import { userFromClientViewToken } from '../client-view.js';
 
 const COOKIE = 'corbot_session';
 const TTL_MS = 30 * 24 * 3600 * 1000;
 
-export type AuthVars = { Variables: { user: User } };
+export type AuthVars = { Variables: { user: User; clientView?: boolean; clientToken?: string } };
 
 export function createSession(c: Context, userId: string) {
   const t = token();
@@ -72,7 +73,32 @@ export function closeGate(c: Context) {
   deleteCookie(c, GATE, { path: '/' });
 }
 
+/** A per-tab client-view token: header on API calls, `client` query on the event stream (EventSource cannot set headers). */
+export function clientTokenOf(c: Context): string | undefined {
+  const h = c.req.header('x-corbot-client');
+  if (h) return h.trim();
+  if (c.req.path === '/api/events' || c.req.path.endsWith('/events')) return c.req.query('client')?.trim() || undefined;
+  return undefined;
+}
+
+/** Whoever this request acts as: the client-view tab's client when its token is given, else the cookie's account. */
+export function userOfRequest(c: Context): { user: User | null; clientView: boolean; clientToken?: string } {
+  const ct = clientTokenOf(c);
+  if (ct) {
+    const u = userFromClientViewToken(ct);
+    if (u) return { user: u, clientView: true, clientToken: ct };
+  }
+  return { user: userFromToken(getCookie(c, COOKIE)), clientView: false };
+}
+
 export const requireUser: MiddlewareHandler<AuthVars> = async (c, next) => {
+  const ct = clientTokenOf(c);
+  if (ct) {
+    const u = userFromClientViewToken(ct);
+    if (!u) return c.json({ error: 'unauthenticated' }, 401);
+    c.set('user', u); c.set('clientView', true); c.set('clientToken', ct);
+    return next();
+  }
   const u = userFromToken(getCookie(c, COOKIE));
   if (!u) return c.json({ error: 'unauthenticated' }, 401);
   c.set('user', u);

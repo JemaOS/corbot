@@ -9,7 +9,8 @@ import { db, now } from './db.js';
 import { env } from './env.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
-import { closeGate, createSession, destroySession, hasGate, hasGateFromHeader, isAppPassword, isOwnerKey, openGate, requireUser, sessionToken, userFromCookieHeader, userFromToken, type AuthVars } from './lib/auth.js';
+import { clientTokenOf, closeGate, createSession, destroySession, hasGate, hasGateFromHeader, isAppPassword, isOwnerKey, openGate, requireUser, sessionToken, userFromCookieHeader, userFromToken, userOfRequest, type AuthVars } from './lib/auth.js';
+import { clientViewValid, dropClientViewToken } from './client-view.js';
 import { allLive, appendRow, clearConversation, describeCron, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, markRead, toRoutine, updateRow } from './store.js';
 import { adminBot, audit, auditOf, canAdmin, guestAccount, hashToken, isGuest, openInvites, quotaOf, setQuota, sharesOf, spentThisMonth, usableBot, type ShareRole } from './access.js';
 import { enqueue, interrupt, resolveApproval, stopEverything } from './agent/loop.js';
@@ -27,7 +28,7 @@ import { dispatchRoomMessage } from './agent/rooms.js';
 import { voiceApi } from './voice.js';
 import { attachmentNote, checkAttachments, saveUpload, UploadError } from './attachments.js';
 import type { AvatarColor, AvatarShape, Toolkit } from './types.js';
-import { clientOf, clientSuggestion, createClientRow, deleteClientRow, signInLinks, updateClientRow } from './clients.js';
+import { clientOf, clientSuggestion, createClientRow, deleteClientRow, setAccountDestroyer, signInLinks, updateClientRow } from './clients.js';
 import { getTemplate, listTemplates, templateCategories } from './marketplace.js';
 import { installBots, installPack, lastInstalls, listPacks } from './marketplace/teams.js';
 import { releaseLocalModel } from './local-model.js';
@@ -60,12 +61,13 @@ function findOrCreateUser(email: string, name?: string, preferId?: string) {
 // ---------- auth ----------
 
 api.get('/auth/me', (c) => {
-  const user = userFromCookieHeader(c.req.header('cookie'));
+  const { user, clientView } = userOfRequest(c);
   // The password is the door in front of the app (`gate`); the account is chosen after it, as before.
   const client = user ? clientOf(user.id) : null;
   return c.json({
     user: user ? { ...user, guest: isGuest(user.id) } : null,
-    gate: hasGateFromHeader(c.req.header('cookie')),
+    clientView,
+    gate: hasGateFromHeader(c.req.header('cookie')) || clientView,
     gateRequired: !!env.appPassword,
     devLogin: env.devLogin,
     // No client yet: the app asks for one before anything else, and starts from this suggestion.
@@ -190,6 +192,11 @@ api.get('/auth/link/:token', (c) => {
   return c.redirect('/');
 });
 
+api.post('/auth/view/leave', (c) => {
+  dropClientViewToken(c.get('clientToken'));
+  return c.json({ ok: true });
+});
+
 api.post('/auth/logout', (c) => {
   // Signing out closes the account everywhere: every browser or device signed in with it is let go.
   const user = userFromCookieHeader(c.req.header('cookie'));
@@ -207,7 +214,8 @@ api.post('/auth/logout', (c) => {
 // everything below requires a session
 api.use('/*', async (c, next) => {
   if (c.req.path.startsWith('/api/auth/') || c.req.path.startsWith('/api/apps/callback') || c.req.path === '/api/health') return next();
-  if (!hasGate(c)) return c.json({ error: 'gate' }, 401);
+  // A per-tab client view token is its own door: no app password cookie needed in that tab.
+  if (!hasGate(c) && !clientViewValid(clientTokenOf(c))) return c.json({ error: 'gate' }, 401);
   return requireUser(c, next);
 });
 
@@ -241,7 +249,8 @@ api.get('/events', (c) => {
         wake = null;
         if (!queue.length) {
           // A stream never outlives the session it was opened for: signed out elsewhere, expired...
-          if (!userFromToken(sessionToken(c))) {
+          const ct = c.get('clientToken');
+          if (ct ? !clientViewValid(ct) : !userFromToken(sessionToken(c))) {
             await stream.writeSSE({ data: JSON.stringify({ type: 'signed-out' }) });
             unsub();
             return;
@@ -581,9 +590,9 @@ api.post('/bots/:id/undelete', (c) => {
  * the bots with their engines, browsers and files, their screens, and its computer (its displays
  * are switched off). The account is signed out; the next visit starts from the sign-in screen.
  */
-api.delete('/account', async (c) => {
-  const user = c.get('user');
-  const bots = db.prepare('SELECT id, kind FROM bots WHERE user_id=?').all(user.id) as any[];
+/** Wipe an account and everything that belongs to it. Used by DELETE /account and by the owner's client deletion. */
+export async function destroyAccount(userId: string) {
+  const bots = db.prepare('SELECT id, kind FROM bots WHERE user_id=?').all(userId) as any[];
   for (const b of bots) {
     interrupt(b.id);
     for (const r of listRoutines(b.id)) {
@@ -596,12 +605,19 @@ api.delete('/account', async (c) => {
       await forgetBotFiles(b.id).catch((e) => console.warn('[computer] cleanup failed', e?.message ?? e));
     }
   }
-  await stopComputer(user.id).catch((e) => console.warn('[computer] stop failed', e?.message ?? e));
+  await stopComputer(userId).catch((e) => console.warn('[computer] stop failed', e?.message ?? e));
   // Everything else goes with the rows: rows, tasks, memories, skills, routines and screens cascade.
-  db.prepare('DELETE FROM bots WHERE user_id=?').run(user.id);
-  db.prepare('DELETE FROM clients WHERE user_id=?').run(user.id);
-  db.prepare('DELETE FROM auth_sessions WHERE user_id=?').run(user.id);
-  db.prepare('DELETE FROM users WHERE id=?').run(user.id);
+  db.prepare('DELETE FROM bots WHERE user_id=?').run(userId);
+  db.prepare('DELETE FROM clients WHERE user_id=?').run(userId);
+  db.prepare('DELETE FROM auth_sessions WHERE user_id=?').run(userId);
+  db.prepare('DELETE FROM users WHERE id=?').run(userId);
+  hub.emit(userId, { type: 'signed-out' });
+}
+setAccountDestroyer(destroyAccount);
+
+api.delete('/account', async (c) => {
+  const user = c.get('user');
+  await destroyAccount(user.id);
   destroySession(c);
   closeGate(c);
   return c.json({ ok: true });
