@@ -10,6 +10,13 @@ export type DictationState = 'idle' | 'recording' | 'transcribing';
 
 const HOLD_MS = 350;
 const MAX_MS = 120_000;
+/** Silence after speech that ends a dictation by itself. */
+const SILENCE_MS = 1000;
+/** First moments are used to learn the room's noise floor, not to detect speech. */
+const CALIBRATE_MS = 300;
+/** No speech at all after this long: the recording is dropped quietly. */
+const NO_SPEECH_MS = 15_000;
+const VAD_TICK_MS = 80;
 
 function pickMime(): string | undefined {
   if (typeof MediaRecorder === 'undefined') return undefined;
@@ -20,19 +27,29 @@ function pickMime(): string | undefined {
 export function useDictation(onText: (text: string) => void, onError: (msg: string) => void, language?: string) {
   const [state, setState] = useState<DictationState>('idle');
   const rec = useRef<{ mr: MediaRecorder; stream: MediaStream; chunks: Blob[]; downAt: number; cancelled: boolean; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const vad = useRef<{ ctx: AudioContext; timer: ReturnType<typeof setInterval> } | null>(null);
   const starting = useRef(false);
   const toggleMode = useRef(false);
   const cb = useRef({ onText, onError, language });
   cb.current = { onText, onError, language };
+
+  const stopVad = useCallback(() => {
+    const v = vad.current;
+    if (!v) return;
+    clearInterval(v.timer);
+    try { void v.ctx.close(); } catch { /* already closed */ }
+    vad.current = null;
+  }, []);
 
   const finish = useCallback((cancel = false) => {
     const r = rec.current;
     if (!r) return;
     r.cancelled = cancel;
     clearTimeout(r.timer);
+    stopVad();
     if (r.mr.state !== 'inactive') r.mr.stop();
     else r.stream.getTracks().forEach((t) => t.stop());
-  }, []);
+  }, [stopVad]);
 
   const begin = useCallback(async () => {
     if (rec.current || starting.current) return;
@@ -49,6 +66,7 @@ export function useDictation(onText: (text: string) => void, onError: (msg: stri
       rec.current = r;
       mr.ondataavailable = (e) => { if (e.data.size) r.chunks.push(e.data); };
       mr.onstop = async () => {
+        stopVad();
         stream.getTracks().forEach((t) => t.stop());
         rec.current = null;
         toggleMode.current = false;
@@ -63,6 +81,59 @@ export function useDictation(onText: (text: string) => void, onError: (msg: stri
           setState('idle');
         }
       };
+      // End-of-speech detection: once the person has spoken, a short silence stops the recording
+      // and sends it for transcription, like a real voice recogniser. The noise floor is learned
+      // during the first quiet ticks, so a noisy room does not count as speech.
+      try {
+        const AC: typeof AudioContext | undefined = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AC) {
+          const actx = new AC();
+          void actx.resume().catch(() => {});
+          const src = actx.createMediaStreamSource(stream);
+          const an = actx.createAnalyser();
+          an.fftSize = 1024;
+          an.smoothingTimeConstant = 0.35;
+          const sink = actx.createGain();
+          sink.gain.value = 0;
+          src.connect(an);
+          an.connect(sink);
+          sink.connect(actx.destination);
+          const buf = new Float32Array(an.fftSize);
+          let noiseSum = 0;
+          let noiseCount = 0;
+          let noise = 0.006;
+          let speaking = false;
+          let lastLoud = 0;
+          const started = performance.now();
+          const timer = setInterval(() => {
+            if (rec.current !== r) return;
+            an.getFloatTimeDomainData(buf);
+            let sum = 0;
+            for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+            const rms = Math.sqrt(sum / buf.length);
+            const now = performance.now();
+            const elapsed = now - started;
+            if (elapsed < CALIBRATE_MS) {
+              noiseSum += rms;
+              noiseCount++;
+              return;
+            }
+            if (noiseCount) { noise = Math.max(0.003, Math.min(0.05, noiseSum / noiseCount)); noiseCount = 0; }
+            if (!speaking) {
+              if (rms > Math.max(0.015, noise * 2.6)) { speaking = true; lastLoud = now; }
+              else {
+                noise = noise * 0.98 + rms * 0.02;
+                if (elapsed > NO_SPEECH_MS) finish(true);
+              }
+            } else if (rms > Math.max(0.008, noise * 1.6)) {
+              lastLoud = now;
+            } else if (now - lastLoud >= SILENCE_MS) {
+              finish();
+            }
+          }, VAD_TICK_MS);
+          vad.current = { ctx: actx, timer };
+        }
+      } catch { stopVad(); }
       mr.start(250);
       setState('recording');
     } catch (e) {
@@ -71,7 +142,7 @@ export function useDictation(onText: (text: string) => void, onError: (msg: stri
     } finally {
       starting.current = false;
     }
-  }, [finish]);
+  }, [finish, stopVad]);
 
   // Pointer handlers: press-and-hold records until release; a quick tap toggles recording on, tap again stops.
   const onPointerDown = useCallback((e: React.PointerEvent) => {

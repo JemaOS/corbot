@@ -836,7 +836,6 @@ const dict: Record<string, string> = {
   "Red": "Rosso",
   "Refresh": "Aggiorna",
   "Refresh files": "Aggiorna file",
-  "Release or click to stop · Esc cancels": "Rilascia o fai clic per fermare · Esc annulla",
   "Remembering": "Sta memorizzando",
   "Remove {name}": "Rimuovi {name}",
   "Removed Bot": "Bot rimosso",
@@ -1572,7 +1571,6 @@ const dict: Record<string, string> = {
   "Dictation": "Dettatura",
   "Preferred languages": "Lingue preferite",
   "Models that know these languages well show first, as suggested.": "I modelli che conoscono bene queste lingue compaiono per primi, come suggerito.",
-  "Parakeet finds the spoken language itself. If it writes the wrong language, select your language here. Dictation then uses Whisper large-v3 turbo ({size}), and the text shows only after you stop.": "Parakeet trova da solo la lingua parlata. Se scrive la lingua sbagliata, scegli qui la tua lingua. La dettatura usa allora Whisper large-v3 turbo ({size}) e il testo appare solo quando ti fermi.",
   "Spoken replies": "Risposte parlate",
   "Read replies aloud": "Leggi le risposte ad alta voce",
   "When you dictate a message, the reply is read aloud. Dictate again to stop it.": "Quando detti un messaggio, la risposta viene letta ad alta voce. Detta di nuovo per fermarla.",
@@ -1596,6 +1594,10 @@ const dict: Record<string, string> = {
   "Applies to your next voice conversation. A Bot with its own voice keeps it.": "Si applica alla tua prossima conversazione vocale. Un Bot con una voce propria la mantiene.",
   "Not set": "Non impostato",
   "Live voice": "Voce live",
+  "Speak: dictation stops by itself after a pause \u00b7 Release or click to stop early \u00b7 Esc cancels": "Parla: la dettatura si ferma da sola dopo una pausa · Rilascia o fai clic per fermarla prima · Esc annulla",
+  "Parakeet finds the spoken language itself and dictates fast. If it writes the wrong language, select your language here; you can then turn on Whisper large-v3 turbo ({size}) below to hear only that language. Its text shows only after you stop.": "Parakeet trova da solo la lingua parlata e detta veloce. Se scrive la lingua sbagliata, scegli qui la tua lingua; poi puoi attivare Whisper large-v3 turbo ({size}) sotto per ascoltare solo quella lingua. Il suo testo appare solo quando ti fermi.",
+  "Use Whisper for the chosen language": "Usa Whisper per la lingua scelta",
+  "Parakeet stays fast. Whisper listens only in the chosen language and takes about two seconds for a sentence.": "Parakeet resta veloce. Whisper ascolta solo la lingua scelta e impiega circa due secondi per una frase.",
 };
 
 export default dict;

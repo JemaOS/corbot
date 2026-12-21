@@ -179,6 +179,16 @@ export function VoiceEngineSection() {
           </div>
         )}
         {model.error && <div className="voice-error" role="alert">{model.error}</div>}
+        <div className="voice-whisper__row">
+          <span className="voice-whisper__name">{t('Use Whisper for the chosen language')}</span>
+          <Switch
+            on={eng.settings.useWhisper && model.installed}
+            disabled={!model.installed}
+            label={t('Use Whisper for the chosen language')}
+            onChange={(v) => void pick({ useWhisper: v })}
+          />
+        </div>
+        <div className="cfg-field__hint">{t('Parakeet stays fast. Whisper listens only in the chosen language and takes about two seconds for a sentence.')}</div>
       </div>
     );
   };
@@ -227,7 +237,7 @@ export function VoiceEngineSection() {
                   onChange={(v) => { if (v !== eng.settings.dictationLanguage) void pick({ dictationLanguage: v }); }}
                 />
                 <div className="cfg-field__hint">
-                  {t('Parakeet finds the spoken language itself. If it writes the wrong language, select your language here. Dictation then uses Whisper large-v3 turbo ({size}), and the text shows only after you stop.', { size: sizeLabel(eng.models.whisper.sizeBytes) })}
+                  {t('Parakeet finds the spoken language itself and dictates fast. If it writes the wrong language, select your language here; you can then turn on Whisper large-v3 turbo ({size}) below to hear only that language. Its text shows only after you stop.', { size: sizeLabel(eng.models.whisper.sizeBytes) })}
                 </div>
                 {whisperCard()}
               </div>

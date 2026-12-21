@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -136,6 +136,43 @@ def cmd_whisper(a):
     text = getattr(getattr(stream, "result", None), "text", "") or ""
     print(json.dumps({"text": text.strip()}))
 
+def cmd_serve_stt(a):
+    import sherpa_onnx
+    if a.kind == "whisper":
+        rec = sherpa_onnx.OfflineRecognizer.from_whisper(
+            encoder=os.path.join(a.model, "turbo-encoder.int8.onnx"),
+            decoder=os.path.join(a.model, "turbo-decoder.int8.onnx"),
+            tokens=os.path.join(a.model, "turbo-tokens.txt"),
+            language=a.lang or "en", task="transcribe", num_threads=a.threads, decoding_method="greedy_search",
+        )
+    else:
+        rec = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=os.path.join(a.model, "encoder.int8.onnx"),
+            decoder=os.path.join(a.model, "decoder.int8.onnx"),
+            joiner=os.path.join(a.model, "joiner.int8.onnx"),
+            tokens=os.path.join(a.model, "tokens.txt"),
+            num_threads=a.threads, sample_rate=16000, feature_dim=80,
+            decoding_method="greedy_search", model_type="nemo_transducer",
+        )
+    print(json.dumps({"ready": True}), flush=True)
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        req = {}
+        try:
+            req = json.loads(line)
+            pcm = decode_audio(req["input"], 16000)
+            text = ""
+            if pcm.size > 0:
+                stream = rec.create_stream()
+                stream.accept_waveform(16000, pcm)
+                rec.decode_stream(stream)
+                text = getattr(getattr(stream, "result", None), "text", "") or ""
+            print(json.dumps({"id": req.get("id"), "text": text.strip()}), flush=True)
+        except Exception as e:
+            print(json.dumps({"id": req.get("id"), "error": str(e)[:300]}), flush=True)
+
 def cmd_tts(a):
     import numpy as np
     from supertonic import TTS
@@ -164,9 +201,10 @@ def main():
     d = sub.add_parser("download"); d.add_argument("--repo", required=True); d.add_argument("--revision", required=True); d.add_argument("--dest", required=True); d.add_argument("--patterns", default="")
     s = sub.add_parser("stt"); s.add_argument("--model", required=True); s.add_argument("--input", required=True); s.add_argument("--threads", type=int, default=4)
     w = sub.add_parser("whisper"); w.add_argument("--model", required=True); w.add_argument("--input", required=True); w.add_argument("--lang", default="en"); w.add_argument("--threads", type=int, default=4)
+    sv = sub.add_parser("serve-stt"); sv.add_argument("--kind", choices=["parakeet", "whisper"], default="parakeet"); sv.add_argument("--model", required=True); sv.add_argument("--lang", default="en"); sv.add_argument("--threads", type=int, default=4)
     t = sub.add_parser("tts"); t.add_argument("--model", required=True); t.add_argument("--text", required=True); t.add_argument("--voice", default="F1"); t.add_argument("--speed", type=float, default=1.0); t.add_argument("--lang", default="na"); t.add_argument("--rate", type=int, default=24000); t.add_argument("--steps", type=int, default=8); t.add_argument("--threads", type=int, default=4); t.add_argument("--out", required=True)
     a = ap.parse_args()
-    {"download": cmd_download, "stt": cmd_stt, "whisper": cmd_whisper, "tts": cmd_tts}[a.cmd](a)
+    {"download": cmd_download, "stt": cmd_stt, "whisper": cmd_whisper, "serve-stt": cmd_serve_stt, "tts": cmd_tts}[a.cmd](a)
 
 if __name__ == "__main__":
     main()
@@ -300,24 +338,136 @@ function lastJson(text: string): any {
   return null;
 }
 
+// ---------- persistent speech workers ----------
+// Loading an ONNX model on every dictation made recognition slow. A small Python worker per model
+// stays alive, loads the recognizer once, and answers one JSON line per recording from its stdin.
+
+interface SttWorker {
+  key: string;
+  child: ChildProcessWithoutNullStreams;
+  pending: Map<number, { resolve: (text: string) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>;
+  nextId: number;
+}
+const sttWorkers = new Map<string, SttWorker>();
+
+function stopSttWorker(w: SttWorker, reason: string) {
+  try { w.child.kill('SIGKILL'); } catch { /* gone */ }
+  for (const p of w.pending.values()) { clearTimeout(p.timer); p.reject(new Error(reason)); }
+  w.pending.clear();
+  if (sttWorkers.get(w.key) === w) sttWorkers.delete(w.key);
+}
+
+function sttWorker(kind: 'parakeet' | 'whisper', lang = 'en'): SttWorker {
+  const key = kind === 'whisper' ? `whisper:${lang}` : 'parakeet';
+  const existing = sttWorkers.get(key);
+  if (existing && existing.child.exitCode === null) return existing;
+  // One Whisper worker at a time: switching dictation language closes the previous one.
+  if (kind === 'whisper') for (const w of [...sttWorkers.values()]) if (w.key.startsWith('whisper:') && w.key !== key) stopSttWorker(w, 'speech worker switched language');
+  const args = kind === 'whisper'
+    ? ['serve-stt', '--kind', 'whisper', '--model', WHISPER_DIR, '--lang', lang, '--threads', '4']
+    : ['serve-stt', '--kind', 'parakeet', '--model', PARAKEET_DIR, '--threads', '4'];
+  const child = spawn(VENV_PY, [HELPER, ...args], {
+    env: { ...process.env, HF_HOME: path.join(VOICE_ROOT, 'hf') },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const w: SttWorker = { key, child, pending: new Map(), nextId: 1 };
+  let out = '';
+  child.stdout.on('data', (d) => {
+    out += String(d);
+    let i: number;
+    while ((i = out.indexOf('\n')) >= 0) {
+      const line = out.slice(0, i).trim();
+      out = out.slice(i + 1);
+      if (!line) continue;
+      let msg: any;
+      try { msg = JSON.parse(line); } catch { continue; }
+      if (msg.ready) continue;
+      const p = w.pending.get(Number(msg.id));
+      if (!p) continue;
+      w.pending.delete(Number(msg.id));
+      clearTimeout(p.timer);
+      if (msg.error) p.reject(new Error(String(msg.error).slice(0, 300)));
+      else p.resolve(String(msg.text ?? '').trim());
+    }
+  });
+  let errLog = '';
+  child.stderr.on('data', (d) => { errLog = (errLog + String(d)).slice(-2000); });
+  child.once('error', (e) => stopSttWorker(w, String((e as Error)?.message ?? e).slice(0, 200)));
+  child.once('exit', (code) => {
+    if (w.pending.size) {
+      const tail = errLog.trim().split('\n').filter(Boolean).slice(-1)[0];
+      stopSttWorker(w, tail ? tail.slice(0, 300) : `the speech worker stopped (code ${code})`);
+    } else if (sttWorkers.get(key) === w) sttWorkers.delete(key);
+  });
+  sttWorkers.set(key, w);
+  return w;
+}
+
+function workerTranscribe(w: SttWorker, file: string, timeoutMs: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const id = w.nextId++;
+    const timer = setTimeout(() => {
+      w.pending.delete(id);
+      stopSttWorker(w, 'the local voice model took too long');
+      reject(new Error('the local voice model took too long'));
+    }, timeoutMs);
+    w.pending.set(id, { resolve, reject, timer });
+    try {
+      w.child.stdin.write(JSON.stringify({ id, input: file }) + '\n');
+    } catch (e) {
+      clearTimeout(timer);
+      w.pending.delete(id);
+      reject(new Error(String((e as Error)?.message ?? e)));
+    }
+  });
+}
+
+/** Load the speech recognizer ahead of the first dictation, so stopping the mic answers at once. */
+export function warmSttWorker(language?: string) {
+  try {
+    if (localVoiceAvailable() && modelInstalled('stt')) {
+      const w = sttWorker('parakeet');
+      w.child.once('exit', () => { /* restarted on the next dictation */ });
+      const lang = String(language ?? '').toLowerCase().split('-')[0];
+      if (lang && lang !== 'auto' && modelInstalled('whisper')) sttWorker('whisper', lang);
+      else {
+        // If an account already turned Whisper on for its language, load it in advance too.
+        try {
+          const rows = db.prepare("SELECT DISTINCT dictation_language FROM account_voice WHERE stt='local' AND dictation_whisper=1 AND dictation_language<>'auto'").all() as { dictation_language: string }[];
+          for (const r of rows) {
+            const l = String(r.dictation_language || '').toLowerCase().split('-')[0];
+            if (l && modelInstalled('whisper')) sttWorker('whisper', l);
+          }
+        } catch { /* table not there yet */ }
+      }
+    }
+  } catch { /* started lazily on the first dictation */ }
+}
+
 /**
  * Transcribe a recording (webm/ogg/mp4) with a local model. Parakeet finds the spoken language by
  * itself; when a language was chosen for dictation and Whisper large-v3 turbo is installed, Whisper
  * listens in that language instead (falling back to Parakeet while Whisper is not downloaded).
  */
-export async function localTranscribe(input: Buffer, filename: string, language?: string): Promise<string> {
+export async function localTranscribe(input: Buffer, filename: string, language?: string, preferWhisper = false): Promise<string> {
   if (!localVoiceAvailable()) throw new Error('The local voice engine is not installed on this computer.');
   const lang = String(language ?? '').toLowerCase();
   const whisperLang = /^[a-z]{2}(-[a-z]{2})?$/i.test(lang) && lang !== 'auto' ? lang.split('-')[0] : '';
-  const useWhisper = !!whisperLang && modelInstalled('whisper');
+  // Parakeet is about eight times faster on this computer; Whisper runs only when the person turned it on.
+  const useWhisper = !!whisperLang && preferWhisper && modelInstalled('whisper');
   if (useWhisper) {
     const ext = path.extname(filename || '') || '.webm';
     const file = path.join(os.tmpdir(), `corbot-whisper-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);
     fs.writeFileSync(file, input);
     try {
-      const { stdout } = await runHelper(['whisper', '--model', WHISPER_DIR, '--input', file, '--lang', whisperLang, '--threads', '4'], 180_000);
-      const j = lastJson(stdout);
-      return String(j?.text ?? '').trim();
+      const w = sttWorker('whisper', whisperLang);
+      return await workerTranscribe(w, file, 240_000);
+    } catch (e) {
+      // Fall back to a single run in case the worker could not start.
+      try {
+        const { stdout } = await runHelper(['whisper', '--model', WHISPER_DIR, '--input', file, '--lang', whisperLang, '--threads', '4'], 180_000);
+        return String(lastJson(stdout)?.text ?? '').trim();
+      } catch { throw e; }
     } finally {
       try { fs.rmSync(file, { force: true }); } catch { /* temp file */ }
     }
@@ -327,9 +477,13 @@ export async function localTranscribe(input: Buffer, filename: string, language?
   const file = path.join(os.tmpdir(), `corbot-stt-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);
   fs.writeFileSync(file, input);
   try {
-    const { stdout } = await runHelper(['stt', '--model', PARAKEET_DIR, '--input', file, '--threads', '4'], 120_000);
-    const j = lastJson(stdout);
-    return String(j?.text ?? '').trim();
+    const w = sttWorker('parakeet');
+    return await workerTranscribe(w, file, 120_000);
+  } catch (e) {
+    try {
+      const { stdout } = await runHelper(['stt', '--model', PARAKEET_DIR, '--input', file, '--threads', '4'], 120_000);
+      return String(lastJson(stdout)?.text ?? '').trim();
+    } catch { throw e; }
   } finally {
     try { fs.rmSync(file, { force: true }); } catch { /* temp file */ }
   }
@@ -371,6 +525,8 @@ export interface AccountVoice {
   localVoice: string;
   /** Language chosen for dictation ('auto' lets Parakeet find it). */
   dictationLanguage: string;
+  /** Use Whisper large-v3 turbo for the chosen language instead of the fast Parakeet pass. */
+  useWhisper: boolean;
   /** Read the reply aloud after a dictated message. */
   readAloud: boolean;
   /** Voice reading replies; local voice id or xAI voice id, empty = automatic. */
@@ -422,6 +578,7 @@ export function accountVoice(userId: string): AccountVoice {
     tts: r?.tts === 'local' ? 'local' : 'xai',
     localVoice,
     dictationLanguage: r?.dictation_language && r.dictation_language !== 'auto' && /^[a-z]{2}(-[A-Za-z]{2})?$/.test(r.dictation_language) ? r.dictation_language : 'auto',
+    useWhisper: !!r?.dictation_whisper,
     readAloud: !!r?.read_aloud,
     replyVoice: String(r?.reply_voice ?? '').slice(0, 60),
     replySpeed: cleanReplySpeed(r?.reply_speed, 1),
@@ -449,6 +606,7 @@ export function setAccountVoice(userId: string, patch: Partial<Record<keyof Acco
     const v = String(patch.dictationLanguage);
     if (v === 'auto' || /^[a-z]{2}(-[A-Za-z]{2})?$/.test(v)) next.dictationLanguage = v;
   }
+  if (patch.useWhisper !== undefined) next.useWhisper = !!patch.useWhisper;
   if (patch.readAloud !== undefined) next.readAloud = !!patch.readAloud;
   if (patch.replyVoice !== undefined) {
     const v = String(patch.replyVoice).trim().slice(0, 60);
@@ -471,12 +629,12 @@ export function setAccountVoice(userId: string, patch: Partial<Record<keyof Acco
     const k = String(patch.liveServerKey ?? '').trim().slice(0, 400);
     if (k) next.liveServerKey = k;
   }
-  db.prepare(`INSERT INTO account_voice(user_id, stt, tts, local_voice, dictation_language, read_aloud, reply_voice, reply_speed, pause_ms, push_to_talk_key, live_provider, live_voice, live_server_url, live_server_model, live_server_key, updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-    ON CONFLICT(user_id) DO UPDATE SET stt=excluded.stt, tts=excluded.tts, local_voice=excluded.local_voice, dictation_language=excluded.dictation_language,
+  db.prepare(`INSERT INTO account_voice(user_id, stt, tts, local_voice, dictation_language, dictation_whisper, read_aloud, reply_voice, reply_speed, pause_ms, push_to_talk_key, live_provider, live_voice, live_server_url, live_server_model, live_server_key, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(user_id) DO UPDATE SET stt=excluded.stt, tts=excluded.tts, local_voice=excluded.local_voice, dictation_language=excluded.dictation_language, dictation_whisper=excluded.dictation_whisper,
       read_aloud=excluded.read_aloud, reply_voice=excluded.reply_voice, reply_speed=excluded.reply_speed, pause_ms=excluded.pause_ms, push_to_talk_key=excluded.push_to_talk_key,
       live_provider=excluded.live_provider, live_voice=excluded.live_voice, live_server_url=excluded.live_server_url, live_server_model=excluded.live_server_model, live_server_key=excluded.live_server_key, updated_at=excluded.updated_at`)
-    .run(userId, next.stt, next.tts, next.localVoice, next.dictationLanguage, next.readAloud ? 1 : 0, next.replyVoice, next.replySpeed, next.pauseMs, next.pushToTalkKey, next.liveProvider, next.liveVoice, next.liveServerUrl, next.liveServerModel, next.liveServerKey, Date.now());
+    .run(userId, next.stt, next.tts, next.localVoice, next.dictationLanguage, next.useWhisper ? 1 : 0, next.readAloud ? 1 : 0, next.replyVoice, next.replySpeed, next.pauseMs, next.pushToTalkKey, next.liveProvider, next.liveVoice, next.liveServerUrl, next.liveServerModel, next.liveServerKey, Date.now());
   return next;
 }
 

@@ -229,7 +229,7 @@ export function Composer({ bot, running, reply, onCancelReply }: { bot: Bot; run
             className={`composer__btn${dictation.state === 'recording' ? ' is-recording' : dictation.state === 'transcribing' ? ' is-transcribing' : ''}`}
             aria-label={dictation.state === 'recording' ? t('Stop dictation') : t('Dictate')}
             aria-pressed={dictation.state === 'recording'}
-            title={dictation.state === 'recording' ? t('Release or click to stop · Esc cancels') : dictation.state === 'transcribing' ? t('Transcribing…') : t('Hold to dictate, or click to start')}
+            title={dictation.state === 'recording' ? t('Speak: dictation stops by itself after a pause · Release or click to stop early · Esc cancels') : dictation.state === 'transcribing' ? t('Transcribing…') : t('Hold to dictate, or click to start')}
             disabled={dictation.state === 'transcribing'}
             onPointerDown={dictation.onPointerDown}
             onPointerUp={dictation.onPointerUp}

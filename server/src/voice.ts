@@ -289,7 +289,10 @@ voiceApi.patch('/engines', async (c) => {
   if (p.stt && p.stt !== 'xai' && p.stt !== 'local') return c.json({ error: 'bad stt engine' }, 400);
   if (p.tts && p.tts !== 'xai' && p.tts !== 'local') return c.json({ error: 'bad tts engine' }, 400);
   if ((p.stt === 'local' || p.tts === 'local') && !localVoiceAvailable()) return c.json({ error: 'The local voice engine is not installed on this computer.' }, 409);
-  setAccountVoice(c.get('user').id, p);
+  const next = setAccountVoice(c.get('user').id, p);
+  if (next.stt === 'local' && next.useWhisper && next.dictationLanguage !== 'auto') {
+    void import('./voice-local.js').then((m) => m.warmSttWorker(next.dictationLanguage)).catch(() => undefined);
+  }
   return c.json(enginesSnapshot(c.get('user').id));
 });
 
@@ -555,7 +558,7 @@ voiceApi.post('/stt', async (c) => {
   if (av.stt === 'local') {
     try {
       const buf = Buffer.from(await file.arrayBuffer());
-      const text = await localTranscribe(buf, file.name || 'dictation.webm', language);
+      const text = await localTranscribe(buf, file.name || 'dictation.webm', language, av.useWhisper);
       return c.json({ text });
     } catch (e: any) {
       console.warn('[voice] local stt failed', String(e?.message ?? e).slice(0, 200));

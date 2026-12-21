@@ -31,6 +31,7 @@ export interface LocalVoiceModel {
 export interface VoiceAccountSettings {
   stt: 'xai' | 'local'; tts: 'xai' | 'local'; localVoice: string;
   dictationLanguage: string;
+  useWhisper: boolean;
   readAloud: boolean;
   replyVoice: string; replySpeed: number;
   pauseMs: number; pushToTalkKey: string;

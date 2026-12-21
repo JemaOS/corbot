@@ -281,6 +281,7 @@ addColumn('account_voice', 'live_voice', "TEXT NOT NULL DEFAULT 'auto'");
 addColumn('account_voice', 'live_server_url', "TEXT NOT NULL DEFAULT ''");
 addColumn('account_voice', 'live_server_model', "TEXT NOT NULL DEFAULT ''");
 addColumn('account_voice', 'live_server_key', "TEXT NOT NULL DEFAULT ''");
+addColumn('account_voice', 'dictation_whisper', 'INTEGER NOT NULL DEFAULT 0');
 
 /** Memory and learning settings of an account, applied to every Bot of the person. */
 db.exec(`
