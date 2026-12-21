@@ -33,6 +33,13 @@ export interface LibrarySkill { id: string; name: string; description: string; b
 /** A saved secret. The value itself never leaves the server. */
 export interface VaultItem { id: string; name: string; kind: string; username: string; url: string; bots: string[]; createdAt: number; updatedAt: number }
 /** The provider and model of the account: every Bot without a choice of its own uses them. */
+export interface AccountMemorySettings {
+  maxMemories: number;
+  reviewTurns: number;
+  skillLearning: 'auto' | 'manual' | 'off';
+  learnNavigation: boolean;
+}
+
 export interface AccountAiInfo { provider: string | null; model: string | null }
 export interface AccountAiOverride { id: string; name: string; provider: string | null; model: string | null }
 /** A subscription sign-in followed by the server (Hermes does the OAuth itself). */
@@ -153,6 +160,11 @@ export const configApi = {
   resetScreen: (botId: string) => req<{ ok: true }>('POST', `/bots/${botId}/screen/reset`),
   /** Tells the bot the person has stopped driving its screen. */
   handback: (botId: string) => req<{ ok: true }>('POST', `/bots/${botId}/handback`),
+  /** The person starts driving the Bot's screen; its browser is followed when learn-navigation is on. */
+  control: (botId: string) => req<{ ok: true }>('POST', `/bots/${botId}/control`),
+
+  accountMemory: () => req<{ memory: AccountMemorySettings }>('GET', '/account/memory'),
+  setAccountMemory: (p: Partial<AccountMemorySettings>) => req<{ memory: AccountMemorySettings }>('PATCH', '/account/memory', p),
 
   accountAi: () => req<{ ai: AccountAiInfo; providers: EngineProvider[]; overrides: AccountAiOverride[] }>('GET', '/account/ai'),
   setAccountAi: (p: { provider?: string | null; model?: string | null }) => req<{ ai: AccountAiInfo }>('PATCH', '/account/ai', p),

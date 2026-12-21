@@ -1554,6 +1554,22 @@ const dict: Record<string, string> = {
   "Copy as Markdown": "Copiar como Markdown",
   "Copy as CSV": "Copiar como CSV",
   "The diagram could not be drawn.": "Não foi possível desenhar o diagrama.",
+  "What each Bot remembers between conversations, and how it learns.": "O que cada Bot retém entre conversas e como aprende.",
+  "Memories per Bot": "Memórias por agente",
+  "Number of memories each Bot of this server can keep.": "Número de memórias que cada agente deste servidor pode guardar.",
+  "Memory review": "Revisão de memórias",
+  "How often each Bot of this server saves durable facts from its conversations in the background.": "Com que frequência os agentes deste servidor guardam em segundo plano os factos duradouros das suas conversas.",
+  "Every {n} turns": "A cada {n} turnos",
+  "Never": "Nunca",
+  "Learning": "Aprendizagem",
+  "Learning skills": "Aprendizagem de competências",
+  "Whether each Bot of this server saves what it learns as skills.": "Indica se os agentes deste servidor guardam o que aprendem como competências.",
+  "Automatic": "Automático",
+  "Manual": "Manual",
+  "Learn from my browsing": "Aprender com a minha navegação",
+  "When you control a Bot's browser, the Bot learns how the sites work from the pages and buttons you use. Text you type is never kept.": "Quando controla o navegador de um agente, o agente aprende como funcionam os sites a partir das páginas e botões que utiliza. O texto escrito nunca é conservado.",
+  "Increase": "Aumentar",
+  "Decrease": "Diminuir",
 };
 
 export default dict;

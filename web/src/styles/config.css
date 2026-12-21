@@ -938,3 +938,26 @@
 .voice-card__row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--color-text-secondary); }
 .voice-card__bar { width: 100%; height: 6px; border-radius: 999px; background: var(--color-bg-tertiary); overflow: hidden; }
 .voice-card__bar span { display: block; height: 100%; border-radius: 999px; background: var(--bot-action, var(--color-primary)); transition: width 0.4s ease; }
+
+/* ---------- Memory settings ---------- */
+.mem-row { min-height: 68px; padding: 12px; align-items: center; }
+.mem-row__title { font-size: 15px; line-height: 21px; }
+.mem-row__sub { margin-top: 2px; max-width: 430px; font-size: 13px; line-height: 18px; white-space: normal; }
+.mem-select { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0; min-width: 172px; height: 38px; padding: 0 12px; border-radius: 10px; background: var(--color-bg-tertiary); color: var(--color-text-primary); font-size: 14px; line-height: 20px; letter-spacing: -0.08px; }
+.mem-select:hover:not(:disabled) { background: var(--color-bg-hover); }
+.mem-select:disabled { opacity: 0.55; cursor: default; }
+.mem-num { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; width: 172px; height: 38px; padding: 0 5px 0 12px; border-radius: 10px; background: var(--color-bg-tertiary); }
+.mem-num:focus-within { box-shadow: 0 0 0 1.5px var(--color-border-focus); }
+.mem-num input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: transparent; color: var(--color-text-primary); font: inherit; font-size: 14px; line-height: 20px; -moz-appearance: textfield; appearance: textfield; }
+.mem-num input::-webkit-outer-spin-button, .mem-num input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.mem-num input:disabled { opacity: 0.6; }
+.mem-num__steps { display: flex; flex-direction: column; flex-shrink: 0; }
+.mem-num__steps button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 16px; border-radius: 5px; color: var(--color-text-secondary); }
+.mem-num__steps button:hover:not(:disabled) { background: var(--color-bg-hover); color: var(--color-text-primary); }
+.mem-num__steps button:disabled { opacity: 0.5; cursor: default; }
+@media (max-width: 640px) {
+  .mem-row { flex-wrap: wrap; }
+  .mem-row__sub { max-width: none; }
+  .mem-select, .mem-num { width: 100%; }
+  .mem-row .toggle { margin-left: auto; }
+}

@@ -274,6 +274,9 @@ export function ComputerScreen({ bot, variant, initialMode = 'watch', hint, paus
     return () => clearTimeout(id);
   }, [phase, attempt, mode, wakingSince]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (mode === 'control') configApi.control(bot.id).catch(() => {});
+  }, [mode, bot.id]);
   const takeControl = () => {
     if (variant === 'panel' && !fullscreen) onExpand?.('control');
     else setMode('control');

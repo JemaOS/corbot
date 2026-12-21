@@ -61,6 +61,58 @@ export function deleteMemory(id: string): boolean {
   return true;
 }
 
+// ---------- writing and trimming (navigation learning, account cap) ----------
+
+function writeEntries(file: string, entries: string[]) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, entries.join(SEP) + (entries.length ? '\n' : ''));
+}
+
+/** Add one entry to a Bot's memory (m) or user profile (u), unless the very same text is already there. */
+export function appendMemory(botId: string, text: string, target: 'm' | 'u' = 'm'): boolean {
+  const home = engineHome(botId);
+  const clean = text.trim();
+  if (!home || !clean) return false;
+  const f = FILES.find((x) => x.key === target)!;
+  const file = path.join(home, 'memories', f.file);
+  const { entries } = read(file);
+  if (entries.includes(clean)) return false;
+  entries.push(clean);
+  writeEntries(file, entries);
+  return true;
+}
+
+/**
+ * Keep at most `max` entries across MEMORY.md and USER.md, dropping the oldest first. Entries are
+ * appended at the end, so the oldest sit at the start; when one file holds more, its oldest go
+ * first (memory before user profile on a tie), keeping the newest of each.
+ */
+export function enforceMemoryCap(botId: string, max: number): number {
+  const home = engineHome(botId);
+  const limit = Math.max(1, Math.round(max));
+  if (!home) return 0;
+  const paths = FILES.map((f) => path.join(home, 'memories', f.file));
+  const lists = paths.map((p) => read(p).entries);
+  let total = lists.reduce((n, l) => n + l.length, 0);
+  let removed = 0;
+  while (total > limit) {
+    const i = lists[0].length >= lists[1].length ? 0 : 1;
+    if (!lists[i].length) break;
+    lists[i].shift();
+    total--;
+    removed++;
+  }
+  if (removed) paths.forEach((p, i) => writeEntries(p, lists[i]));
+  return removed;
+}
+
+/** Total number of entries a Bot keeps right now. */
+export function memoryCount(botId: string): number {
+  const home = engineHome(botId);
+  if (!home) return 0;
+  return FILES.reduce((n, f) => n + read(path.join(home, 'memories', f.file)).entries.length, 0);
+}
+
 // ---------- how full the conversation is ----------
 
 export interface ContextUse {

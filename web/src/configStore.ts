@@ -6,7 +6,7 @@ import { useStore } from './store';
 
 export type Theme = 'system' | 'light' | 'dark';
 export type BotSettingsTab = 'general' | 'skills' | 'memories' | 'routines' | 'apps' | 'projects' | 'data';
-export type AppSection = 'general' | 'computer' | 'ai' | 'voice' | 'permissions' | 'apps' | 'webhooks' | 'status' | 'diagnostics' | 'account' | 'clients';
+export type AppSection = 'general' | 'computer' | 'ai' | 'voice' | 'memory' | 'permissions' | 'apps' | 'webhooks' | 'status' | 'diagnostics' | 'account' | 'clients';
 
 interface ConfigUI {
   botSettings: { botId: string; tab: BotSettingsTab } | null;

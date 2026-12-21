@@ -7,6 +7,8 @@ import { toolkitInfo } from '../composio.js';
 import { screenForWork, focusScreen } from '../computer.js';
 import { emit } from '../observer/bus.js';
 import { accountAi, configProvider, engineFor, forgetInterruptedThread, kindOf, restartPrimary, stopEngine, usesLocalModel } from '../engine.js';
+import { enforceMemoryCap } from '../engine-memory.js';
+import { accountMemory } from '../memory-settings.js';
 import { canUse } from '../access.js';
 import { env } from '../env.js';
 import { instructionsFor } from './prompt.js';
@@ -715,6 +717,9 @@ async function runTurn(botId: string, trigger: Trigger) {
     void emit({ type: 'STEP_CHANGE', payload: { botId, kind: failed ? 'failed' : 'done', done: true }, timestamp: Date.now() });
     if (!pendingApprovals(botId).length) setLive(botId, { isRunning: false, activity: null, awaiting: null, startedAt: null, caption: null, task: null });
     else setLive(botId, { isRunning: false, caption: null });
+    // The background memory review can still add entries for a few seconds after the turn; trim then.
+    const trim = setTimeout(() => { try { enforceMemoryCap(botId, accountMemory(userId).maxMemories); } catch { /* files may be busy */ } }, 20_000);
+    trim.unref?.();
     emitBot(botId);
   }
 

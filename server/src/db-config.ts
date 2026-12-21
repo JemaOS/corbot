@@ -271,6 +271,18 @@ CREATE TABLE IF NOT EXISTS account_voice (
 );
 `);
 
+/** Memory and learning settings of an account, applied to every Bot of the person. */
+db.exec(`
+CREATE TABLE IF NOT EXISTS account_memory (
+  user_id TEXT PRIMARY KEY,
+  max_memories INTEGER NOT NULL DEFAULT 256,
+  review_turns INTEGER NOT NULL DEFAULT 20,
+  skill_learning TEXT NOT NULL DEFAULT 'auto',
+  learn_navigation INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+`);
+
 /** The AI provider chosen once for an account: every Bot without a choice of its own uses it. */
 db.exec(`
 CREATE TABLE IF NOT EXISTS account_ai (

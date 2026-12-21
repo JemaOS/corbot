@@ -17,12 +17,14 @@ import { ConfirmButton, agoLabel } from './ui';
 import { ClientsSection } from './ClientsSection';
 import { AiProviderSection } from './AiProviderSection';
 import { VoiceEngineSection } from './VoiceEngineSection';
+import { MemorySection } from './MemorySection';
 
 const SECTIONS: { id: AppSection; label: string }[] = [
   { id: 'general', label: tx('General') },
   { id: 'computer', label: tx('Computer') },
   { id: 'ai', label: tx('AI provider') },
   { id: 'voice', label: tx('Voice') },
+  { id: 'memory', label: tx('Memory') },
   { id: 'permissions', label: tx('Permissions') },
   { id: 'apps', label: tx('Connected apps') },
   { id: 'webhooks', label: tx('Webhooks') },
@@ -66,6 +68,7 @@ export function AppSettings() {
           {section === 'computer' && <ComputerSection />}
           {section === 'ai' && <AiProviderSection />}
           {section === 'voice' && <VoiceEngineSection />}
+          {section === 'memory' && <MemorySection />}
           {section === 'permissions' && <PermissionsSection />}
           {section === 'apps' && <AppsSection />}
         {section === 'webhooks' && <WebhooksSection />}

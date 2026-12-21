@@ -14,8 +14,10 @@ import { computerState, readyScreen, resetBotScreen } from './computer.js';
 import { box } from './box.js';
 import { openTerminal } from './desk.js';
 import { accountAi, configProvider, engineHome, engineInfo, engineKind, forgetEngineOptions, restartEngine, setAccountAi, setProviderKey, setProviderUrl, stopOwnScreen } from './engine.js';
+import { accountMemory, setAccountMemory, writeMemoryConfig } from './memory-settings.js';
+import { finishNavigationWatch, startNavigationWatch, stopNavigationWatch } from './navigation-learn.js';
 import { cancelProviderLogin, providerLoginInput, providerLoginState, startProviderLogin } from './engine-login.js';
-import { contextUse, listMemories } from './engine-memory.js';
+import { contextUse, enforceMemoryCap, listMemories } from './engine-memory.js';
 import { idleConfig, viewerCount } from './idle.js';
 import type { LibraryFile, Skill } from './types.js';
 import { LIB_ROOT, registerLibrary, safeRel, fileKey, renameEntry, moveEntry, deleteEntry } from './library.js';
@@ -495,6 +497,36 @@ configApi.post('/account/ai/login/:id/cancel', (c) => {
   return cancelProviderLogin(c.get('user').id, c.req.param('id')) ? c.json({ ok: true }) : c.json({ ok: false });
 });
 
+// ---------- memory and learning settings of the account ----------
+
+/** Write the memory settings into every Bot's Hermes config and trim its memories to the cap. */
+function applyAccountMemory(userId: string, memory: ReturnType<typeof accountMemory>) {
+  for (const b of listBots(userId)) {
+    if (b.kind === 'room') continue;
+    const home = engineHome(b.id);
+    if (!home) continue;
+    writeMemoryConfig(home, memory);
+    try { enforceMemoryCap(b.id, memory.maxMemories); } catch { /* a memory file may be being written */ }
+  }
+}
+
+configApi.get('/account/memory', (c) => {
+  const user = c.get('user');
+  const memory = accountMemory(user.id);
+  applyAccountMemory(user.id, memory);
+  return c.json({ memory });
+});
+
+/** Change the memory settings shared by every Bot of the account. Hermes reads its config each turn. */
+configApi.patch('/account/memory', async (c) => {
+  const user = c.get('user');
+  const p = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  const memory = setAccountMemory(user.id, p);
+  applyAccountMemory(user.id, memory);
+  if (!memory.learnNavigation) for (const b of listBots(user.id)) stopNavigationWatch(b.id, false);
+  return c.json({ memory });
+});
+
 /** Connect a provider by pasting its API key (an empty key disconnects it). The key is stored with the agent and never returned. */
 configApi.post('/bots/:id/engine/key', async (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
@@ -540,6 +572,14 @@ configApi.post('/bots/:id/handback', (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   db.prepare('UPDATE bots SET handback_at=? WHERE id=?').run(now(), b.id);
+  finishNavigationWatch(b.id);
+  return c.json({ ok: true });
+});
+/** The person starts driving a Bot's screen: follow its browser to learn the sites seen (Memory setting). */
+configApi.post('/bots/:id/control', (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  startNavigationWatch(c.get('user').id, b.id);
   return c.json({ ok: true });
 });
 
