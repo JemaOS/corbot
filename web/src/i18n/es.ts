@@ -1663,6 +1663,7 @@ const dict: Record<string, string> = {
   "New account": "Nueva cuenta",
   "Your email opens your space: a client project, or a personal one.": "Tu correo abre tu espacio: un proyecto de cliente o uno personal.",
   "their project and all its Bots, with their conversations, files and library;": "su proyecto y todos sus Bots, con sus conversaciones, archivos y biblioteca;",
+  "Sign in to an existing account": "Iniciar sesión en una cuenta existente",
 };
 
 export default dict;

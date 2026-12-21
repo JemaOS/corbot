@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { Modal } from './modals/Modal';
 import { BotAvatar } from '../avatar/BotAvatar';
@@ -19,8 +19,10 @@ export function SignIn() {
   const [error, setError] = useState<string | null>(() => (new URLSearchParams(location.search).get('login') === 'failed' ? t('Sign-in didn’t finish. Try again.') : null));
   type Account = { id: string; name: string; email: string; project: string; kind: 'client' | 'personal' | null; owner?: boolean };
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [accountsOpen, setAccountsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
+  const accWrap = useRef<HTMLDivElement>(null);
   const [toDelete, setToDelete] = useState<Account | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -31,6 +33,16 @@ export function SignIn() {
     api.accounts().then((r) => { if (alive) setAccounts(r.accounts ?? []); }).catch(() => undefined);
     return () => { alive = false; };
   }, [devLogin]);
+
+  // Clicking anywhere outside the button and its panel puts the account list away; Escape does too.
+  useEffect(() => {
+    if (!accountsOpen || toDelete) return;
+    const down = (e: PointerEvent) => { if (accWrap.current && !accWrap.current.contains(e.target as Node)) setAccountsOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setAccountsOpen(false); };
+    document.addEventListener('pointerdown', down, true);
+    window.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key); };
+  }, [accountsOpen, toDelete]);
 
   const shownAccounts = useMemo(() => {
     const w = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -79,9 +91,15 @@ export function SignIn() {
           </a>
         )}
         {devLogin && (
-          <div className="signin__accounts">
+          <div className="signin__accounts" ref={accWrap}>
+            <button type="button" className={`signin__acc-toggle${accountsOpen ? ' is-open' : ''}`} onClick={() => setAccountsOpen((v) => !v)} aria-expanded={accountsOpen} aria-controls="signin-accounts">
+              <span>{accountsOpen ? t('My accounts') : t('Sign in to an existing account')}</span>
+              <Icon name="chev_down" size={11} opacity={0.62} />
+            </button>
+            {accountsOpen && (
+            <div className="signin__panel" id="signin-accounts">
             <div className="signin__section-head">
-              <span>{t('My accounts')}</span>
+              <span>{t('My accounts')}{accounts.length > 0 ? ` · ${accounts.length}` : ''}</span>
               {accounts.length > 6 && (
                 <span className="signin__search">
                   <Icon name="search" size={13} opacity={0.55} />
@@ -120,6 +138,8 @@ export function SignIn() {
                 <input className="text-input" placeholder={t('Name (optional)')} value={name} onChange={(e) => setName(e.target.value)} aria-label={t('Name')} />
                 <button type="submit" className="btn btn--primary" disabled={busy}>{busy ? t('Signing in…') : t('Continue with email')}</button>
               </form>
+            )}
+            </div>
             )}
           </div>
         )}
