@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import postcss from 'postcss';
 import { fileURLToPath } from 'node:url';
 
 const API = process.env.CORBOT_API ?? 'http://localhost:8787';
@@ -26,8 +27,57 @@ function novncTightPaletteFix(): Plugin {
   };
 }
 
+/**
+ * Touch screens emulate :hover on tap: the hover background then stays on screen as a grey
+ * rectangle until something else is tapped (sticky hover). Every :hover rule is therefore wrapped
+ * in @media (hover: hover), so hover styles only reach devices with a real pointer; selectors that
+ * also match without :hover keep working everywhere. Controls that were revealed on hover are
+ * made visible on touch by the (hover: none) rules in styles/responsive.css.
+ */
+function hoverOnly(): any {
+  const split = (selector: string): string[] => {
+    const parts: string[] = [];
+    let depth = 0;
+    let cur = '';
+    for (const ch of selector) {
+      if (ch === '(' || ch === '[') depth++;
+      else if (ch === ')' || ch === ']') depth--;
+      if (ch === ',' && depth === 0) {
+        parts.push(cur.trim());
+        cur = '';
+      } else cur += ch;
+    }
+    if (cur.trim()) parts.push(cur.trim());
+    return parts;
+  };
+  return {
+    postcssPlugin: 'hover-only',
+    Once(root: any) {
+      root.walkRules((rule: any) => {
+        if (!rule.selector || !rule.selector.includes(':hover')) return;
+        for (let p = rule.parent; p && p.type !== 'root'; p = p.parent) {
+          if (p.type === 'atrule' && p.name === 'media' && /hover\s*:\s*hover/.test(p.params)) return;
+        }
+        const parts = split(rule.selector);
+        const hover = parts.filter((s) => s.includes(':hover'));
+        const rest = parts.filter((s) => !s.includes(':hover'));
+        if (!hover.length) return;
+        const media = postcss.atRule({ name: 'media', params: '(hover: hover)' });
+        media.append(rule.clone({ selector: hover.join(', ') }));
+        if (rest.length) {
+          rule.selector = rest.join(', ');
+          rule.after(media);
+        } else {
+          rule.replaceWith(media);
+        }
+      });
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [novncTightPaletteFix(), react()],
+  css: { postcss: { plugins: [hoverOnly()] } },
   resolve: {
     alias: { '@shared': fileURLToPath(new URL('../server/src', import.meta.url)) },
   },

@@ -1,4 +1,4 @@
-const CACHE = 'corbot-v1';
+const CACHE = 'corbot-v2';
 const PRECACHE = ['/', '/manifest.webmanifest', '/favicon.svg', '/pwa-192.png', '/pwa-512.png', '/pwa-maskable-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {

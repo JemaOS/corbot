@@ -9,6 +9,7 @@
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,
+    "allowSyntheticDefaultImports": true,
     "allowImportingTsExtensions": false,
     "verbatimModuleSyntax": false,
     "resolveJsonModule": true,

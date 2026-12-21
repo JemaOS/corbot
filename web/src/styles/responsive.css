@@ -417,6 +417,10 @@ body { overscroll-behavior: none; }
    ===================================================================== */
 @media (hover: none), (pointer: coarse) {
   .bubble__more, .reaction--add, .thread-tab__more, .lb-menu__button, .bot-row__more { opacity: 1; }
+  /* Hover styles are reserved to devices that can hover (vite.config.ts): what they used to reveal
+     is simply visible on touch. */
+  .lb-file__tick { display: inline-flex; }
+  .app-row__desc, .app-row__error { max-height: 16px; opacity: 1; }
 }
 @media (pointer: coarse) {
   .thread-tab { min-height: 40px; padding: 4px 4px 4px 12px; }
