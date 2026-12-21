@@ -9,7 +9,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { env } from './env.js';
 import { emitBot, getBot, getBotRow, listBots, listRoutines, listTasks } from './store.js';
-import { seal } from './vault.js';
+import { seal, syncVaultFiles } from './vault.js';
 import { computerState, readyScreen, resetBotScreen } from './computer.js';
 import { box } from './box.js';
 import { openTerminal } from './desk.js';
@@ -241,6 +241,7 @@ configApi.post('/vault', async (c) => {
   const id = newId('vlt');
   db.prepare('INSERT INTO vault_items(id,user_id,name,kind,username,secret,url,bots,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .run(id, userId, name, ['login', 'card', 'contact', 'api_key'].includes(String(body.kind)) ? String(body.kind) : 'login', String(body.username ?? '').slice(0, 200), seal(secret), String(body.url ?? '').slice(0, 500), JSON.stringify((body.bots ?? []).slice(0, 50)), now(), now());
+  syncVaultFiles(userId);
   return c.json({ item: toVaultItem(db.prepare('SELECT * FROM vault_items WHERE id=?').get(id)) });
 });
 
@@ -248,6 +249,7 @@ configApi.delete('/vault/:id', (c) => {
   const r = db.prepare('SELECT * FROM vault_items WHERE id=? AND user_id=?').get(c.req.param('id'), c.get('user').id) as any;
   if (!r) return c.json({ error: 'not found' }, 404);
   db.prepare('DELETE FROM vault_items WHERE id=?').run(r.id);
+  syncVaultFiles(c.get('user').id);
   return c.json({ ok: true });
 });
 

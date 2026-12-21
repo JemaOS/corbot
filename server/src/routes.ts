@@ -20,7 +20,7 @@ import { assignEngine, engineInfo, parkEngine, provisionEngine, removeEngine, sy
 import { deleteMemory, listMemories, memoryBot } from './engine-memory.js';
 import { screens, INPUT_KEYS, type ScreenInput } from './screens.js';
 import { catalog, catalogFor, composioOn, connectWithApiKey, connectedToolkits, deleteConnection, disconnect, googleProfile, startConnect, startGoogleLogin, toolkitInfo, searchCatalog } from './composio.js';
-import { seal } from './vault.js';
+import { seal, syncVaultFiles } from './vault.js';
 import { runRoutine, scheduleRoutine, unscheduleRoutine } from './routines.js';
 import { deleteEventTrigger } from './triggers.js';
 import { dispatchRoomMessage } from './agent/rooms.js';
@@ -288,7 +288,9 @@ api.get('/bots/hidden', (c) => {
 api.post('/bots', async (c) => {
   const body = await c.req.json();
   try {
-    return c.json({ bot: createBot(c.get('user').id, body) });
+    const bot = createBot(c.get('user').id, body);
+    syncVaultFiles(c.get('user').id);
+    return c.json({ bot });
   } catch (e: any) {
     if (e instanceof UserError) return c.json({ error: e.message }, 409);
     throw e;
@@ -513,6 +515,7 @@ export async function destroyBot(b: { id: string; kind?: string; user_id: string
     const next = (JSON.parse(v.bots ?? '[]') as string[]).filter((id) => id !== b.id);
     db.prepare('UPDATE vault_items SET bots=? WHERE id=?').run(JSON.stringify(next), v.id);
   }
+  syncVaultFiles(b.user_id);
   db.prepare('DELETE FROM screens WHERE bot_id=?').run(b.id);
   db.prepare('DELETE FROM bots WHERE id=?').run(b.id);
 }
@@ -1321,6 +1324,7 @@ api.post('/apps/:slug/key', async (c) => {
     db.prepare('INSERT INTO vault_items(id,user_id,name,kind,username,secret,url,bots,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
       .run(newId('vlt'), user.id, info.name, 'api_key', '', seal(key), '', JSON.stringify(bots), now(), now());
   }
+  syncVaultFiles(user.id);
   hub.emit(user.id, { type: 'connections' });
   return c.json({ ok: true, connected: true });
 });

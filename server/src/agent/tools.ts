@@ -16,7 +16,8 @@ import { addTask, createProject, handoff, listProjects, projectOf, rosterFor, up
 import { audit } from '../access.js';
 import { syncPersona } from '../engine.js';
 import { screens } from '../screens.js';
-import { openVault, seal } from '../vault.js';
+import path from 'node:path';
+import { openVault, seal, syncVaultFiles, vaultDirFor, vaultItemFor, vaultSlug } from '../vault.js';
 import type { ActivityKind } from '../types.js';
 import { Cron } from 'croner';
 import { listFiles, resolveFile } from '../library.js';
@@ -354,8 +355,28 @@ const ALL_TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'list_secrets',
+    description: "List the Vault items shared with you: logins, cards, contact details and API keys the person saved for you. Values are never shown. Use fill_secret to type a login, a card number or its code into the focused field; for an API key, read the file it names with your terminal and never print or repeat its content.",
+    parameters: obj({}, []),
+    activity: 'working',
+    label: 'Checking the Vault',
+    impl: async (_a, ctx) => {
+      const rows = db.prepare('SELECT name, kind, username, url, bots FROM vault_items WHERE user_id=? ORDER BY name COLLATE NOCASE').all(ctx.userId) as any[];
+      const mine = rows.filter((r) => vaultItemFor(r, ctx.botId));
+      syncVaultFiles(ctx.userId);
+      const out = mine.map((r) => ({
+        name: r.name,
+        kind: r.kind,
+        ...(r.username ? { username: r.username } : {}),
+        ...(r.url ? { url: r.url } : {}),
+        ...(r.kind === 'api_key' ? { file: path.join(vaultDirFor(ctx.botId), `${vaultSlug(r.name)}.key`) } : {}),
+      }));
+      return { output: out.length ? JSON.stringify(out, null, 1) : 'Nothing is saved in the Vault for you.', summary: `Listed ${out.length} Vault item(s)` };
+    },
+  },
+  {
     name: 'fill_secret',
-    description: 'Type a saved secret into the field that has the focus on your screen. You never see the value: name the saved item and say which field it is (username or password).',
+    description: 'Type a saved secret into the field that has the focus on your screen. You never see the value: name the saved item and say which field it is ("username" for the login or the card number, "password" or "code" for the secret).',
     parameters: obj({
       item: { type: 'string', description: 'The saved item, by name' },
       field: { type: 'string', description: '"username" or "password"' },
@@ -364,7 +385,8 @@ const ALL_TOOLS: ToolDef[] = [
     label: 'Filling in a saved secret',
     impl: async (a, ctx) => {
       const row = db.prepare('SELECT * FROM vault_items WHERE user_id=? AND lower(name)=lower(?)').get(ctx.userId, String(a.item).trim()) as any;
-      if (!row) return { output: `Nothing is saved under "${a.item}".` };
+      if (!row) return { output: `Nothing is saved under "${a.item}". Use list_secrets to see the names.` };
+      if (!vaultItemFor(row, ctx.botId)) return { output: `"${row.name}" is not shared with you.` };
       const scr = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(ctx.botId) as any;
       if (!scr) return { output: 'Your screen is not open, so nothing could be typed.' };
       const value = String(a.field).toLowerCase() === 'username' ? String(row.username ?? '') : openVault(row.secret);
@@ -403,6 +425,7 @@ const ALL_TOOLS: ToolDef[] = [
         db.prepare('INSERT INTO vault_items(id,user_id,name,kind,username,secret,url,bots,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
           .run(newId('vlt'), ctx.userId, name, kind, username, seal(value), url, '[]', now(), now());
       }
+      syncVaultFiles(ctx.userId);
       let appNote = '';
       const appSlug = String(a.app ?? '').trim().toLowerCase();
       if (appSlug) {

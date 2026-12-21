@@ -26,7 +26,7 @@ const SKIPPED = 'Skipped: the user did not approve this (they sent a new message
 const SUPPORTED = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 /** The app's own tools that only look at things. Everything else changes something. */
-const READ_ONLY = new Set(['read_bot', 'list_routines', 'list_event_triggers', 'stay_silent', 'ask_user', 'list_library_files', 'read_library_file']);
+const READ_ONLY = new Set(['read_bot', 'list_routines', 'list_event_triggers', 'stay_silent', 'ask_user', 'list_library_files', 'read_library_file', 'list_secrets']);
 
 interface CallResult { content: { type: 'text'; text: string }[]; isError?: boolean }
 const text = (t: string, isError = false): CallResult => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) });

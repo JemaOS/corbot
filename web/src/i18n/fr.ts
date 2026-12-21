@@ -1504,6 +1504,7 @@ const dict: Record<string, string> = {
   "Piloting: {what}": "Pilotage : {what}",
   "Persistent mode: the Bot checks its work before closing.": "Mode persistant : le Bot vérifie son travail avant de conclure.",
   "Persistent mode: a reviewer pass looks for defects before closing.": "Mode persistant : une passe de relecture cherche les défauts avant de conclure.",
+  "Checking the Vault": "Vérification du Coffre",
 };
 
 export default dict;

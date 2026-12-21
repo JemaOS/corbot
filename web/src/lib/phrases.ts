@@ -135,6 +135,7 @@ export const SERVER_LABELS = [
   tx('Showing its work'),
   tx('Starting a project'),
   tx('Updating a Bot'),
+  tx('Checking the Vault'),
 ];
 
 /** A server label in the current language. */

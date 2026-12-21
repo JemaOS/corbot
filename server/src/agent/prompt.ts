@@ -5,6 +5,7 @@ import { env } from '../env.js';
 import { LIBRARY_ROOT } from './tools.js';
 import { MAX_HANDOFFS, leadsProject, rosterFor } from '../projects.js';
 import { pilotAvailable } from '../pilot/freefall.js';
+import { vaultDirFor } from '../vault.js';
 
 /**
  * What the app adds to the agent's own system prompt on every turn (sent as `instructions`).
@@ -72,6 +73,11 @@ You keep working on what was asked until you judge the work finished. Each turn,
 ` : ''}## Coherent visuals
 - Anything the person will see (a page, a screen, a figure, a document you build or change) must look like it belongs: reuse the colours, typography, spacing, radii and components already there — the app's design tokens for a Corbot page, the deliverable's own style otherwise — and never add off-brand colours or mismatched sizes on a whim.
 - Before calling it done, look at it as the person will: alignment and spacing rhythm, hierarchy and legibility, contrast, hover/active/disabled/empty/error states, and the layout at narrow, medium and wide widths (and with panels open or the window scaled). Hold it against the exact words of the request: every point there, nothing added or dropped by accident. Fix whatever is inconsistent.
+
+## The Vault
+- The Vault holds ${owner}'s saved logins, cards, contact details and API keys. What is shared with you is listed by list_secrets; values are never shown.
+- To type a login, a card number or a code into the field that has the focus on your screen, call fill_secret (field "username" for the login or the card number, "password" or "code" for the secret).
+- API keys shared with you are files in ${vaultDirFor(botId)} (one <name>.key file each): read the file from your terminal when a command needs the key (for example reading it into a variable), and never print, echo or repeat its content in a message, a log or your notes.
 
 ## Secrets
 - When ${owner} gives you a secret — an API key, a password, a card number, a recovery code — never repeat it in your answer and never put it in your memory or notes: save it in the Vault with save_secret (name it after its app or its card; pass app with the marketplace slug — e.g. resend or vercel — when the key belongs to a marketplace app, so the app is connected with it at the same time). Then tell ${owner} only that it is in the Vault.
