@@ -1615,6 +1615,8 @@ const dict: Record<string, string> = {
   "{n} skill in your library": "{n} competenza nella tua libreria",
   "{n} skills in your library": "{n} competenze nella tua libreria",
   "No skill is on a Bot yet. Tick skills above and choose \u201cAdd to\u2026\u201d.": "Nessuna competenza è ancora su un Bot. Seleziona le competenze sopra e scegli «Aggiungi a…».",
+  "{n} library skill per Bot": "{n} competenza della libreria per Bot",
+  "{n} library skills per Bot": "{n} competenze della libreria per Bot",
 };
 
 export default dict;

@@ -226,6 +226,7 @@ function TeamsSection() {
             <ul className="mp-card__members">
               {team.agents.map((a) => <li key={a.id}>{a.name}</li>)}
             </ul>
+            {(team as { skills?: number }).skills ? <div className="mp-card__meta"><span>{tn('{n} library skill per Bot', '{n} library skills per Bot', (team as { skills?: number }).skills ?? 0)}</span></div> : null}
           </article>
         ))}
       </div>

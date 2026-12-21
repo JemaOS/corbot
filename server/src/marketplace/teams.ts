@@ -6,6 +6,8 @@ import { createBot, UserError } from '../bots.js';
 import { listRoutines } from '../store.js';
 import { scheduleRoutine } from '../routines.js';
 import { getTemplate } from '../marketplace.js';
+import { TEAM_LIBRARY_SKILLS } from './team-skills.js';
+import { VERIFIED_SKILLS } from './skills.js';
 
 /**
  * A team: a whole company in one click. Each pack is a list of ready-made agents; installing it adds
@@ -395,6 +397,8 @@ export const TEAM_PACKS: TeamPack[] = [
 export interface TeamPackView extends TeamPack {
   agents: { id: string; name: string; label: string; description: string }[];
   missing: string[];
+  /** Library skills added to every new Bot of the pack, when they are in the account's library. */
+  skills: number;
 }
 
 export function listPacks(): TeamPackView[] {
@@ -406,23 +410,65 @@ export function listPacks(): TeamPackView[] {
       if (t) agents.push({ id, name: t.name, label: t.label ?? '', description: t.description ?? '' });
       else missing.push(id);
     }
-    return { ...p, agents, missing };
+    const have = new Set((db.prepare('SELECT lower(name) n FROM skill_library').all() as any[]).map((r) => r.n));
+    const verifiedNames = new Map(VERIFIED_SKILLS.map((v) => [v.id, v.name.trim().toLowerCase()]));
+    const skills = (TEAM_LIBRARY_SKILLS[p.id] ?? []).filter((n) => have.has(n.toLowerCase()) || verifiedNames.has(n)).length;
+    return { ...p, agents, missing, skills };
   });
 }
 
-/** Add one ready-made agent, the way the marketplace does. */
-function installTemplate(userId: string, templateId: string): string {
+/** Add one ready-made agent, the way the marketplace does, plus the team's matching library skills. */
+function installTemplate(userId: string, templateId: string, extraSkills: { name: string; body: string; description: string }[] = []): string {
   const t = getTemplate(templateId);
   if (!t) throw new UserError('This agent is no longer available.');
   const bot = createBot(userId, { name: t.name, label: t.label, description: t.description, instructions: t.instructions, avatarShape: t.avatarShape, avatarColor: t.avatarColor, mode: t.mode });
   const at = now();
+  const taken = new Set(t.skills.map((s) => s.name.trim().toLowerCase()));
   db.transaction(() => {
-    for (const s of t.skills) db.prepare('INSERT INTO skills(id,bot_id,name,body,description,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(newId('skl'), bot.id, s.name, s.body, s.description, at, at);
+    for (const s of [...t.skills, ...extraSkills]) {
+      const key = s.name.trim().toLowerCase();
+      if (taken.has(key)) continue;
+      taken.add(key);
+      db.prepare('INSERT INTO skills(id,bot_id,name,body,description,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(newId('skl'), bot.id, s.name, s.body, s.description, at, at);
+    }
     for (const r of t.routines) db.prepare('INSERT INTO routines(id,bot_id,name,prompt,schedule,timezone,enabled,created_at) VALUES (?,?,?,?,?,?,1,?)').run(newId('rt'), bot.id, r.name, r.prompt, r.schedule, r.timezone, at);
   })();
   for (const r of listRoutines(bot.id)) scheduleRoutine(r);
   hub.emit(userId, { type: 'routines', botId: bot.id });
   return bot.id;
+}
+
+/**
+ * The library skills for a pack. A map entry is either a library name or a verified skill id: when
+ * the account lacks the verified skill it is added to the library on the spot (marked "verified"),
+ * so a team installed today still brings every skill it promises.
+ */
+function librarySkillsFor(userId: string, packId: string, extraNames: Set<string> = new Set()): { name: string; body: string; description: string }[] {
+  const names = TEAM_LIBRARY_SKILLS[packId];
+  if (!names?.length) return [];
+  const out: { name: string; body: string; description: string }[] = [];
+  const seen = new Set<string>();
+  const byName = db.prepare('SELECT name, body, description FROM skill_library WHERE user_id=? AND lower(name)=lower(?)');
+  const addRow = (row: any) => {
+    const k = String(row.name).trim().toLowerCase();
+    if (!row?.body || seen.has(k) || extraNames.has(k)) return;
+    seen.add(k);
+    out.push({ name: row.name, body: row.body, description: row.description ?? '' });
+  };
+  for (const entry of names) {
+    // 1) the name as written (best-of / imported skill in the library).
+    const direct = byName.get(userId, entry) as any;
+    if (direct?.body) { addRow(direct); continue; }
+    // 2) a verified skill: in the library under its own name, or created there now.
+    const v = VERIFIED_SKILLS.find((s) => s.id === entry);
+    if (!v) continue;
+    const already = byName.get(userId, v.name) as any;
+    if (already?.body) { addRow(already); continue; }
+    db.prepare("INSERT INTO skill_library(id,user_id,name,description,body,source,created_at,updated_at) VALUES (?,?,?,?,?,'verified',?,?)")
+      .run(newId('lib'), userId, v.name, v.description, v.body, now(), now());
+    addRow({ name: v.name, body: v.body, description: v.description });
+  }
+  return out;
 }
 
 /**
@@ -436,13 +482,16 @@ export function installPack(userId: string, packId: string, limit: number): { in
   const created: string[] = [];
   const skipped: string[] = [];
   let reason: string | undefined;
+  const packSkills = new Set<string>();
+  for (const id of pack.members) for (const s of getTemplate(id)?.skills ?? []) packSkills.add(s.name.trim().toLowerCase());
+  const extra = librarySkillsFor(userId, pack.id, packSkills);
   for (const id of pack.members) {
     if (db.prepare('SELECT COUNT(*) AS n FROM bots WHERE user_id=? AND COALESCE(kind,\'agent\')<>\'room\' AND deleted_at IS NULL').get(userId) as any as number >= limit) {
       skipped.push(id);
       reason = 'This account has no room for more Bots.';
       continue;
     }
-    try { created.push(installTemplate(userId, id)); }
+    try { created.push(installTemplate(userId, id, extra)); }
     catch (e: any) { skipped.push(id); reason = e?.message ?? reason; }
   }
   if (created.length) {
