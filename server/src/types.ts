@@ -204,7 +204,18 @@ export interface Routine {
   webhookEvent: string | null;
 }
 
-export interface Task { id: string; botId: string; title: string; state: 'working' | 'needs_input' | 'done'; note: string; updatedAt: number }
+export interface Task {
+  id: string;
+  botId: string;
+  title: string;
+  /** working / waiting on you / done from a Bot's own list; open / blocked / stopped for a project's tasks. */
+  state: 'working' | 'needs_input' | 'done' | 'open' | 'blocked' | 'stopped';
+  note: string;
+  updatedAt: number;
+  /** Set when the task belongs to a project (the shared board of several Bots). */
+  projectId?: string;
+  projectName?: string;
+}
 
 export interface Memory { id: string; botId: string; text: string; createdAt: number; source?: 'chat' | 'learned' }
 

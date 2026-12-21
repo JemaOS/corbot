@@ -35,9 +35,9 @@ export function BotProjectsTab({ bot }: { bot: Bot }) {
 
   return (
     <section className="cfg-section">
-      <div className="cfg-section__label">{t('Projects')}</div>
+      <div className="cfg-section__label">{t('Tasks')}</div>
       {projects && !projects.length && (
-        <div className="cfg-card"><div className="cfg-row"><div className="cfg-row__text"><div className="cfg-row__sub">{t('No project yet.')}</div></div></div></div>
+        <div className="cfg-card"><div className="cfg-row"><div className="cfg-row__text"><div className="cfg-row__sub">{t('No task yet.')}</div></div></div></div>
       )}
       {(projects ?? []).map((p) => (
         <div key={p.id} className="cfg-card" style={{ marginBottom: 10 }}>

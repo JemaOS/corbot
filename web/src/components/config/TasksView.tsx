@@ -12,11 +12,18 @@ import { SideIcon } from './SideIcon';
 
 type Filter = 'all' | 'open' | 'done';
 
-const STATE_LABEL: Record<Task['state'], string> = { working: tx('Working on it'), needs_input: tx('Waiting on you'), done: tx('Done') };
+const STATE_LABEL: Record<Task['state'], string> = {
+  working: tx('Working on it'), needs_input: tx('Waiting on you'), done: tx('Done'),
+  open: tx('open'), blocked: tx('blocked'), stopped: tx('stopped'),
+};
 
 function when(task: Task): string {
   const ago = agoLabel(task.updatedAt);
-  return task.state === 'done' ? t('Completed {when}', { when: ago }) : task.state === 'needs_input' ? t('Asked {when}', { when: ago }) : t('Updated {when}', { when: ago });
+  return task.state === 'done' ? t('Completed {when}', { when: ago })
+    : task.state === 'stopped' ? t('Stopped {when}', { when: ago })
+    : task.state === 'blocked' ? t('Blocked {when}', { when: ago })
+    : task.state === 'needs_input' ? t('Asked {when}', { when: ago })
+    : t('Updated {when}', { when: ago });
 }
 
 function TaskRow({ t: task, bot, showBot }: { t: Task; bot?: Bot; showBot: boolean }) {
@@ -29,6 +36,7 @@ function TaskRow({ t: task, bot, showBot }: { t: Task; bot?: Bot; showBot: boole
         <span className="task-row__title">{task.title}</span>
         {task.note && <span className="task-row__note">{task.note}</span>}
         <span className="task-row__meta">
+          {task.projectName && <><span className="task-row__project">{task.projectName}</span><span aria-hidden>·</span></>}
           {showBot && bot && <><BotAvatarFor bot={bot} size={14} /><span>{bot.name}</span><span aria-hidden>·</span></>}
           <span>{when(task)}</span>
         </span>
@@ -50,7 +58,7 @@ function useTasks(botId?: string): Task[] | null {
 }
 
 function sortTasks(list: Task[]) {
-  const rank = { needs_input: 0, working: 1, done: 2 } as const;
+  const rank: Record<Task['state'], number> = { needs_input: 0, working: 1, blocked: 2, open: 3, stopped: 4, done: 5 };
   return [...list].sort((a, b) => rank[a.state] - rank[b.state] || b.updatedAt - a.updatedAt);
 }
 
@@ -61,8 +69,9 @@ export function TasksView() {
   const tasks = useTasks();
   const [filter, setFilter] = useState<Filter>('open');
   const byId = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
-  const counts = useMemo(() => ({ open: tasks?.filter((x) => x.state !== 'done').length ?? 0, done: tasks?.filter((x) => x.state === 'done').length ?? 0 }), [tasks]);
-  const shown = useMemo(() => sortTasks((tasks ?? []).filter((x) => filter === 'all' || (filter === 'done' ? x.state === 'done' : x.state !== 'done'))), [tasks, filter]);
+  const isDone = (x: Task) => x.state === 'done' || x.state === 'stopped';
+  const counts = useMemo(() => ({ open: tasks?.filter((x) => !isDone(x)).length ?? 0, done: tasks?.filter(isDone).length ?? 0 }), [tasks]);
+  const shown = useMemo(() => sortTasks((tasks ?? []).filter((x) => filter === 'all' || (filter === 'done' ? isDone(x) : !isDone(x)))), [tasks, filter]);
 
   return (
     <main className="chat tasks-view">

@@ -1066,3 +1066,13 @@
 @media (max-width: 640px) {
   .client-card__actions .cfg-btn { padding: 5px 9px; font-size: 12px; }
 }
+
+/* Project tasks in the unified Tasks list: open, blocked and stopped states */
+.task-row.is-stopped .task-row__title { color: var(--color-text-secondary); }
+.task-row.is-open .task-row__ring { border-style: dashed; }
+.task-row.is-blocked .task-row__ring { border-color: var(--color-warn); border-width: 2px; }
+.task-row.is-stopped .task-row__ring { border-color: var(--color-text-tertiary); }
+.task-chip.is-open { background: var(--color-bg-tertiary); color: var(--color-text-secondary); }
+.task-chip.is-blocked { background: var(--color-warn-bg); color: var(--color-warn-text); }
+.task-chip.is-stopped { background: var(--color-bg-tertiary); color: var(--color-text-tertiary); }
+.task-row__project { font-weight: 500; color: var(--color-text-secondary); }

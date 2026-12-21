@@ -61,7 +61,7 @@ export function BotSettingsModal() {
     { id: 'memories', label: t('Memories'), count: data?.memories.length },
     { id: 'routines', label: t('Routines'), count: (routines ?? data?.routines)?.length },
     { id: 'apps', label: t('Apps') },
-    { id: 'projects', label: t('Projects') },
+    { id: 'projects', label: t('Tasks') },
     { id: 'data', label: t('Data') },
   ];
 

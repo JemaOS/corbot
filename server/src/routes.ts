@@ -11,6 +11,7 @@ import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
 import { clientTokenOf, closeGate, createSession, destroySession, hasGate, hasGateFromHeader, isAppPassword, isOwnerKey, openGate, requireUser, sessionToken, userFromCookieHeader, userFromToken, userOfRequest, type AuthVars } from './lib/auth.js';
 import { clientViewValid, dropClientViewToken } from './client-view.js';
+import { projectTasksForBot, projectTasksForUser } from './projects.js';
 import { allLive, appendRow, clearConversation, describeCron, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, markRead, toRoutine, updateRow } from './store.js';
 import { adminBot, audit, auditOf, canAdmin, guestAccount, hashToken, isGuest, openInvites, quotaOf, setQuota, sharesOf, spentThisMonth, usableBot, type ShareRole } from './access.js';
 import { enqueue, interrupt, resolveApproval, stopEverything } from './agent/loop.js';
@@ -1151,13 +1152,21 @@ api.delete('/routines/:id', async (c) => {
 });
 
 api.get('/bots/:id/tasks', (c) => {
-  const b = usableBot(c.get('user').id, c.req.param('id'));
-  return b ? c.json({ tasks: listTasks(b.id) }) : c.json({ error: 'not found' }, 404);
+  const userId = c.get('user').id;
+  const b = usableBot(userId, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  // The Bot's own tasks and the project tasks it holds (projects share one board of tasks).
+  const tasks = [...listTasks(b.id), ...projectTasksForBot(userId, b.id)].sort((x, y) => y.updatedAt - x.updatedAt);
+  return c.json({ tasks });
 });
 
 api.get('/tasks', (c) => {
-  const rows = db.prepare('SELECT t.* FROM tasks t JOIN bots b ON b.id=t.bot_id WHERE b.user_id=? AND b.deleted_at IS NULL ORDER BY t.updated_at DESC LIMIT 200').all(c.get('user').id) as any[];
-  return c.json({ tasks: rows.map((r) => ({ id: r.id, botId: r.bot_id, title: r.title, state: r.state, note: r.note, updatedAt: r.updated_at })) });
+  const userId = c.get('user').id;
+  const rows = db.prepare('SELECT t.* FROM tasks t JOIN bots b ON b.id=t.bot_id WHERE b.user_id=? AND b.deleted_at IS NULL ORDER BY t.updated_at DESC LIMIT 200').all(userId) as any[];
+  const own = rows.map((r) => ({ id: r.id, botId: r.bot_id, title: r.title, state: r.state, note: r.note, updatedAt: r.updated_at }));
+  // Project tasks (the shared board of a team's Bots) live in the same list, so the Tasks page shows all the work.
+  const project = projectTasksForUser(userId);
+  return c.json({ tasks: [...own, ...project].sort((x, y) => y.updatedAt - x.updatedAt).slice(0, 200) });
 });
 
 api.get('/bots/:id/memories', (c) => {

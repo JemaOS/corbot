@@ -336,8 +336,6 @@ const dict: Record<string, string> = {
   "Waste and circular economy": "Resíduos e economia circular",
   "What is thrown away, and what can be reused.": "O que se deita fora e o que pode ser reutilizado.",
 
-  "Projects": "Projetos",
-  "No project yet.": "Ainda não há projetos.",
   "Lead: {name}": "Responsável: {name}",
   "Stop the project": "Parar o projeto",
   "working": "em curso",
@@ -1669,6 +1667,9 @@ const dict: Record<string, string> = {
   "Make administrator": "Tornar administrador",
   "Remove administrator": "Remover administrador",
   "Click a client to open their account in a new tab. Your own session stays open in this tab. Administrators can also promote a client, or delete one.": "Clique num cliente para abrir a conta dele num novo separador. A sua própria sessão continua aberta neste separador. Os administradores também podem promover um cliente ou eliminá-lo.",
+  "Stopped {when}": "Parada {when}",
+  "Blocked {when}": "Bloqueada {when}",
+  "No task yet.": "Ainda não há nenhuma tarefa.",
 };
 
 export default dict;
