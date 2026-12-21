@@ -40,7 +40,7 @@ export type ScreenInput =
   | { type: 'key'; key: string; repeat?: number };
 
 export interface Client { id: string; kind: 'client' | 'personal'; name: string; project: string; website: string; notes: string; createdAt: number }
-export interface ClientSummary extends Client { email: string; bots: number; openTasks: number; lastActivity: number }
+export interface ClientSummary extends Client { email: string; bots: number; openTasks: number; lastActivity: number; admin?: boolean; owner?: boolean }
 
 export interface AppsResponse { apps: Toolkit[]; connected: string[]; connectedApps?: (Toolkit & { closed?: boolean })[]; categories: string[]; total: number }
 
@@ -120,6 +120,8 @@ export const api = {
   updateClient: (input: { kind: 'client' | 'personal'; name: string; project: string; website?: string; notes?: string }) => req<{ client: Client }>('PATCH', '/clients/mine', input),
   deleteAccount: () => req<{ ok: true }>('DELETE', '/account'),
   clients: () => req<{ clients: ClientSummary[] }>('GET', '/clients'),
+  /** Promote a client to administrator (they then see every client), or remove that role. */
+  setClientAdmin: (id: string, admin: boolean) => req<{ ok: true; admin: boolean }>('POST', `/clients/${id}/admin`, { admin }),
   clientLink: (id: string) => req<{ url: string }>('POST', `/clients/${id}/link`),
   /** A per-tab link that opens this client in a new tab, leaving the owner's session alone. */
   clientOpen: (id: string) => req<{ url: string }>('POST', `/clients/${id}/open`),
@@ -128,7 +130,7 @@ export const api = {
   openGate: (password: string) => req<{ ok: true }>('POST', '/auth/gate', { password }),
   devLogin: (email: string, name?: string) => req<{ ok: true }>('POST', '/auth/dev', { email, name }),
   /** Existing accounts, for the local sign-in list. Empty when dev sign-in is off. */
-  accounts: () => req<{ accounts: { id: string; name: string; email: string; project: string; kind: 'client' | 'personal' | null; owner?: boolean }[] }>('GET', '/auth/accounts'),
+  accounts: () => req<{ accounts: { id: string; name: string; email: string; project: string; kind: 'client' | 'personal' | null; owner?: boolean; admin?: boolean }[] }>('GET', '/auth/accounts'),
   devAccount: (id: string) => req<{ ok: true }>('POST', '/auth/dev-account', { id }),
   /** Delete an account completely from the local sign-in list. */
   deleteClientAccount: (id: string) => req<{ ok: true }>('DELETE', `/auth/accounts/${id}`),

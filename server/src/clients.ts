@@ -63,8 +63,19 @@ export function clientSuggestion(userId: string): { name: string; project: strin
   };
 }
 
-/** Is this the person who owns the install? They may see every client. */
+/** Is this the person who owns the install? The owner is always an administrator and cannot be removed. */
 export const isOwner = (email: string) => !!env.ownerEmail && email.toLowerCase() === env.ownerEmail.toLowerCase();
+
+/** Is the account named by its id an administrator (the owner, or a client promoted by an administrator)? */
+export function isAdminUser(userId: string, email?: string): boolean {
+  if (email && isOwner(email)) return true;
+  try { return !!((db.prepare('SELECT is_admin FROM users WHERE id=?').get(userId) as any)?.is_admin); } catch { return false; }
+}
+
+/** Promote an account to administrator, or take that role away. */
+export function setUserAdmin(userId: string, admin: boolean): void {
+  db.prepare('UPDATE users SET is_admin=? WHERE id=?').run(admin ? 1 : 0, userId);
+}
 
 /** One-time sign-in links (also made by POST /api/auth/owner). Kept in memory: a restart drops them. */
 export const signInLinks = new Map<string, { userId: string; expires: number }>();
@@ -78,9 +89,9 @@ export function setAccountDestroyer(fn: (userId: string) => Promise<void>) { des
 /** Every client of this install. Only the owner sees this. */
 clientsApi.get('/', requireUser, (c) => {
   const user = c.get('user');
-  if (!isOwner(user.email)) return c.json({ error: 'only the owner of this install can see every client' }, 403);
+  if (!isAdminUser(user.id, user.email)) return c.json({ error: 'only an administrator of this install can see every client' }, 403);
   const rows = db.prepare(
-    `SELECT cl.*, u.email AS email,
+    `SELECT cl.*, u.email AS email, u.id AS user_id,
             (SELECT COUNT(*) FROM bots b WHERE b.user_id=cl.user_id AND COALESCE(b.hidden,0)=0 AND COALESCE(b.kind,'agent')<>'room') AS bots,
             (SELECT COUNT(*) FROM tasks t JOIN bots b ON b.id=t.bot_id WHERE b.user_id=cl.user_id AND t.state<>'done' AND b.deleted_at IS NULL) AS open_tasks,
             (SELECT MAX(b.updated_at) FROM bots b WHERE b.user_id=cl.user_id) AS last_activity
@@ -91,6 +102,7 @@ clientsApi.get('/', requireUser, (c) => {
     clients: rows.map((r) => ({
       id: r.id, kind: r.kind === 'personal' ? 'personal' : 'client', name: r.name, project: r.project, website: r.website, notes: r.notes, email: r.email,
       bots: r.bots, openTasks: r.open_tasks, lastActivity: r.last_activity ?? r.updated_at, createdAt: r.created_at,
+      admin: isAdminUser(r.user_id, r.email), owner: isOwner(r.email),
     })),
   });
 });
@@ -98,7 +110,7 @@ clientsApi.get('/', requireUser, (c) => {
 /** Open a client in a new tab of the owner's browser, without touching the owner's own session. */
 clientsApi.post('/:id/open', requireUser, (c) => {
   const user = c.get('user');
-  if (!isOwner(user.email)) return c.json({ error: 'only the owner of this install can open a client' }, 403);
+  if (!isAdminUser(user.id, user.email)) return c.json({ error: 'only an administrator of this install can open a client' }, 403);
   const row = db.prepare('SELECT user_id FROM clients WHERE id=?').get(c.req.param('id')) as any;
   if (!row) return c.json({ error: 'not found' }, 404);
   const token = createClientViewToken(row.user_id, user.id);
@@ -108,9 +120,10 @@ clientsApi.post('/:id/open', requireUser, (c) => {
 /** Delete a client completely: the account, its Bots and everything attached to them. Owner only. */
 clientsApi.delete('/:id', requireUser, async (c) => {
   const user = c.get('user');
-  if (!isOwner(user.email)) return c.json({ error: 'only the owner of this install can delete a client' }, 403);
-  const row = db.prepare('SELECT user_id FROM clients WHERE id=?').get(c.req.param('id')) as any;
+  if (!isAdminUser(user.id, user.email)) return c.json({ error: 'only an administrator of this install can delete a client' }, 403);
+  const row = db.prepare('SELECT cl.user_id, u.email FROM clients cl JOIN users u ON u.id=cl.user_id WHERE cl.id=?').get(c.req.param('id')) as any;
   if (!row) return c.json({ error: 'not found' }, 404);
+  if (isOwner(row.email)) return c.json({ error: 'The owner\'s client cannot be deleted.' }, 400);
   try {
     await destroyAccount(row.user_id);
   } catch (e: any) {
@@ -120,10 +133,24 @@ clientsApi.delete('/:id', requireUser, async (c) => {
   return c.json({ ok: true });
 });
 
+/** Promote a client to administrator (they then see every client and can promote others), or demote them. */
+clientsApi.post('/:id/admin', requireUser, async (c) => {
+  const user = c.get('user');
+  if (!isAdminUser(user.id, user.email)) return c.json({ error: 'only an administrator of this install can change administrators' }, 403);
+  const row = db.prepare('SELECT cl.user_id, u.email FROM clients cl JOIN users u ON u.id=cl.user_id WHERE cl.id=?').get(c.req.param('id')) as any;
+  if (!row) return c.json({ error: 'not found' }, 404);
+  if (isOwner(row.email)) return c.json({ error: 'The owner of this install is always an administrator.' }, 400);
+  if (row.user_id === user.id) return c.json({ error: 'You cannot change your own administrator role.' }, 400);
+  const body = await c.req.json<{ admin?: boolean }>().catch(() => ({} as { admin?: boolean }));
+  const admin = !!body.admin;
+  setUserAdmin(row.user_id, admin);
+  return c.json({ ok: true, admin });
+});
+
 /** A link that signs one browser in as this client, once, for a quarter of an hour. */
 clientsApi.post('/:id/link', requireUser, (c) => {
   const user = c.get('user');
-  if (!isOwner(user.email)) return c.json({ error: 'only the owner of this install can open a client' }, 403);
+  if (!isAdminUser(user.id, user.email)) return c.json({ error: 'only an administrator of this install can open a client' }, 403);
   const row = db.prepare('SELECT user_id FROM clients WHERE id=?').get(c.req.param('id')) as any;
   if (!row) return c.json({ error: 'not found' }, 404);
   const token = crypto.randomBytes(24).toString('base64url');

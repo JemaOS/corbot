@@ -1059,3 +1059,10 @@
 @media (max-width: 760px) {
   .res-grid, .res-machine { grid-template-columns: 1fr; }
 }
+
+.client-kind--admin { background: var(--color-bot-blue) !important; color: #FFFFFF !important; }
+.client-card__actions { flex-wrap: wrap; justify-content: flex-end; }
+.client-card__actions .cfg-btn { display: inline-flex; align-items: center; gap: 5px; }
+@media (max-width: 640px) {
+  .client-card__actions .cfg-btn { padding: 5px 9px; font-size: 12px; }
+}

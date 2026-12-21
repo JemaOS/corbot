@@ -7,7 +7,7 @@ export type IconName =
   // inline extras not in the icon font export
   | 'arrow_up' | 'stop' | 'more' | 'monitor' | 'refresh' | 'menu' | 'download'
   // inline outline glyphs
-  | 'eye' | 'pointer' | 'expand' | 'shrink' | 'pin' | 'send' | 'persistent' | 'external' | 'trash';
+  | 'eye' | 'pointer' | 'expand' | 'shrink' | 'pin' | 'send' | 'persistent' | 'external' | 'trash' | 'shield';
 
 const INLINE: Partial<Record<IconName, string>> = {
   menu: 'M4 6.5a1 1 0 0 1 1-1h14a1 1 0 1 1 0 2H5a1 1 0 0 1-1-1Zm0 5.5a1 1 0 0 1 1-1h14a1 1 0 1 1 0 2H5a1 1 0 0 1-1-1Zm1 4.5a1 1 0 1 0 0 2h14a1 1 0 1 0 0-2H5Z',
@@ -31,6 +31,7 @@ const OUTLINE: Partial<Record<IconName, string>> = {
   persistent: 'M12 12C10.4 9.9 9 8.5 7.2 8.5A3.5 3.5 0 0 0 7.2 15.5C9 15.5 10.4 14.1 12 12C13.6 9.9 15 8.5 16.8 8.5A3.5 3.5 0 0 1 16.8 15.5C15 15.5 13.6 14.1 12 12Z',
   external: 'M14 4.5h5.5V10 M19.5 4.5l-8 8 M11 5.5H6.5A2 2 0 0 0 4.5 7.5v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V13',
   trash: 'M4.5 7h15 M9.5 7V4.8c0-.7.5-1.3 1.2-1.3h2.6c.7 0 1.2.6 1.2 1.3V7 M6.5 7l.8 11.2c.1.9.8 1.6 1.7 1.6h6c.9 0 1.6-.7 1.7-1.6L17.5 7 M10 11v5 M14 11v5',
+  shield: 'M12 3.5 19 6.5v5.5c0 4.3-2.9 7.6-7 8.8-4.1-1.2-7-4.5-7-8.8V6.5l7-3Z',
 };
 
 interface Props { name: IconName; size?: number; opacity?: number; className?: string; style?: CSSProperties; color?: string }

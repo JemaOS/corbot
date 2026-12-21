@@ -37,10 +37,10 @@ const SECTIONS: { id: AppSection; label: string }[] = [
 
 /** Full-window settings page, opened from the account menu. */
 export function AppSettings() {
-  const [isOwner, setIsOwner] = useState(false);
+  const [canAdmin, setCanAdmin] = useState(false);
   useEffect(() => {
-    // Only the owner of the install gets the Clients page; the server decides, and says 403 otherwise.
-    api.clients().then(() => setIsOwner(true)).catch(() => setIsOwner(false));
+    // Only administrators (the owner and the clients they promoted) get the Clients page; the server decides, and says 403 otherwise.
+    api.clients().then(() => setCanAdmin(true)).catch(() => setCanAdmin(false));
   }, []);
   const section = useConfigUI((s) => s.appSettings);
   const close = useConfigUI((s) => s.closeAppSettings);
@@ -57,7 +57,7 @@ export function AppSettings() {
       <aside className="app-settings__nav">
         <button type="button" className="app-settings__back" onClick={close}><Glyph name="arrow_left" size={14} /> {t('Back to Bots')}</button>
         <div className="app-settings__heading">{t('Settings')}</div>
-        {(isOwner ? [...SECTIONS, { id: 'clients' as AppSection, label: tx('Clients') }] : SECTIONS).map((s) => (
+        {(canAdmin ? [...SECTIONS, { id: 'clients' as AppSection, label: tx('Clients') }] : SECTIONS).map((s) => (
           <button key={s.id} type="button" className={`cfg-nav__item${section === s.id ? ' is-active' : ''}`} onClick={() => open(s.id)} aria-current={section === s.id || undefined}>
             {t(s.label)}
           </button>
@@ -78,7 +78,7 @@ export function AppSettings() {
         {section === 'status' && <StatusSection />}
         {section === 'diagnostics' && <DiagnosticsSection />}
           {section === 'account' && <AccountSection />}
-          {section === 'clients' && isOwner && <ClientsSection />}
+          {section === 'clients' && canAdmin && <ClientsSection />}
         </div>
       </div>
     </div>,

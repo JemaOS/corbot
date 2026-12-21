@@ -4,6 +4,7 @@ import { useT } from '../../i18n';
 import { Icon } from '../Icon';
 import { Modal } from '../modals/Modal';
 import { agoLabel } from './ui';
+import { useStore } from '../../store';
 
 /**
  * Every client of this install, for the person who owns it. Clicking a client opens its account in a
@@ -17,6 +18,8 @@ export function ClientsSection() {
   const [opening, setOpening] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<ClientSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [roleBusy, setRoleBusy] = useState<string | null>(null);
+  const myEmail = useStore((s) => s.user?.email?.toLowerCase() ?? '');
 
   const load = useCallback(async () => {
     try {
@@ -48,6 +51,15 @@ export function ClientsSection() {
     } finally { setOpening(null); }
   };
 
+  const toggleAdmin = async (c: ClientSummary) => {
+    if (roleBusy) return;
+    setRoleBusy(c.id);
+    setError(null);
+    try { await api.setClientAdmin(c.id, !c.admin); await load(); }
+    catch (e) { setError((e as Error).message); }
+    finally { setRoleBusy(null); }
+  };
+
   const remove = async () => {
     if (!toDelete || deleting) return;
     setDeleting(true);
@@ -65,7 +77,7 @@ export function ClientsSection() {
     <>
       <div className="app-settings__head">
         <h1>{t('Clients')}</h1>
-        <p>{t('Click a client to open their account in a new tab. Your own session stays open in this tab.')}</p>
+        <p>{t('Click a client to open their account in a new tab. Your own session stays open in this tab. Administrators can also promote a client, or delete one.')}</p>
       </div>
       {error && <p className="cfg-note cfg-note--error" role="alert">{error}</p>}
       {clients?.length === 0 && <p className="cfg-note">{t('No client yet. They appear here once someone signs in and fills in their client.')}</p>}
@@ -80,6 +92,8 @@ export function ClientsSection() {
                 <div className="cfg-row__title">
                   {c.name}
                   <span className={`client-kind${c.kind === 'personal' ? ' client-kind--personal' : ''}`}>{c.kind === 'personal' ? t('Personal') : t('Client')}</span>
+                  {c.owner && <span className="client-kind client-kind--admin">{t('Owner')}</span>}
+                  {!c.owner && c.admin && <span className="client-kind client-kind--admin">{t('Administrator')}</span>}
                 </div>
                 <div className="cfg-row__sub">{c.project} · {c.email}</div>
                 <div className="cfg-row__sub">
@@ -87,12 +101,19 @@ export function ClientsSection() {
                 </div>
               </div>
               <div className="client-card__actions" onClick={(e) => e.stopPropagation()}>
+                {!c.owner && c.email.toLowerCase() !== myEmail && (
+                  <button type="button" className={`cfg-btn ${c.admin ? 'cfg-btn--secondary' : 'cfg-btn--ghost'}`} disabled={!!roleBusy} onClick={() => void toggleAdmin(c)} title={c.admin ? t('Remove administrator') : t('Make administrator')}>
+                    <Icon name="shield" size={14} opacity={0.8} /> {c.admin ? t('Remove administrator') : t('Make administrator')}
+                  </button>
+                )}
                 <button type="button" className="cfg-btn cfg-btn--secondary" disabled={opening === c.id} onClick={() => void open(c.id)}>
                   {opening === c.id ? t('Opening…') : t('Open in a new tab')}
                 </button>
-                <button type="button" className="cfg-btn cfg-btn--danger-ghost" onClick={() => setToDelete(c)} aria-label={`${t('Delete')} ${c.name}`} title={t('Delete')}>
-                  <Icon name="trash" size={14} opacity={0.8} />
-                </button>
+                {!c.owner && (
+                  <button type="button" className="cfg-btn cfg-btn--danger-ghost" onClick={() => setToDelete(c)} aria-label={`${t('Delete')} ${c.name}`} title={t('Delete')}>
+                    <Icon name="trash" size={14} opacity={0.8} />
+                  </button>
+                )}
               </div>
             </div>
           </div>

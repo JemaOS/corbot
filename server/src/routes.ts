@@ -28,7 +28,7 @@ import { dispatchRoomMessage } from './agent/rooms.js';
 import { voiceApi } from './voice.js';
 import { attachmentNote, checkAttachments, saveUpload, UploadError } from './attachments.js';
 import type { AvatarColor, AvatarShape, Toolkit } from './types.js';
-import { clientOf, clientSuggestion, createClientRow, deleteClientRow, setAccountDestroyer, signInLinks, updateClientRow } from './clients.js';
+import { clientOf, clientSuggestion, createClientRow, deleteClientRow, isAdminUser, setAccountDestroyer, signInLinks, updateClientRow } from './clients.js';
 import { getTemplate, listTemplates, templateCategories } from './marketplace.js';
 import { installBots, installPack, lastInstalls, listPacks } from './marketplace/teams.js';
 import { releaseLocalModel } from './local-model.js';
@@ -151,6 +151,7 @@ api.get('/auth/accounts', (c) => {
       project: r.project ?? '',
       kind: r.kind === 'personal' ? 'personal' : r.kind === 'client' ? 'client' : null,
       owner: !!env.ownerEmail && String(r.email).toLowerCase() === env.ownerEmail.toLowerCase(),
+      admin: isAdminUser(r.id, r.email),
     })),
   });
 });

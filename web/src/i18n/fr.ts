@@ -1620,7 +1620,6 @@ const dict: Record<string, string> = {
   "xAI API key saved on this server.": "Clé API xAI enregistrée sur ce serveur.",
   "You are viewing the account of {name} in this tab.": "Vous consultez le compte de {name} dans cet onglet.",
   "Leave this view": "Quitter cette vue",
-  "Click a client to open their account in a new tab. Your own session stays open in this tab.": "Cliquez sur un client pour ouvrir son compte dans un nouvel onglet. Votre propre session reste ouverte dans cet onglet.",
   "Open in a new tab": "Ouvrir dans un nouvel onglet",
   "Delete {name} completely": "Supprimer {name} complètement",
   "Deleting {name} erases, for good:": "Supprimer {name} efface définitivement :",
@@ -1666,6 +1665,10 @@ const dict: Record<string, string> = {
   "Sign in to an existing account": "Se connecter à un compte existant",
   "The observer will explain here what the Bot is doing.": "L’observateur expliquera ici ce que fait le Bot.",
   "The observer follows the Bot and tells you in one sentence what it is doing. It never interferes.": "L’observateur suit le Bot et vous dit en une phrase concrète ce qu’il est en train de faire. Il n’intervient jamais.",
+  "Owner": "Propriétaire",
+  "Make administrator": "Promouvoir administrateur",
+  "Remove administrator": "Retirer administrateur",
+  "Click a client to open their account in a new tab. Your own session stays open in this tab. Administrators can also promote a client, or delete one.": "Cliquez sur un client pour ouvrir son compte dans un nouvel onglet. Votre propre session reste ouverte dans cet onglet. Les administrateurs peuvent aussi promouvoir un client ou le supprimer.",
 };
 
 export default dict;

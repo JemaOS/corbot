@@ -218,6 +218,8 @@ addColumn('turn_usage', 'cache_write_tokens', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('turn_usage', 'cache_source', 'TEXT');
 // A person who opened an invitation without an account: their account is tied to that invitation.
 addColumn('users', 'guest_invite', 'TEXT');
+// Administrators of the install: they see every client and can promote others, like the owner.
+addColumn('users', 'is_admin', 'INTEGER NOT NULL DEFAULT 0');
 function addColumn(table: string, col: string, ddl: string) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
   if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);

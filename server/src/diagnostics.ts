@@ -8,6 +8,7 @@ import { mask } from './lib/mask.js';
 import { env } from './env.js';
 import { allLive, listBots } from './store.js';
 import { updateState } from './update.js';
+import { isAdminUser } from './clients.js';
 
 /**
  * One file that says how this install is doing: versions, what is running, how much there is, and
@@ -56,7 +57,7 @@ export function registerDiagnostics(api: Hono<AuthVars>) {
   api.get('/diagnostics', (c) => {
     const user = c.get('user');
     // Only the owner of the install may take a copy of its logs.
-    if (env.ownerEmail && user.email.toLowerCase() !== env.ownerEmail.toLowerCase()) return c.json({ error: 'only the owner of this install can export its diagnostics' }, 403);
+    if (!isAdminUser(user.id, user.email)) return c.json({ error: 'only an administrator of this install can export its diagnostics' }, 403);
     return c.json(diagnostics(user.id));
   });
 }
