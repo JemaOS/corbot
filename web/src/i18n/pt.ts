@@ -1567,8 +1567,6 @@ const dict: Record<string, string> = {
   "Manual": "Manual",
   "Learn from my browsing": "Aprender com a minha navegação",
   "When you control a Bot's browser, the Bot learns how the sites work from the pages and buttons you use. Text you type is never kept.": "Quando controla o navegador de um agente, o agente aprende como funcionam os sites a partir das páginas e botões que utiliza. O texto escrito nunca é conservado.",
-  "Increase": "Aumentar",
-  "Decrease": "Diminuir",
   "Hold {keys} to talk": "Mantenha {keys} para falar",
   "How dictation listens, how replies sound, and which live voice your calls use. The local models run on this computer; cloud voices send your voice to their provider.": "Como o ditado escuta, como soam as respostas e que voz live usam as suas chamadas. Os modelos locais correm neste computador; as vozes na nuvem enviam a sua voz para o respetivo fornecedor.",
   "Dictation": "Ditado",

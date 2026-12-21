@@ -19,11 +19,19 @@ export interface MemorySettings {
 }
 
 export const MEMORY_DEFAULTS: MemorySettings = { maxMemories: 256, reviewTurns: 20, skillLearning: 'auto', learnNavigation: false };
+export const MEMORY_COUNTS = [64, 128, 256, 512];
 export const REVIEW_TURNS = [5, 10, 20, 50];
 
+/** The count choices offered to the person; an older free value snaps to the closest choice. */
 const clampMemories = (n: unknown, fallback: number) => {
   const v = Number(n);
-  return Number.isFinite(v) ? Math.min(512, Math.max(16, Math.round(v))) : fallback;
+  if (!Number.isFinite(v)) return fallback;
+  if (MEMORY_COUNTS.includes(Math.round(v))) return Math.round(v);
+  return MEMORY_COUNTS.reduce((best, c) => (Math.abs(c - v) < Math.abs(best - v) ? c : best), MEMORY_COUNTS[0]);
+};
+const cleanMemories = (n: unknown, fallback: number) => {
+  const v = Number(n);
+  return MEMORY_COUNTS.includes(Math.round(v)) ? Math.round(v) : fallback;
 };
 const clampReview = (n: unknown, fallback: number) => {
   const v = Number(n);
@@ -46,7 +54,7 @@ export function accountMemory(userId: string): MemorySettings {
 export function setAccountMemory(userId: string, patch: Partial<Record<keyof MemorySettings, unknown>>): MemorySettings {
   const cur = accountMemory(userId);
   const next: MemorySettings = {
-    maxMemories: patch.maxMemories === undefined ? cur.maxMemories : clampMemories(patch.maxMemories, cur.maxMemories),
+    maxMemories: patch.maxMemories === undefined ? cur.maxMemories : cleanMemories(patch.maxMemories, cur.maxMemories),
     reviewTurns: patch.reviewTurns === undefined ? cur.reviewTurns : clampReview(patch.reviewTurns, cur.reviewTurns),
     skillLearning: patch.skillLearning === undefined ? cur.skillLearning : cleanSkill(patch.skillLearning, cur.skillLearning),
     learnNavigation: patch.learnNavigation === undefined ? cur.learnNavigation : !!patch.learnNavigation,

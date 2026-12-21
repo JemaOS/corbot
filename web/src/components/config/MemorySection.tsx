@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import { configApi, type AccountMemorySettings } from '../../lib/configApi';
 import { useT } from '../../i18n';
-import { Icon } from '../Icon';
 import { Select } from '../Select';
 import { Switch } from './ui';
 
-const clampMemories = (n: number) => Math.min(512, Math.max(16, Math.round(n)));
+const MEMORY_COUNTS = [64, 128, 256, 512];
 
 /**
  * "Memory" settings of the account: how many memories each Bot keeps, how often it reviews what it
@@ -15,14 +14,13 @@ const clampMemories = (n: number) => Math.min(512, Math.max(16, Math.round(n)));
 export function MemorySection() {
   const t = useT();
   const [mem, setMem] = useState<AccountMemorySettings | null>(null);
-  const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
     configApi.accountMemory()
-      .then((r) => { if (alive) { setMem(r.memory); setDraft(String(r.memory.maxMemories)); setError(null); } })
+      .then((r) => { if (alive) { setMem(r.memory); setError(null); } })
       .catch((e) => { if (alive) setError(String((e as Error)?.message ?? e)); });
     return () => { alive = false; };
   }, []);
@@ -33,27 +31,11 @@ export function MemorySection() {
     try {
       const r = await configApi.setAccountMemory(patch);
       setMem(r.memory);
-      setDraft(String(r.memory.maxMemories));
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
     } finally {
       setSaving(false);
     }
-  };
-
-  const commitCount = (raw: string) => {
-    if (!mem) return;
-    const parsed = Number(raw);
-    if (!raw.trim() || !Number.isFinite(parsed)) { setDraft(String(mem.maxMemories)); return; }
-    const n = clampMemories(parsed);
-    setDraft(String(n));
-    if (n !== mem.maxMemories) void commit({ maxMemories: n });
-  };
-
-  const step = (delta: number) => {
-    if (!mem || saving) return;
-    const n = clampMemories(mem.maxMemories + delta);
-    if (n !== mem.maxMemories) { setDraft(String(n)); void commit({ maxMemories: n }); }
   };
 
   return (
@@ -71,19 +53,16 @@ export function MemorySection() {
               <div className="cfg-row__title mem-row__title">{t('Memories per Bot')}</div>
               <div className="cfg-row__sub mem-row__sub">{t('Number of memories each Bot of this server can keep.')}</div>
             </div>
-            <div className="mem-num">
-              <input
-                type="number" inputMode="numeric" min={16} max={512} step={8}
-                value={draft} disabled={!mem || saving} aria-label={t('Memories per Bot')}
-                onChange={(e) => setDraft(e.target.value)}
-                onBlur={(e) => commitCount(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitCount((e.target as HTMLInputElement).value); (e.target as HTMLInputElement).blur(); } }}
+            {mem && (
+              <Select<number>
+                label={t('Memories per Bot')}
+                value={mem.maxMemories}
+                className="mem-select"
+                disabled={saving}
+                onChange={(v) => { if (v !== mem.maxMemories) void commit({ maxMemories: v }); }}
+                options={MEMORY_COUNTS.map((n) => ({ value: n, label: String(n) }))}
               />
-              <span className="mem-num__steps">
-                <button type="button" aria-label={t('Increase')} title={t('Increase')} disabled={!mem || saving} onClick={() => step(8)}><Icon name="arrow_up" size={9} opacity={0.7} /></button>
-                <button type="button" aria-label={t('Decrease')} title={t('Decrease')} disabled={!mem || saving} onClick={() => step(-8)}><Icon name="arrow_down" size={9} opacity={0.7} /></button>
-              </span>
-            </div>
+            )}
           </div>
           <div className="cfg-row mem-row">
             <div className="cfg-row__text">
