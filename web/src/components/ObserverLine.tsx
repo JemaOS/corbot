@@ -65,7 +65,7 @@ export function ObserverLine({ botId }: { botId: string }) {
 
   if (!on) return null;
   const last = lines[lines.length - 1];
-  const say = (l?: { text: string; error?: boolean }) => (l ? (l.error ? t('The observer could not answer.') : l.text) : t('Nothing to report yet.'));
+  const say = (l?: { text: string; error?: boolean }) => (l ? (l.error ? `${t('The observer could not answer.')} ${l.text.replace(/^Observer unavailable:\s*/i, '')}` : l.text) : t('The observer will explain here what the Bot is doing.'));
 
   return (
     <div className="observer" ref={box}>
@@ -78,8 +78,9 @@ export function ObserverLine({ botId }: { botId: string }) {
               <Icon name="close" size={13} opacity={0.68} />
             </button>
           </div>
+          <div className="observer__hint">{t('The observer follows the Bot and tells you in one sentence what it is doing. It never interferes.')}</div>
           <div className="observer__list">
-            {!lines.length ? <div className="observer__empty">{t('Nothing to report yet.')}</div> : lines.slice(-20).map((l, i) => (
+            {!lines.length ? <div className="observer__empty">{t('The observer will explain here what the Bot is doing.')}</div> : lines.slice(-20).map((l, i) => (
               <div key={`${l.at}-${i}`} className={`observer__line${l.error ? ' is-error' : ''}`}>
                 {say(l)}
                 <span className="observer__time">{new Date(l.at).toLocaleTimeString()}</span>

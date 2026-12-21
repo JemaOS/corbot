@@ -157,7 +157,7 @@ function triggerText(t: Trigger): string {
 
 // ---------- the running turn, as the app's tools see it ----------
 
-interface ToolRef { seq: number; callId: string; name: string; claimed: boolean; done: boolean }
+interface ToolRef { seq: number; callId: string; name: string; label?: string; claimed: boolean; done: boolean }
 interface Outcome { status?: ToolCallBody['status']; summary?: string }
 
 interface Turn {
@@ -404,6 +404,22 @@ async function failureText(res: Response): Promise<string> {
 }
 
 /** What a tool's raw result says about how it went. */
+/** A short, readable hint about what a tool call works on (a page, a file, a question) for the observer. */
+function toolHint(name: string, args: any, known?: string): string {
+  const cut = (v: unknown, n = 90) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+  try {
+    if (known) return cut(known, 120);
+    if (args && typeof args === 'object') {
+      for (const k of ['url', 'URL', 'uri', 'href']) if (args[k]) return cut(args[k], 120);
+      for (const k of ['query', 'q', 'search', 'pattern']) if (args[k]) return `“${cut(args[k])}”`;
+      for (const k of ['path', 'file', 'file_path', 'filename', 'target']) if (args[k]) return cut(args[k]);
+      for (const k of ['title', 'name']) if (args[k] && name !== 'tool_search') return cut(args[k]);
+      for (const k of ['text', 'message', 'input', 'content', 'prompt']) if (args[k]) return cut(args[k]);
+    }
+  } catch { /* odd arguments: no hint */ }
+  return '';
+}
+
 function readOutcome(item: any): Outcome {
   const text = Array.isArray(item?.output) ? item.output.map((p: any) => p?.text ?? '').join('') : String(item?.output ?? '');
   try {
@@ -484,6 +500,7 @@ async function runTurn(botId: string, trigger: Trigger) {
     if (msgSeq === null) return;
     if (text.trim()) {
       lastAnswer = text.trim();
+      void emit({ type: 'MESSAGE', payload: { botId, text: lastAnswer.slice(0, 400) }, timestamp: Date.now() });
       flush(false);
       db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
     } else updateRow(botId, msgSeq, { type: 'message', role: 'assistant', text: '', streaming: false });
@@ -495,6 +512,7 @@ async function runTurn(botId: string, trigger: Trigger) {
     if (turn.silent || !t.trim()) return;
     closeMessage();
     lastAnswer = t.trim();
+    void emit({ type: 'MESSAGE', payload: { botId, text: lastAnswer.slice(0, 400) }, timestamp: Date.now() });
     appendRow(botId, 'message', { type: 'message', role: 'assistant', text: t.trim(), streaming: false, ...replyFiles() });
     turn.replyAttachments = [];
     db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
@@ -508,6 +526,7 @@ async function runTurn(botId: string, trigger: Trigger) {
     if (!force && Date.now() - lastCaption < 300) return;
     lastCaption = Date.now();
     setLive(botId, { caption: c });
+    void emit({ type: 'STEP_CHANGE', payload: { botId, kind: getLive(botId).activity?.kind ?? 'working', caption: c }, timestamp: Date.now() });
   };
   const outputsSeen = new Set<string>();
   let steps = 0;
@@ -532,6 +551,9 @@ async function runTurn(botId: string, trigger: Trigger) {
       input = `[Note: the user took control of your screen for a while and has just handed it back. Look at the screen before you rely on what was there.]\n\n${input}`;
       db.prepare('UPDATE bots SET handback_at=NULL WHERE id=?').run(botId);
     }
+
+    // The observer hears what the person asked, then what the Bot does about it.
+    void emit({ type: 'USER_REQUEST', payload: { botId, text: String(input).replace(/^\[Note: the user took control[^\]]*\]\s*/i, '').slice(0, 600) }, timestamp: Date.now() });
 
     const res = await fetch(`${engine.url}/v1/responses`, {
       method: 'POST',
@@ -616,9 +638,10 @@ async function runTurn(botId: string, trigger: Trigger) {
             let args: any;
             try { args = typeof item.arguments === 'string' ? JSON.parse(item.arguments) : item.arguments; } catch { args = undefined; }
             const row = appendRow(botId, 'tool-call', { type: 'tool-call', callId: String(item.call_id ?? item.id ?? ''), name, label: act.label, status: 'running', args } satisfies ToolCallBody);
-            turn.tools.push({ seq: row.seq, callId: String(item.call_id ?? item.id ?? ''), name, claimed: false, done: false });
+            const hint = toolHint(name, args, act.detail);
+            turn.tools.push({ seq: row.seq, callId: String(item.call_id ?? item.id ?? ''), name, label: act.label, claimed: false, done: false });
             steps++;
-            void emit({ type: 'TOOL_CALL', payload: { botId, name, label: act.label, phase: 'start' }, timestamp: Date.now() });
+            void emit({ type: 'TOOL_CALL', payload: { botId, name, label: act.label, phase: 'start', ...(hint ? { detail: hint } : {}) }, timestamp: Date.now() });
             const kind: ActivityKind = name === 'send_to_bot' ? 'messaging_named' : act.kind;
             const detail = name === 'send_to_bot' ? String(args?.bot_name ?? '') || undefined : act.detail;
             // A call that is waiting for the user keeps its "waiting for you" state.
@@ -675,8 +698,9 @@ async function runTurn(botId: string, trigger: Trigger) {
           // What the Bot just did on its computer has to be in front of the person watching: a call
           // that acted on a tab nobody sees looks like a Bot that does nothing.
           if (ON_SCREEN.has(ref.name) || ref.name.startsWith('browser_')) void focusScreen(userId, botId).catch(() => {});
-          void emit({ type: 'TOOL_CALL', payload: { botId, name: ref.name, label: ref.name, phase: 'end', summary: guess.summary ?? undefined }, timestamp: Date.now() });
-          void emit({ type: 'STEP_CHANGE', payload: { botId, kind: 'thinking' }, timestamp: Date.now() });
+          const status = told?.status && told.status !== 'running' ? told.status : guess.status;
+          void emit({ type: 'TOOL_CALL', payload: { botId, name: ref.name, label: ref.label ?? ref.name, phase: 'end', summary: told?.summary ?? guess.summary ?? undefined, failed: status === 'error' }, timestamp: Date.now() });
+          void emit({ type: 'STEP_CHANGE', payload: { botId, kind: 'thinking', detail: getLive(botId).activity?.detail ?? null }, timestamp: Date.now() });
         }
       }
     }

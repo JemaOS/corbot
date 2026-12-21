@@ -6,8 +6,10 @@
  */
 
 export type ObserverEvent =
-  | { type: 'TOOL_CALL'; payload: { botId: string; name: string; label: string; phase: 'start' | 'end'; summary?: string }; timestamp: number }
-  | { type: 'STEP_CHANGE'; payload: { botId: string; kind: string; caption?: string | null; done?: boolean }; timestamp: number };
+  | { type: 'USER_REQUEST'; payload: { botId: string; text: string }; timestamp: number }
+  | { type: 'MESSAGE'; payload: { botId: string; text: string }; timestamp: number }
+  | { type: 'TOOL_CALL'; payload: { botId: string; name: string; label: string; phase: 'start' | 'end'; summary?: string; detail?: string; failed?: boolean }; timestamp: number }
+  | { type: 'STEP_CHANGE'; payload: { botId: string; kind: string; caption?: string | null; detail?: string | null; done?: boolean }; timestamp: number };
 
 type Listener = (ev: ObserverEvent) => void;
 const listeners = new Set<Listener>();

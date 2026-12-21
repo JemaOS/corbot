@@ -1664,6 +1664,8 @@ const dict: Record<string, string> = {
   "Your email opens your space: a client project, or a personal one.": "La tua email apre il tuo spazio: un progetto cliente o uno personale.",
   "their project and all its Bots, with their conversations, files and library;": "il suo progetto e tutti i suoi Bot, con le conversazioni, i file e la libreria;",
   "Sign in to an existing account": "Accedi a un account esistente",
+  "The observer will explain here what the Bot is doing.": "L’osservatore spiegherà qui cosa sta facendo il Bot.",
+  "The observer follows the Bot and tells you in one sentence what it is doing. It never interferes.": "L’osservatore segue il Bot e ti dice in una frase concreta cosa sta facendo. Non interviene mai.",
 };
 
 export default dict;
