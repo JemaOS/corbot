@@ -292,8 +292,9 @@
 .signin__acc-text { display: flex; flex-direction: column; gap: 0; flex: 1 1 auto; min-width: 0; }
 .signin__acc-name { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .signin__acc-mail { font-size: 11px; line-height: 15px; color: var(--color-text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.signin__acc-go { flex-shrink: 0; padding: 3px 9px; border-radius: var(--radius-full); background: var(--color-bg-tertiary); font-size: 11px; line-height: 16px; color: var(--color-text-secondary); opacity: 0; transition: opacity 0.12s ease; }
-.signin__acc:hover .signin__acc-go, .signin__acc:focus-within .signin__acc-go { opacity: 1; }
+.signin__acc-go { flex-shrink: 0; padding: 3px 9px; border-radius: var(--radius-full); background: var(--color-bg-tertiary); font-size: 11px; line-height: 16px; color: var(--color-text-secondary); transition: background 0.12s ease, color 0.12s ease; }
+.signin__acc:hover .signin__acc-go, .signin__acc:focus-within .signin__acc-go { background: var(--color-primary); color: var(--color-on-primary); }
+.signin__error--inline { padding: 6px 8px; text-align: left; border-radius: 8px; background: var(--color-danger-bg); }
 .signin__acc-del { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex-shrink: 0; border: 0; border-radius: 8px; background: transparent; color: var(--color-text-tertiary); cursor: pointer; opacity: 0; transition: opacity 0.12s ease; }
 .signin__acc:hover .signin__acc-del, .signin__acc:focus-within .signin__acc-del { opacity: 1; }
 .signin__acc-del:hover { background: var(--color-danger-bg); color: var(--color-danger-text); }

@@ -24,12 +24,17 @@ export function clientViewToken(): string | null {
   return token;
 }
 
-/** Leave the client view: drop the tab token and go back to the owner's own session. */
-export async function leaveClientView() {
+/** Forget this tab's client view: tell the server and drop the stored token (no navigation). */
+export async function clearClientView() {
   const t = clientViewToken();
   try { if (t) await fetch('/api/auth/view/leave', { method: 'POST', headers: { 'X-Corbot-Client': t }, credentials: 'include' }); } catch { /* leaving anyway */ }
   try { sessionStorage.removeItem(KEY); } catch { /* private mode */ }
   token = null;
+}
+
+/** Leave the client view: drop the tab token and go back to the owner's own session. */
+export async function leaveClientView() {
+  await clearClientView();
   location.replace('/');
 }
 

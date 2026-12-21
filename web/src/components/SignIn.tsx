@@ -7,6 +7,7 @@ import { useT } from '../i18n';
 import { useStore } from '../store';
 import { LanguagePicker } from './LanguagePicker';
 import { GuestSignIn } from './GuestSignIn';
+import { clearClientView, clientViewToken } from '../lib/clientView';
 
 export function SignIn() {
   const t = useT();
@@ -28,6 +29,8 @@ export function SignIn() {
 
   const loadAccounts = () => api.accounts().then((r) => setAccounts(r.accounts ?? [])).catch(() => undefined);
   useEffect(() => {
+    // The sign-in screen is never a client view: a tab that still carries one drops it first.
+    if (clientViewToken()) void clearClientView();
     if (!devLogin) return;
     let alive = true;
     api.accounts().then((r) => { if (alive) setAccounts(r.accounts ?? []); }).catch(() => undefined);
@@ -50,10 +53,16 @@ export function SignIn() {
     return accounts.filter((a) => w.every((x) => `${a.name} ${a.email} ${a.project}`.toLowerCase().includes(x)));
   }, [accounts, query]);
 
+  /** After a sign-in request: confirm the account is really signed in, otherwise say so and unlock the buttons. */
+  const confirmSignedIn = async () => {
+    await checkAuth();
+    if (!useStore.getState().user) { setError(t('Sign-in didn’t finish. Try again.')); setBusy(false); }
+  };
+
   const pickAccount = async (id: string) => {
     if (!id || busy) return;
     setBusy(true); setError(null);
-    try { await api.devAccount(id); await checkAuth(); } catch (err) { setError((err as Error).message); setBusy(false); }
+    try { await api.devAccount(id); await confirmSignedIn(); } catch (err) { setError((err as Error).message); setBusy(false); }
   };
 
   const deleteAccount = async () => {
@@ -73,7 +82,7 @@ export function SignIn() {
     e.preventDefault();
     if (!email.includes('@')) { setError(t('Enter an email address')); return; }
     setBusy(true); setError(null);
-    try { await api.devLogin(email.trim(), name.trim() || undefined); await checkAuth(); } catch (err) { setError((err as Error).message); setBusy(false); }
+    try { await api.devLogin(email.trim(), name.trim() || undefined); await confirmSignedIn(); } catch (err) { setError((err as Error).message); setBusy(false); }
   };
 
   return (
@@ -98,6 +107,7 @@ export function SignIn() {
             </button>
             {accountsOpen && (
             <div className="signin__panel" id="signin-accounts">
+            {error && <div className="card__error signin__error signin__error--inline" role="alert">{error}</div>}
             <div className="signin__section-head">
               <span>{t('My accounts')}{accounts.length > 0 ? ` · ${accounts.length}` : ''}</span>
               {accounts.length > 6 && (
