@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { sortedRows, useStore } from '../store';
 import { voiceApi, type VoiceSession } from './api';
 import { MicCapture, PcmPlayer, base64ToPcm, createAudioContext, micErrorMessage, openMic, pcmToBase64 } from './audio';
+import { comboFromEvent, isTypingTarget } from './keys';
 
 export interface Caption { id: string; role: 'user' | 'assistant'; text: string; final: boolean }
 
@@ -28,11 +29,14 @@ interface VoiceState {
   captions: Caption[];
   error: string | null;
   startedAt: number | null;
+  /** Keys to hold to talk in this call, when push-to-talk is set on the account. */
+  pushToTalkKey: string | null;
+  pttHeld: boolean;
 }
 
 export const useVoice = create<VoiceState>(() => ({
   status: 'idle', botId: null, callId: null, muted: false, speaking: false, listening: false, thinking: false,
-  working: [], captions: [], error: null, startedAt: null,
+  working: [], captions: [], error: null, startedAt: null, pushToTalkKey: null, pttHeld: false,
 }));
 
 const setV = (p: Partial<VoiceState>) => useVoice.setState(p);
@@ -83,6 +87,24 @@ class VoiceCall {
   private checkTimer: ReturnType<typeof setTimeout> | null = null;
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private onUnload = () => { if (this.sess && !this.ended) voiceApi.endBeacon(this.botId, this.sess.callId, this.transcript()); };
+  private pttKey: string | null = null;
+  private pttHeld = false;
+  private onKeyDown = (e: KeyboardEvent) => {
+    if (!this.pttKey || !this.ready || this.ended) return;
+    if (!isTypingTarget(e.target) && comboFromEvent(e) === this.pttKey) {
+      e.preventDefault();
+      if (this.pttHeld || useVoice.getState().muted) return;
+      this.pttHeld = true;
+      setV({ pttHeld: true, listening: true });
+    }
+  };
+  private onKeyUp = (e: KeyboardEvent) => {
+    if (!this.pttKey || this.ended || !this.pttHeld) return;
+    if (!isTypingTarget(e.target) && comboFromEvent(e) === this.pttKey) {
+      this.pttHeld = false;
+      setV({ pttHeld: false, listening: false });
+    }
+  };
 
   constructor(readonly botId: string) {
     // Created synchronously inside the click so autoplay policy lets it run.
@@ -95,7 +117,7 @@ class VoiceCall {
   micLevel() { return useVoice.getState().muted ? 0 : this.mic?.level ?? 0; }
 
   async start() {
-    setV({ status: 'connecting', botId: this.botId, callId: null, muted: false, speaking: false, listening: false, thinking: false, working: [], captions: [], error: null, startedAt: null });
+    setV({ status: 'connecting', botId: this.botId, callId: null, muted: false, speaking: false, listening: false, thinking: false, working: [], captions: [], error: null, startedAt: null, pushToTalkKey: null, pttHeld: false });
     window.addEventListener('pagehide', this.onUnload);
     let stream: MediaStream;
     try {
@@ -118,8 +140,16 @@ class VoiceCall {
   }
 
   private connect(sess: VoiceSession) {
-    const ws = new WebSocket(sess.websocketUrl, [`xai-client-secret.${sess.clientSecret}`]);
+    const url = /^wss?:\/\//i.test(sess.websocketUrl) ? sess.websocketUrl : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${sess.websocketUrl}`;
+    const protocols = sess.protocols?.length ? sess.protocols : [`xai-client-secret.${sess.clientSecret}`];
+    const ws = new WebSocket(url, protocols);
     this.ws = ws;
+    this.pttKey = sess.pushToTalkKey || null;
+    setV({ pushToTalkKey: this.pttKey, pttHeld: false });
+    if (this.pttKey) {
+      window.addEventListener('keydown', this.onKeyDown, true);
+      window.addEventListener('keyup', this.onKeyUp, true);
+    }
     this.connectTimer = setTimeout(() => { if (!this.ready) this.end(t('Couldn’t connect the call')); }, 15000);
     ws.onopen = () => this.send({ type: 'session.update', session: sess.session });
     ws.onmessage = (m) => {
@@ -138,6 +168,7 @@ class VoiceCall {
 
   private sendAudio(pcm: Int16Array) {
     if (!this.ready || this.ended || useVoice.getState().muted) return;
+    if (this.pttKey && !this.pttHeld) return;
     this.send({ type: 'input_audio_buffer.append', audio: pcmToBase64(pcm) });
   }
 
@@ -410,6 +441,8 @@ class VoiceCall {
     if (this.ended) return;
     this.ended = true;
     window.removeEventListener('pagehide', this.onUnload);
+    window.removeEventListener('keydown', this.onKeyDown, true);
+    window.removeEventListener('keyup', this.onKeyUp, true);
     if (this.connectTimer) clearTimeout(this.connectTimer);
     if (this.checkTimer) clearTimeout(this.checkTimer);
     this.unsubStore?.();
@@ -421,10 +454,10 @@ class VoiceCall {
     if (this.sess) void voiceApi.end(this.botId, this.sess.callId, transcript, error).catch((e) => console.warn('[voice] end failed', e));
     if (current === this) current = null;
     if (error) {
-      setV({ status: 'error', error, speaking: false, listening: false, thinking: false, working: [] });
+      setV({ status: 'error', error, speaking: false, listening: false, thinking: false, working: [], pushToTalkKey: null, pttHeld: false });
       setTimeout(() => { if (useVoice.getState().status === 'error' && !current) setV({ status: 'idle', botId: null, error: null }); }, 6000);
     } else {
-      setV({ status: 'idle', botId: null, callId: null, speaking: false, listening: false, thinking: false, working: [], startedAt: null });
+      setV({ status: 'idle', botId: null, callId: null, speaking: false, listening: false, thinking: false, working: [], startedAt: null, pushToTalkKey: null, pttHeld: false });
     }
   }
 }
@@ -440,17 +473,31 @@ function landedNote(request: string, replies: Row[], after: Row[]): string {
   return `The work you handed off just finished. Request: "${clip(request, 200)}". ${text ? `Your text agent replied:\n"""\n${clip(text, 1800)}\n"""` : 'It finished without a written reply.'}${waiting.length ? `\nStill waiting on the user in the chat: ${waiting.join('; ')}.` : ''}`;
 }
 
+let readPlayer: { player: PcmPlayer; ctx: AudioContext } | null = null;
+
+/** Stop a reply being read aloud (dictating again, or starting another one). */
+export function stopReadAloud() {
+  const cur = readPlayer;
+  readPlayer = null;
+  if (!cur) return;
+  try { cur.player.dispose(); } catch { /* gone */ }
+  void cur.ctx.close().catch(() => {});
+}
+
 /** Play a TTS sample (or a reply, read aloud) through the same PCM path the call uses. */
 export async function previewVoice(p: { botId: string; voice?: string; speed?: number; language?: string; text?: string }): Promise<void> {
+  stopReadAloud();
   const ctx = createAudioContext();
   const player = new PcmPlayer(ctx);
+  const handle = { player, ctx };
+  readPlayer = handle;
   try {
     const pcm = await voiceApi.preview(p);
+    if (readPlayer !== handle) return;
     // Feed it in 100 ms chunks, like realtime deltas.
     for (let i = 0; i < pcm.length; i += 2400) player.push(pcm.subarray(i, i + 2400));
     await player.whenIdle(30000);
   } finally {
-    player.dispose();
-    void ctx.close().catch(() => {});
+    if (readPlayer === handle) { readPlayer = null; player.dispose(); void ctx.close().catch(() => {}); }
   }
 }

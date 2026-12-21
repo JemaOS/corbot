@@ -270,6 +270,17 @@ CREATE TABLE IF NOT EXISTS account_voice (
   updated_at INTEGER NOT NULL
 );
 `);
+addColumn('account_voice', 'dictation_language', "TEXT NOT NULL DEFAULT 'auto'");
+addColumn('account_voice', 'read_aloud', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('account_voice', 'reply_voice', "TEXT NOT NULL DEFAULT ''");
+addColumn('account_voice', 'reply_speed', 'REAL NOT NULL DEFAULT 1');
+addColumn('account_voice', 'pause_ms', 'INTEGER NOT NULL DEFAULT 1000');
+addColumn('account_voice', 'push_to_talk_key', "TEXT NOT NULL DEFAULT ''");
+addColumn('account_voice', 'live_provider', "TEXT NOT NULL DEFAULT 'xai'");
+addColumn('account_voice', 'live_voice', "TEXT NOT NULL DEFAULT 'auto'");
+addColumn('account_voice', 'live_server_url', "TEXT NOT NULL DEFAULT ''");
+addColumn('account_voice', 'live_server_model', "TEXT NOT NULL DEFAULT ''");
+addColumn('account_voice', 'live_server_key', "TEXT NOT NULL DEFAULT ''");
 
 /** Memory and learning settings of an account, applied to every Bot of the person. */
 db.exec(`

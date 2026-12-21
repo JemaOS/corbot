@@ -4,7 +4,8 @@ import { api } from '../lib/api';
 import { useStore } from '../store';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
-import { endCall, isCallActive, startCall, useVoice } from '../voice/call';
+import { endCall, isCallActive, previewVoice, startCall, useVoice } from '../voice/call';
+import { loadVoiceEngines, useVoiceEngines, voiceEnginesSnapshot } from '../voice/api';
 import { useDictation } from '../voice/dictation';
 import { useT } from '../i18n';
 import { fileSize } from '../lib/files';
@@ -124,8 +125,35 @@ export function Composer({ bot, running, reply, onCancelReply }: { bot: Bot; run
       return before + pre + said + post + after;
     });
   };
-  const dictation = useDictation(insertText, setError, bot.voiceLanguage);
+  // Spoken replies: a dictated message marks the conversation so its answer is read aloud.
+  const voiceEngines = useVoiceEngines();
+  useEffect(() => { void loadVoiceEngines(); }, []);
+  const readAfter = useRef<{ after: number; until: number } | null>(null);
+  const insertDictated = (said: string) => {
+    insertText(said);
+    if (!voiceEnginesSnapshot()?.settings.readAloud) return;
+    const bySeq = useStore.getState().transcripts[bot.id]?.bySeq ?? {};
+    const after = Object.keys(bySeq).reduce((m, k) => Math.max(m, Number(k) || 0), 0);
+    readAfter.current = { after, until: Date.now() + 10 * 60_000 };
+  };
+  const dictation = useDictation(insertDictated, setError, voiceEngines?.settings.dictationLanguage ?? 'auto');
   const inCall = useVoice((s) => isCallActive(s) && s.botId === bot.id);
+  useEffect(() => useStore.subscribe((s) => {
+    const wait = readAfter.current;
+    if (!wait) return;
+    if (Date.now() > wait.until || !voiceEnginesSnapshot()?.settings.readAloud) { readAfter.current = null; return; }
+    const transcript = s.transcripts[bot.id];
+    if (!transcript || s.live[bot.id]?.isRunning) return;
+    const rows = Object.values(transcript.bySeq).filter((r) => r.seq > wait.after);
+    if (rows.some((r) => r.body.type === 'message' && r.body.streaming)) return;
+    const reply = rows
+      .filter((r) => r.body.type === 'message' && r.body.role === 'assistant' && r.body.text.trim())
+      .sort((a, b) => a.seq - b.seq)
+      .pop();
+    if (!reply || reply.body.type !== 'message') return;
+    readAfter.current = null;
+    void previewVoice({ botId: bot.id, text: reply.body.text }).catch(() => undefined);
+  }), [bot.id]);
 
   const hasText = text.trim().length > 0 || ready.length > 0 || uploading;
   const multiline = text.includes('\n') || (ref.current?.scrollHeight ?? 0) > 30;

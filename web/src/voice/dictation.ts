@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import { voiceApi } from './api';
 import { micErrorMessage, openMic } from './audio';
+import { stopReadAloud } from './call';
 
 export type DictationState = 'idle' | 'recording' | 'transcribing';
 
@@ -35,6 +36,8 @@ export function useDictation(onText: (text: string) => void, onError: (msg: stri
 
   const begin = useCallback(async () => {
     if (rec.current || starting.current) return;
+    // Dictating again stops a reply being read aloud.
+    stopReadAloud();
     if (typeof MediaRecorder === 'undefined') { cb.current.onError(t('Dictation isn’t supported in this browser.')); return; }
     starting.current = true;
     const downAt = Date.now();

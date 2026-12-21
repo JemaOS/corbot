@@ -8,6 +8,7 @@ import { env } from './env.js';
 import { api, purgeDeletedBots } from './routes.js';
 import { closeStaleRuns } from './workflows.js';
 import { attachVncRelay } from './vnc.js';
+import { attachVoiceRelay } from './voice-ws.js';
 import { initRoutines } from './routines.js';
 import { initTriggers } from './triggers.js';
 import { initProactive } from './proactive.js';
@@ -91,6 +92,7 @@ setInterval(() => { checkLatest().catch(() => {}); }, 6 * 3600_000).unref();
 
 const server = serve({ fetch: app.fetch, port: env.port, ...(env.host ? { hostname: env.host } : {}) }, (info) => console.log(`[corbot] server on http://localhost:${info.port}`));
 attachVncRelay(server as unknown as Server);
+attachVoiceRelay(server as unknown as Server);
 // CORBOT_NO_SCHEDULER=1 for extra dev/test servers sharing a database copy, so routines and triggers don't fire twice.
 if (process.env.CORBOT_NO_SCHEDULER !== '1') {
   initRoutines(enqueue);

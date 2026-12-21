@@ -13,7 +13,7 @@ import { env } from './env.js';
  * xAI stays available as the cloud engine; account settings choose which one is used.
  */
 
-export type VoiceModelKind = 'stt' | 'tts';
+export type VoiceModelKind = 'stt' | 'tts' | 'whisper';
 
 export const VOICE_ROOT = process.env.CORBOT_VOICE_DIR ?? '/opt/corbot/voice';
 const VENV_PY = path.join(VOICE_ROOT, 'venv', 'bin', 'python');
@@ -21,6 +21,7 @@ const HELPER = path.join(VOICE_ROOT, 'helper.py');
 const MODELS_DIR = path.join(VOICE_ROOT, 'models');
 const PARAKEET_DIR = path.join(MODELS_DIR, 'parakeet-tdt-0.6b-v3');
 const SUPERTONIC_DIR = path.join(MODELS_DIR, 'supertonic-3');
+const WHISPER_DIR = path.join(MODELS_DIR, 'whisper-large-v3-turbo');
 
 export const LOCAL_VOICES = ['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5'];
 
@@ -59,6 +60,14 @@ const MODELS: Record<VoiceModelKind, Omit<LocalModel, 'installed' | 'installedBy
     patterns: ['onnx/*', 'voice_styles/*', 'config.json'],
     sizeBytes: 401_276_918,
     dir: SUPERTONIC_DIR, ready: ['onnx/vector_estimator.onnx', 'onnx/vocoder.onnx', 'onnx/text_encoder.onnx', 'onnx/duration_predictor.onnx', 'onnx/tts.json'],
+  },
+  // Whisper large-v3 turbo (int8, sherpa-onnx) listens in the language chosen for dictation.
+  whisper: {
+    kind: 'whisper', id: 'whisper-large-v3-turbo', name: 'Whisper large-v3 turbo',
+    note: 'Chosen dictation language', repo: 'csukuangfj/sherpa-onnx-whisper-turbo', revision: '2ca6ff69fc878651b770880507669577ac41c2ff',
+    patterns: ['turbo-encoder.int8.onnx', 'turbo-decoder.int8.onnx', 'turbo-tokens.txt'],
+    sizeBytes: 1_036_162_221,
+    dir: WHISPER_DIR, ready: ['turbo-encoder.int8.onnx', 'turbo-decoder.int8.onnx', 'turbo-tokens.txt'],
   },
 };
 
@@ -109,6 +118,24 @@ def cmd_stt(a):
     text = getattr(getattr(stream, "result", None), "text", "") or ""
     print(json.dumps({"text": text.strip()}))
 
+def cmd_whisper(a):
+    import sherpa_onnx
+    pcm = decode_audio(a.input, 16000)
+    if pcm.size == 0:
+        print(json.dumps({"text": ""}))
+        return
+    rec = sherpa_onnx.OfflineRecognizer.from_whisper(
+        encoder=os.path.join(a.model, "turbo-encoder.int8.onnx"),
+        decoder=os.path.join(a.model, "turbo-decoder.int8.onnx"),
+        tokens=os.path.join(a.model, "turbo-tokens.txt"),
+        language=a.lang, task="transcribe", num_threads=a.threads, decoding_method="greedy_search",
+    )
+    stream = rec.create_stream()
+    stream.accept_waveform(16000, pcm)
+    rec.decode_stream(stream)
+    text = getattr(getattr(stream, "result", None), "text", "") or ""
+    print(json.dumps({"text": text.strip()}))
+
 def cmd_tts(a):
     import numpy as np
     from supertonic import TTS
@@ -136,9 +163,10 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("download"); d.add_argument("--repo", required=True); d.add_argument("--revision", required=True); d.add_argument("--dest", required=True); d.add_argument("--patterns", default="")
     s = sub.add_parser("stt"); s.add_argument("--model", required=True); s.add_argument("--input", required=True); s.add_argument("--threads", type=int, default=4)
+    w = sub.add_parser("whisper"); w.add_argument("--model", required=True); w.add_argument("--input", required=True); w.add_argument("--lang", default="en"); w.add_argument("--threads", type=int, default=4)
     t = sub.add_parser("tts"); t.add_argument("--model", required=True); t.add_argument("--text", required=True); t.add_argument("--voice", default="F1"); t.add_argument("--speed", type=float, default=1.0); t.add_argument("--lang", default="na"); t.add_argument("--rate", type=int, default=24000); t.add_argument("--steps", type=int, default=8); t.add_argument("--threads", type=int, default=4); t.add_argument("--out", required=True)
     a = ap.parse_args()
-    {"download": cmd_download, "stt": cmd_stt, "tts": cmd_tts}[a.cmd](a)
+    {"download": cmd_download, "stt": cmd_stt, "whisper": cmd_whisper, "tts": cmd_tts}[a.cmd](a)
 
 if __name__ == "__main__":
     main()
@@ -198,8 +226,8 @@ function modelInstalled(kind: VoiceModelKind): boolean {
   });
 }
 
-/** The state of the two local models (installed or not, downloading progress, last error). */
-export function localModels(): { stt: LocalModel; tts: LocalModel } {
+/** The state of the local models (installed or not, downloading progress, last error). */
+export function localModels(): { stt: LocalModel; tts: LocalModel; whisper: LocalModel } {
   const one = (kind: VoiceModelKind): LocalModel => {
     const m = MODELS[kind];
     const job = jobs.get(kind);
@@ -213,7 +241,7 @@ export function localModels(): { stt: LocalModel; tts: LocalModel } {
       downloading: active, progress, error: job?.error ?? null,
     };
   };
-  return { stt: one('stt'), tts: one('tts') };
+  return { stt: one('stt'), tts: one('tts'), whisper: one('whisper') };
 }
 
 /** Start downloading a local model once (no-op when it is there or already downloading). */
@@ -272,9 +300,28 @@ function lastJson(text: string): any {
   return null;
 }
 
-/** Transcribe a recording (webm/ogg/mp4) with the local Parakeet model. */
-export async function localTranscribe(input: Buffer, filename: string): Promise<string> {
+/**
+ * Transcribe a recording (webm/ogg/mp4) with a local model. Parakeet finds the spoken language by
+ * itself; when a language was chosen for dictation and Whisper large-v3 turbo is installed, Whisper
+ * listens in that language instead (falling back to Parakeet while Whisper is not downloaded).
+ */
+export async function localTranscribe(input: Buffer, filename: string, language?: string): Promise<string> {
   if (!localVoiceAvailable()) throw new Error('The local voice engine is not installed on this computer.');
+  const lang = String(language ?? '').toLowerCase();
+  const whisperLang = /^[a-z]{2}(-[a-z]{2})?$/i.test(lang) && lang !== 'auto' ? lang.split('-')[0] : '';
+  const useWhisper = !!whisperLang && modelInstalled('whisper');
+  if (useWhisper) {
+    const ext = path.extname(filename || '') || '.webm';
+    const file = path.join(os.tmpdir(), `corbot-whisper-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);
+    fs.writeFileSync(file, input);
+    try {
+      const { stdout } = await runHelper(['whisper', '--model', WHISPER_DIR, '--input', file, '--lang', whisperLang, '--threads', '4'], 180_000);
+      const j = lastJson(stdout);
+      return String(j?.text ?? '').trim();
+    } finally {
+      try { fs.rmSync(file, { force: true }); } catch { /* temp file */ }
+    }
+  }
   if (!modelInstalled('stt')) throw new Error('The speech recognition model is not downloaded yet.');
   const ext = path.extname(filename || '') || '.webm';
   const file = path.join(os.tmpdir(), `corbot-stt-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);
@@ -312,28 +359,124 @@ export function supertonicLang(code: string | undefined): string {
 }
 const LOCAL_LANGS = new Set(['ar', 'bg', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'fi', 'fr', 'hi', 'hr', 'hu', 'id', 'it', 'ja', 'ko', 'lt', 'lv', 'nl', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'tr', 'uk', 'vi']);
 
-// ---------- the account's voice engines ----------
+// ---------- the account's voice engines and conversation settings ----------
 
-export interface AccountVoice { stt: 'xai' | 'local'; tts: 'xai' | 'local'; localVoice: string }
+export const REPLY_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+export const PAUSE_CHOICES = [500, 1000, 1500, 2000, 3000, 5000];
+export type LiveProvider = 'xai' | 'server';
+
+export interface AccountVoice {
+  stt: 'xai' | 'local';
+  tts: 'xai' | 'local';
+  localVoice: string;
+  /** Language chosen for dictation ('auto' lets Parakeet find it). */
+  dictationLanguage: string;
+  /** Read the reply aloud after a dictated message. */
+  readAloud: boolean;
+  /** Voice reading replies; local voice id or xAI voice id, empty = automatic. */
+  replyVoice: string;
+  replySpeed: number;
+  /** Silence before a voice conversation sends what was said. */
+  pauseMs: number;
+  /** Keys held to talk in a voice conversation, e.g. "Ctrl+Space"; empty = normal microphone. */
+  pushToTalkKey: string;
+  liveProvider: LiveProvider;
+  /** Voice of live conversations: 'auto' = each Bot's voice, or an xAI voice id. */
+  liveVoice: string;
+  liveServerUrl: string;
+  liveServerModel: string;
+  /** API key of the OpenAI-compatible voice server; never sent to the browser. */
+  liveServerKey: string;
+}
+
+const cleanKey = (v: unknown): string => {
+  const s = String(v ?? '').trim().slice(0, 60);
+  return /^((Ctrl|Alt|Shift|Meta)\+)*(Space|Enter|Tab|Backspace|Delete|Escape|[A-Z]|[0-9]|F([1-9]|1[0-2]))$/.test(s) ? s : '';
+};
+const cleanPause = (v: unknown, fallback: number): number => {
+  const n = Number(v);
+  return PAUSE_CHOICES.includes(n) ? n : fallback;
+};
+const cleanReplySpeed = (v: unknown, fallback: number): number => {
+  const n = Number(v);
+  return REPLY_SPEEDS.includes(n) ? n : fallback;
+};
+const cleanServerUrl = (v: unknown): string => {
+  let s = String(v ?? '').trim().slice(0, 400);
+  if (/^https:\/\//i.test(s)) s = 'wss://' + s.slice(8);
+  else if (/^http:\/\//i.test(s)) s = 'ws://' + s.slice(7);
+  return /^wss?:\/\/[^\s]+$/i.test(s) ? s : '';
+};
+
+export function langBase(code: string): string {
+  const c = String(code || '').toLowerCase();
+  if (!c || c === 'auto' || !/^[a-z]{2}(-[a-z]{2})?$/.test(c)) return '';
+  return c.split('-')[0];
+}
 
 export function accountVoice(userId: string): AccountVoice {
-  const r = db.prepare('SELECT stt, tts, local_voice FROM account_voice WHERE user_id=?').get(userId) as any;
+  const r = db.prepare('SELECT * FROM account_voice WHERE user_id=?').get(userId) as any;
+  const localVoice = LOCAL_VOICES.includes(r?.local_voice) ? r.local_voice : 'F1';
   return {
     stt: r?.stt === 'local' ? 'local' : 'xai',
     tts: r?.tts === 'local' ? 'local' : 'xai',
-    localVoice: LOCAL_VOICES.includes(r?.local_voice) ? r.local_voice : 'F1',
+    localVoice,
+    dictationLanguage: r?.dictation_language && r.dictation_language !== 'auto' && /^[a-z]{2}(-[A-Za-z]{2})?$/.test(r.dictation_language) ? r.dictation_language : 'auto',
+    readAloud: !!r?.read_aloud,
+    replyVoice: String(r?.reply_voice ?? '').slice(0, 60),
+    replySpeed: cleanReplySpeed(r?.reply_speed, 1),
+    pauseMs: cleanPause(r?.pause_ms, 1000),
+    pushToTalkKey: cleanKey(r?.push_to_talk_key),
+    liveProvider: r?.live_provider === 'server' ? 'server' : 'xai',
+    liveVoice: String(r?.live_voice || 'auto').slice(0, 60),
+    liveServerUrl: cleanServerUrl(r?.live_server_url),
+    liveServerModel: String(r?.live_server_model ?? '').trim().slice(0, 120),
+    liveServerKey: String(r?.live_server_key ?? '').trim().slice(0, 400),
   };
 }
 
-export function setAccountVoice(userId: string, patch: Partial<AccountVoice>): AccountVoice {
+/** Fill the fields a client may change, keeping every other one as it is. */
+export function setAccountVoice(userId: string, patch: Partial<Record<keyof AccountVoice, unknown>>): AccountVoice {
   const cur = accountVoice(userId);
-  const next: AccountVoice = {
-    stt: patch.stt === 'local' || patch.stt === 'xai' ? patch.stt : cur.stt,
-    tts: patch.tts === 'local' || patch.tts === 'xai' ? patch.tts : cur.tts,
-    localVoice: patch.localVoice && LOCAL_VOICES.includes(patch.localVoice) ? patch.localVoice : cur.localVoice,
-  };
-  db.prepare('INSERT INTO account_voice(user_id, stt, tts, local_voice, updated_at) VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET stt=excluded.stt, tts=excluded.tts, local_voice=excluded.local_voice, updated_at=excluded.updated_at')
-    .run(userId, next.stt, next.tts, next.localVoice, Date.now());
+  const next: AccountVoice = { ...cur };
+  if (patch.stt === 'local' || patch.stt === 'xai') next.stt = patch.stt;
+  if (patch.tts === 'local' || patch.tts === 'xai') next.tts = patch.tts;
+  if (patch.localVoice && LOCAL_VOICES.includes(String(patch.localVoice))) {
+    next.localVoice = String(patch.localVoice);
+    if (!next.replyVoice || LOCAL_VOICES.includes(next.replyVoice)) next.replyVoice = next.localVoice;
+  }
+  if (patch.dictationLanguage !== undefined) {
+    const v = String(patch.dictationLanguage);
+    if (v === 'auto' || /^[a-z]{2}(-[A-Za-z]{2})?$/.test(v)) next.dictationLanguage = v;
+  }
+  if (patch.readAloud !== undefined) next.readAloud = !!patch.readAloud;
+  if (patch.replyVoice !== undefined) {
+    const v = String(patch.replyVoice).trim().slice(0, 60);
+    if (!v || /^[A-Za-z0-9_-]{1,40}$/.test(v)) {
+      next.replyVoice = v;
+      if (LOCAL_VOICES.includes(v)) next.localVoice = v;
+    }
+  }
+  if (patch.replySpeed !== undefined) next.replySpeed = cleanReplySpeed(patch.replySpeed, cur.replySpeed);
+  if (patch.pauseMs !== undefined) next.pauseMs = cleanPause(patch.pauseMs, cur.pauseMs);
+  if (patch.pushToTalkKey !== undefined) next.pushToTalkKey = cleanKey(patch.pushToTalkKey);
+  if (patch.liveProvider === 'xai' || patch.liveProvider === 'server') next.liveProvider = patch.liveProvider;
+  if (patch.liveVoice !== undefined) {
+    const v = String(patch.liveVoice).trim().slice(0, 60);
+    if (v === 'auto' || /^[A-Za-z0-9_-]{1,40}$/.test(v)) next.liveVoice = v;
+  }
+  if (patch.liveServerUrl !== undefined) next.liveServerUrl = cleanServerUrl(patch.liveServerUrl);
+  if (patch.liveServerModel !== undefined) next.liveServerModel = String(patch.liveServerModel ?? '').trim().slice(0, 120);
+  if (patch.liveServerKey !== undefined) {
+    const k = String(patch.liveServerKey ?? '').trim().slice(0, 400);
+    if (k) next.liveServerKey = k;
+  }
+  db.prepare(`INSERT INTO account_voice(user_id, stt, tts, local_voice, dictation_language, read_aloud, reply_voice, reply_speed, pause_ms, push_to_talk_key, live_provider, live_voice, live_server_url, live_server_model, live_server_key, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(user_id) DO UPDATE SET stt=excluded.stt, tts=excluded.tts, local_voice=excluded.local_voice, dictation_language=excluded.dictation_language,
+      read_aloud=excluded.read_aloud, reply_voice=excluded.reply_voice, reply_speed=excluded.reply_speed, pause_ms=excluded.pause_ms, push_to_talk_key=excluded.push_to_talk_key,
+      live_provider=excluded.live_provider, live_voice=excluded.live_voice, live_server_url=excluded.live_server_url, live_server_model=excluded.live_server_model, live_server_key=excluded.live_server_key, updated_at=excluded.updated_at`)
+    .run(userId, next.stt, next.tts, next.localVoice, next.dictationLanguage, next.readAloud ? 1 : 0, next.replyVoice, next.replySpeed, next.pauseMs, next.pushToTalkKey, next.liveProvider, next.liveVoice, next.liveServerUrl, next.liveServerModel, next.liveServerKey, Date.now());
   return next;
 }
 

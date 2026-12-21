@@ -4,6 +4,7 @@ import { useT } from '../i18n';
 import { botVars } from '../lib/colors';
 import { useStore } from '../store';
 import { callLevels, endCall, toggleMute, useVoice } from '../voice/call';
+import { prettyKeys } from '../voice/keys';
 
 function MicGlyph({ off }: { off?: boolean }) {
   return (
@@ -74,6 +75,7 @@ export function VoiceCallBar() {
     v.status === 'connecting' ? t('Connecting…')
     : v.status === 'error' ? v.error ?? t('Call ended')
     : v.speaking ? t('Speaking')
+    : v.pushToTalkKey && !v.pttHeld ? t('Hold {keys} to talk', { keys: prettyKeys(v.pushToTalkKey) })
     : v.listening ? t('Listening')
     : working ? t('Working on it…')
     : v.thinking ? t('Thinking…')

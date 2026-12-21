@@ -13,7 +13,8 @@ import { enqueue } from './agent/loop.js';
 import { computerState } from './computer.js';
 import type { ActivityKind, EventBody, MessageBody, RowBody, VoiceCallRecord, VoiceOption } from './types.js';
 import { listMemories } from './engine-memory.js';
-import { LOCAL_VOICES, accountVoice, localModels, localSpeak, localTranscribe, localVoiceAvailable, setAccountVoice, startModelDownload, supertonicLang } from './voice-local.js';
+import type { WebSocket } from 'ws';
+import { LOCAL_VOICES, PAUSE_CHOICES, REPLY_SPEEDS, accountVoice, langBase, localModels, localSpeak, localTranscribe, localVoiceAvailable, setAccountVoice, startModelDownload, supertonicLang } from './voice-local.js';
 
 export const voiceApi = new Hono<AuthVars>();
 
@@ -61,7 +62,7 @@ async function listVoices(): Promise<VoiceOption[]> {
 
 const clampSpeed = (s: unknown) => {
   const n = Number(s);
-  return Number.isFinite(n) ? Math.min(1.5, Math.max(0.7, n)) : 1;
+  return Number.isFinite(n) ? Math.min(2, Math.max(0.7, n)) : 1;
 };
 const langName = (code: string) => LANGUAGES.find((l) => l.code.toLowerCase() === code?.toLowerCase())?.name;
 function settingsOf(bot: any) {
@@ -224,8 +225,30 @@ ${recent || '(no messages yet)'}`;
 
 // ---------- calls ----------
 
-interface ActiveCall { id: string; botId: string; userId: string; startedAt: number; startSeq: number; tasks: string[] }
+interface VoiceBridge { url: string; headers: Record<string, string>; socket: WebSocket | null }
+interface ActiveCall { id: string; botId: string; userId: string; startedAt: number; startSeq: number; tasks: string[]; bridge?: VoiceBridge }
 const calls = new Map<string, ActiveCall>();
+
+/** The bridge an OpenAI-compatible voice server call needs; null for every other kind of call. */
+export function voiceCallBridge(callId: string, userId: string) {
+  const call = calls.get(callId);
+  if (!call || call.userId !== userId || !call.bridge) return null;
+  return {
+    url: call.bridge.url,
+    headers: call.bridge.headers,
+    setSocket: (ws: WebSocket | null) => { if (call.bridge) call.bridge.socket = ws; },
+  };
+}
+
+/** URL of the OpenAI-compatible voice server, with the model as a query parameter when it is not there yet. */
+function liveServerUrl(av: ReturnType<typeof accountVoice>): string {
+  if (!av.liveServerUrl) return '';
+  let u: URL;
+  try { u = new URL(av.liveServerUrl); } catch { return ''; }
+  if (u.protocol !== 'ws:' && u.protocol !== 'wss:') return '';
+  if (av.liveServerModel && !u.searchParams.has('model')) u.searchParams.set('model', av.liveServerModel);
+  return u.toString();
+}
 
 function callEvent(text: string, call: VoiceCallRecord): EventBody {
   return { type: 'event', event: 'voice-call', text, ref: call.id, call };
@@ -236,41 +259,44 @@ const fmtDuration = (ms: number) => {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 };
 
-// Voice runs on xAI in the cloud, or on the local models installed on this computer.
-voiceApi.use('*', async (c, next) => {
-  if (env.xaiKey || localVoiceAvailable() || c.req.path.endsWith('/options') || c.req.path.endsWith('/engines')) return next();
-  return c.json({ error: 'Voice is switched off: this server has no XAI_API_KEY.' }, 503);
-});
-
+// Voice runs on xAI, an OpenAI-compatible voice server, or the local models installed on this computer.
 voiceApi.get('/options', async (c) => c.json({ voices: await listVoices(), languages: LANGUAGES, speeds: SPEEDS }));
 
-/** Which engine speaks (responses) and listens (dictation) for this account, and the local models' state. */
+function publicVoiceSettings(userId: string) {
+  const { liveServerKey, ...rest } = accountVoice(userId);
+  return { ...rest, liveServerKeySet: !!liveServerKey };
+}
+
+/** Which engine speaks (responses) and listens (dictation) for this account, its conversation settings, and the local models' state. */
 function enginesSnapshot(userId: string) {
   return {
     xaiAvailable: !!env.xaiKey,
     localAvailable: localVoiceAvailable(),
-    settings: accountVoice(userId),
+    settings: publicVoiceSettings(userId),
     models: localModels(),
     localVoices: LOCAL_VOICES,
     xaiVoiceModel: VOICE_MODEL,
     xaiSttModel: STT_MODEL,
+    replySpeeds: REPLY_SPEEDS,
+    pauseChoices: PAUSE_CHOICES,
   };
 }
 
 voiceApi.get('/engines', (c) => c.json(enginesSnapshot(c.get('user').id)));
 
 voiceApi.patch('/engines', async (c) => {
-  const p = await c.req.json<{ stt?: string; tts?: string; localVoice?: string }>().catch(() => ({} as any));
+  const p = await c.req.json<Record<string, any>>().catch(() => ({} as Record<string, any>));
   if (p.stt && p.stt !== 'xai' && p.stt !== 'local') return c.json({ error: 'bad stt engine' }, 400);
   if (p.tts && p.tts !== 'xai' && p.tts !== 'local') return c.json({ error: 'bad tts engine' }, 400);
   if ((p.stt === 'local' || p.tts === 'local') && !localVoiceAvailable()) return c.json({ error: 'The local voice engine is not installed on this computer.' }, 409);
-  setAccountVoice(c.get('user').id, { stt: p.stt as any, tts: p.tts as any, localVoice: p.localVoice });
+  setAccountVoice(c.get('user').id, p);
   return c.json(enginesSnapshot(c.get('user').id));
 });
 
-/** Download a local model (parakeet for speech recognition, supertonic for the answer voice). */
+/** Download a local model (parakeet for speech recognition, Whisper for a chosen language, supertonic for the answer voice). */
 voiceApi.post('/models/:kind/download', (c) => {
-  const kind = c.req.param('kind') === 'stt' ? 'stt' : c.req.param('kind') === 'tts' ? 'tts' : null;
+  const rawKind = c.req.param('kind');
+  const kind = rawKind === 'stt' || rawKind === 'tts' || rawKind === 'whisper' ? rawKind : null;
   if (!kind) return c.json({ error: 'unknown model' }, 400);
   if (!localVoiceAvailable()) return c.json({ error: 'The local voice engine is not installed on this computer.' }, 409);
   try {
@@ -282,31 +308,43 @@ voiceApi.post('/models/:kind/download', (c) => {
 });
 
 voiceApi.post('/session', async (c) => {
-  if (!env.xaiKey) return c.json({ error: 'Voice calls use xAI: this server has no XAI_API_KEY.' }, 503);
   const user = c.get('user');
   const { botId } = await c.req.json<{ botId: string }>().catch(() => ({ botId: '' }));
   const bot = ownBot(user.id, botId);
   if (!bot) return c.json({ error: 'not found' }, 404);
   const s = settingsOf(bot);
+  const av = accountVoice(user.id);
+  const useServer = av.liveProvider === 'server';
+  // The live voice of the account applies to the next conversation; automatic keeps each Bot's voice.
+  const voice = !useServer && av.liveVoice && av.liveVoice !== 'auto' ? av.liveVoice : s.voice;
 
-  const r = await fetch(`${XAI}/realtime/client_secrets`, {
-    method: 'POST',
-    headers: { ...xaiHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ expires_after: { seconds: 300 } }),
-    signal: AbortSignal.timeout(15_000),
-  }).catch((e) => ({ ok: false, status: 0, text: async () => String(e?.message ?? e) }) as any);
-  if (!r.ok) {
-    const detail = await r.text().catch(() => '');
-    console.warn('[voice] client secret mint failed', r.status, detail.slice(0, 300));
-    return c.json({ error: 'Could not start a voice session' }, 502);
+  let secret: { value: string; expires_at: number } = { value: '', expires_at: 0 };
+  let serverUrl = '';
+  if (useServer) {
+    serverUrl = liveServerUrl(av);
+    if (!serverUrl) return c.json({ error: 'The voice server is not set up.' }, 409);
+  } else {
+    if (!env.xaiKey) return c.json({ error: 'Voice calls use xAI: this server has no XAI_API_KEY.' }, 503);
+    const r = await fetch(`${XAI}/realtime/client_secrets`, {
+      method: 'POST',
+      headers: { ...xaiHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expires_after: { seconds: 300 } }),
+      signal: AbortSignal.timeout(15_000),
+    }).catch((e) => ({ ok: false, status: 0, text: async () => String(e?.message ?? e) }) as any);
+    if (!r.ok) {
+      const detail = await r.text().catch(() => '');
+      console.warn('[voice] client secret mint failed', r.status, detail.slice(0, 300));
+      return c.json({ error: 'Could not start a voice session' }, 502);
+    }
+    secret = (await r.json()) as { value: string; expires_at: number };
   }
-  const secret = (await r.json()) as { value: string; expires_at: number };
 
   const instructions = voiceInstructions(user.id, bot, s.language);
   const session: Record<string, unknown> = {
-    voice: s.voice,
+    ...(useServer ? { type: 'realtime', ...(av.liveServerModel ? { model: av.liveServerModel } : {}) } : {}),
+    voice,
     instructions,
-    turn_detection: { type: 'server_vad' },
+    turn_detection: { type: 'server_vad', silence_duration_ms: av.pauseMs },
     tools: VOICE_TOOLS,
     audio: {
       input: {
@@ -319,20 +357,25 @@ voiceApi.post('/session', async (c) => {
 
   const callId = newId('call');
   const startRow = appendRow(bot.id, 'event', callEvent(`Voice call with ${bot.name} started`, { id: callId, phase: 'started' }));
-  calls.set(callId, { id: callId, botId: bot.id, userId: user.id, startedAt: now(), startSeq: startRow.seq, tasks: [] });
+  const headers: Record<string, string> = av.liveServerKey ? { Authorization: `Bearer ${av.liveServerKey}` } : {};
+  const bridge: VoiceBridge | undefined = useServer ? { url: serverUrl, headers, socket: null } : undefined;
+  calls.set(callId, { id: callId, botId: bot.id, userId: user.id, startedAt: now(), startSeq: startRow.seq, tasks: [], ...(bridge ? { bridge } : {}) });
   emitBot(bot.id);
 
   return c.json({
     callId,
     clientSecret: secret.value,
-    expiresAt: secret.expires_at,
-    model: VOICE_MODEL,
-    websocketUrl: `wss://api.x.ai/v1/realtime?model=${encodeURIComponent(VOICE_MODEL)}`,
+    protocols: useServer ? ['corbot-voice'] : [`xai-client-secret.${secret.value}`],
+    expiresAt: useServer ? now() + 300_000 : secret.expires_at,
+    model: useServer ? av.liveServerModel || 'voice-server' : VOICE_MODEL,
+    websocketUrl: useServer ? `/api/voice/ws/${callId}` : `wss://api.x.ai/v1/realtime?model=${encodeURIComponent(VOICE_MODEL)}`,
     sampleRate: SAMPLE_RATE,
     instructions,
-    voice: s.voice,
+    voice,
     speed: s.speed,
     language: s.language,
+    pauseMs: av.pauseMs,
+    pushToTalkKey: av.pushToTalkKey,
     tools: VOICE_TOOLS,
     session,
   });
@@ -428,6 +471,7 @@ voiceApi.post('/end', async (c) => {
   const call = calls.get(callId);
   if (!call || call.botId !== bot.id) return c.json({ ok: true, duplicate: true });
   calls.delete(callId);
+  try { call.bridge?.socket?.close(); } catch { /* already gone */ }
 
   const durationMs = now() - call.startedAt;
   const lines = (Array.isArray(transcript) ? transcript : [])
@@ -450,6 +494,7 @@ voiceApi.post('/end', async (c) => {
 setInterval(() => {
   for (const call of calls.values()) {
     if (now() - call.startedAt < 2 * 3600_000) continue;
+    try { call.bridge?.socket?.close(); } catch { /* already gone */ }
     calls.delete(call.id);
     appendRow(call.botId, 'event', callEvent('Voice call ended', { id: call.id, phase: 'ended', tasks: call.tasks }));
   }
@@ -461,27 +506,31 @@ voiceApi.post('/preview', async (c) => {
   const user = c.get('user');
   const p = await c.req.json<{ botId?: string; voice?: string; speed?: number; language?: string; text?: string; codec?: 'mp3' | 'pcm' }>().catch(() => ({} as any));
   const bot = ownBot(user.id, p.botId);
+  const av = accountVoice(user.id);
   const s = bot ? settingsOf(bot) : { voice: 'luna', speed: 1, language: 'auto' };
-  const voice = String(p.voice || s.voice).slice(0, 80);
+  // A reply read aloud uses the account's spoken-replies voice and speed unless the caller named one.
+  const accountVoiceId = av.replyVoice || (av.tts === 'local' ? av.localVoice : s.voice);
+  const voice = String(p.voice || accountVoiceId).slice(0, 80);
   const language = p.language && langName(p.language) ? p.language : s.language;
+  const speed = clampSpeed(p.speed ?? av.replySpeed ?? s.speed);
   const text = String(p.text || `Hi, I'm ${bot?.name ?? 'your Bot'}. This is how I'll sound when we talk.`).slice(0, 3000);
   const codec = p.codec === 'pcm' ? 'pcm' : 'mp3';
   // Local answer voice (Supertonic): the account's local voice, or the Bot's voice when it is one of its voices.
-  if (accountVoice(user.id).tts === 'local' && codec === 'pcm') {
+  if (av.tts === 'local' && codec === 'pcm') {
     try {
-      const av = accountVoice(user.id);
       const useVoice = LOCAL_VOICES.includes(voice) ? voice : av.localVoice;
-      const pcm = await localSpeak({ text, voice: useVoice, speed: clampSpeed(p.speed ?? s.speed), language: supertonicLang(language) });
+      const pcm = await localSpeak({ text, voice: useVoice, speed, language: supertonicLang(language) });
       return c.body(Buffer.from(pcm), 200, { 'Content-Type': `audio/pcm;rate=${SAMPLE_RATE}`, 'Cache-Control': 'no-store' });
     } catch (e: any) {
       console.warn('[voice] local tts failed', String(e?.message ?? e).slice(0, 200));
       return c.json({ error: 'Preview unavailable' }, 502);
     }
   }
+  if (!env.xaiKey) return c.json({ error: 'Voice is switched off: this server has no XAI_API_KEY.' }, 503);
   const r = await fetch(`${XAI}/tts`, {
     method: 'POST',
     headers: { ...xaiHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, voice_id: voice, language, speed: clampSpeed(p.speed ?? s.speed), output_format: { codec, sample_rate: SAMPLE_RATE } }),
+    body: JSON.stringify({ text, voice_id: voice, language, speed, output_format: { codec, sample_rate: SAMPLE_RATE } }),
     signal: AbortSignal.timeout(30_000),
   }).catch(() => null);
   if (!r?.ok) {
@@ -500,21 +549,24 @@ voiceApi.post('/stt', async (c) => {
   if (!file || typeof file === 'string') return c.json({ error: 'file required' }, 400);
   if (file.size > 25 * 1024 * 1024) return c.json({ error: 'recording too long' }, 413);
   if (file.size < 200) return c.json({ text: '' });
-  // Local speech recognition (Parakeet) when the account chose it.
-  if (accountVoice(c.get('user').id).stt === 'local') {
+  const av = accountVoice(c.get('user').id);
+  const language = String(form?.get('language') ?? '') || av.dictationLanguage || 'auto';
+  // Local speech recognition: Parakeet automatically, or Whisper in the chosen dictation language.
+  if (av.stt === 'local') {
     try {
       const buf = Buffer.from(await file.arrayBuffer());
-      const text = await localTranscribe(buf, file.name || 'dictation.webm');
+      const text = await localTranscribe(buf, file.name || 'dictation.webm', language);
       return c.json({ text });
     } catch (e: any) {
       console.warn('[voice] local stt failed', String(e?.message ?? e).slice(0, 200));
       return c.json({ error: 'Transcription failed' }, 502);
     }
   }
+  if (!env.xaiKey) return c.json({ error: 'Voice is switched off: this server has no XAI_API_KEY.' }, 503);
   const out = new FormData();
   out.append('model', STT_MODEL);
-  const lang = String(form?.get('language') ?? '');
-  if (lang && lang !== 'auto' && /^[a-z]{2}$/.test(lang)) out.append('language', lang);
+  const lang = langBase(language);
+  if (lang) out.append('language', lang);
   out.append('file', file, file.name || 'dictation.webm'); // must be last
   const r = await fetch(`${XAI}/stt`, { method: 'POST', headers: xaiHeaders(), body: out, signal: AbortSignal.timeout(60_000) }).catch(() => null);
   if (!r?.ok) {
