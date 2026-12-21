@@ -249,13 +249,20 @@ api.post('/auth/view/leave', (c) => {
 });
 
 api.post('/auth/logout', (c) => {
-  // Signing out closes the account everywhere: every browser or device signed in with it is let go.
+  // Signing out closes the account everywhere: every browser or device signed in with it is let go,
+  // and a client view open in this tab ends with it.
+  const ct = clientTokenOf(c);
+  if (ct) dropClientViewToken(ct);
   const user = userFromCookieHeader(c.req.header('cookie'));
   if (user) {
     db.prepare('DELETE FROM auth_sessions WHERE user_id=?').run(user.id);
+    // Client views this person opened (other tabs) end too: their tokens are revoked.
+    const views = db.prepare('SELECT DISTINCT user_id FROM client_view_tokens WHERE owner_id=?').all(user.id) as { user_id: string }[];
+    db.prepare('DELETE FROM client_view_tokens WHERE owner_id=?').run(user.id);
     // The other browsers and devices learn it at once: their open stream gets this event and ends,
     // so they show the sign-in screen without waiting for their next request.
     hub.emit(user.id, { type: 'signed-out' });
+    for (const v of views) if (v.user_id !== user.id) hub.emit(v.user_id, { type: 'signed-out' });
   }
   destroySession(c);
   closeGate(c);

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { Bot, ComputerState, LiveState, Routine, Row, RowReaction, ServerEvent, User } from '@shared/types';
 import { api, onSessionLost, type Client, type Thread } from './lib/api';
 import { OVERLAY_DETAILS } from './lib/responsive';
+import { forgetClientView } from './lib/clientView';
 
 export type ModalKind = 'create' | 'search' | 'apps' | 'group' | null;
 
@@ -299,7 +300,8 @@ export const useStore = create<State>((set, get) => ({
         set((st) => ({ connectionsVersion: st.connectionsVersion + 1 }));
         return;
       case 'signed-out':
-        // Signed out on another device: this one follows at once.
+        // Signed out on another device: this one follows at once. A client-view token goes with the sign-out.
+        forgetClientView();
         set({ user: null });
         return;
     }

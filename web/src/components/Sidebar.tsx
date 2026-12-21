@@ -15,6 +15,7 @@ import { displayName, useStore } from '../store';
 import { serverText } from '../lib/phrases';
 import { ClientCard } from './ClientCard';
 import { api } from '../lib/api';
+import { forgetClientView } from '../lib/clientView';
 import { configApi } from '../lib/configApi';
 import { t, useT } from '../i18n';
 import { Icon } from './Icon';
@@ -130,7 +131,8 @@ export function Sidebar() {
   const [accountMenu, setAccountMenu] = useState(false);
   // Someone who came from an invitation: the Bot they were given, and nothing of the account.
   const guest = useStore((s) => !!s.user?.guest);
-  const logout = async () => { await api.logout().catch(() => {}); location.reload(); };
+  // In a client-view tab the session lives in this tab's token too: the sign-out revokes it and forgets it here.
+  const logout = async () => { await api.logout().catch(() => {}); forgetClientView(); location.reload(); };
 
   const primary = bots.find((b) => b.isPrimary);
   const others = bots.filter((b) => !b.isPrimary).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
