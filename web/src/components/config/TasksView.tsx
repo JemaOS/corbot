@@ -12,9 +12,10 @@ import { SideIcon } from './SideIcon';
 
 type Filter = 'all' | 'open' | 'done';
 
-const STATE_LABEL: Record<Task['state'], string> = {
+type TaskState = Task['state'] | 'paused';
+const STATE_LABEL: Record<TaskState, string> = {
   working: tx('Working on it'), needs_input: tx('Waiting on you'), done: tx('Done'),
-  open: tx('open'), blocked: tx('blocked'), stopped: tx('stopped'),
+  open: tx('open'), blocked: tx('blocked'), stopped: tx('stopped'), paused: tx('Paused'),
 };
 
 function when(task: Task): string {
@@ -28,10 +29,13 @@ function when(task: Task): string {
 
 function TaskRow({ t: task, bot, showBot }: { t: Task; bot?: Bot; showBot: boolean }) {
   const t = useT();
+  // A task is only "being worked on" while its Bot is really running: once the Bot is idle it is paused.
+  const running = useStore((s) => s.live[task.botId]?.isRunning ?? false);
+  const state: TaskState = task.state === 'working' && !running ? 'paused' : task.state;
   const open = () => { if (bot) { useStore.getState().selectBot(bot.id); useConfigUI.getState().setView('chat'); } };
   return (
-    <button type="button" className={`task-row is-${task.state}`} onClick={open} disabled={!bot} title={bot ? t('Open {name}', { name: bot.name }) : undefined}>
-      <span className={`task-row__check is-${task.state}`} aria-hidden>{task.state === 'done' ? <Glyph name="check_circle" size={18} /> : <span className="task-row__ring" />}</span>
+    <button type="button" className={`task-row is-${state}`} onClick={open} disabled={!bot} title={bot ? t('Open {name}', { name: bot.name }) : undefined}>
+      <span className={`task-row__check is-${state}`} aria-hidden>{state === 'done' ? <Glyph name="check_circle" size={18} /> : state === 'paused' ? <Glyph name="pause" size={18} /> : <span className="task-row__ring" />}</span>
       <span className="task-row__text">
         <span className="task-row__title">{task.title}</span>
         {task.note && <span className="task-row__note">{task.note}</span>}
@@ -41,7 +45,7 @@ function TaskRow({ t: task, bot, showBot }: { t: Task; bot?: Bot; showBot: boole
           <span>{when(task)}</span>
         </span>
       </span>
-      <span className={`task-chip is-${task.state}`}>{t(STATE_LABEL[task.state])}</span>
+      <span className={`task-chip is-${state}`}>{t(STATE_LABEL[state])}</span>
     </button>
   );
 }

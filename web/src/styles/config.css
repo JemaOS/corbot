@@ -1107,3 +1107,8 @@
 .task-chip.is-blocked { background: var(--color-warn-bg); color: var(--color-warn-text); }
 .task-chip.is-stopped { background: var(--color-bg-tertiary); color: var(--color-text-tertiary); }
 .task-row__project { font-weight: 500; color: var(--color-text-secondary); }
+
+/* Paused: a task whose Bot is not running right now (the chip says so instead of "Working on it") */
+.task-chip.is-paused { background: var(--color-bg-tertiary); color: var(--color-text-tertiary); }
+.task-row__check.is-paused { color: var(--color-text-tertiary); }
+.cfg-badge.is-paused { background: var(--color-bg-tertiary); color: var(--color-text-tertiary); }
