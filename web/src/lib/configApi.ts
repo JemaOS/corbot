@@ -83,7 +83,7 @@ export const configApi = {
   emptyTrash: (botId: string) => req<{ ok: true }>('DELETE', `/library/trash?botId=${encodeURIComponent(botId)}`),
   verifiedSkills: () => req<{ skills: { id: string; name: string; description: string; body: string; category: string; icon: string; color: string; added: boolean }[] }>('GET', '/skills/verified'),
   addVerifiedSkill: (id: string) => req<{ ok: true }>('POST', `/skills/verified/${id}/add`),
-  skillLibrary: () => req<{ skills: LibrarySkill[]; bots: { id: string; name: string }[] }>('GET', '/skills/library'),
+  skillLibrary: () => req<{ skills: LibrarySkill[]; bots: { id: string; name: string; avatarShape?: string; avatarColor?: string }[] }>('GET', '/skills/library'),
   createLibrarySkill: (s: { name: string; description: string; body: string }) => req<{ skill: LibrarySkill }>('POST', '/skills/library', s),
   importLibrarySkill: (url: string) => req<{ skill: LibrarySkill }>('POST', '/skills/library/import', { url }),
   deleteLibrarySkill: (id: string) => req<{ ok: true }>('DELETE', `/skills/library/${id}`),

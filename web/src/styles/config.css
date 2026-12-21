@@ -984,10 +984,29 @@
 .sk-toolbar__count { font-size: 12px; line-height: 16px; color: var(--color-text-secondary); }
 .sk-toolbar__hint { font-size: 12px; line-height: 16px; color: var(--color-text-tertiary); }
 .sk-toolbar__ok { font-size: 12px; line-height: 16px; color: var(--color-bot-green); }
-.sk-botpick { display: flex; flex-direction: column; max-height: 380px; overflow: auto; margin: 2px -8px 4px; }
-.sk-botpick__row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 8px; text-align: left; border-radius: 8px; border: 0; background: transparent; }
+/* The Bot picker dialog: a real dialog width, an avatar per Bot, a search when there are many. */
+.sk-modal { width: min(560px, 100%); }
+.sk-modal--pick { width: min(560px, 100%); }
+.sk-pick__header { gap: 12px; padding: 16px 16px 14px; align-items: flex-start; }
+.sk-pick__titles { flex: 1 1 auto; min-width: 0; padding-right: 32px; }
+.sk-pick__sub { margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--color-text-secondary); }
+.sk-pick__count { flex: none; padding: 3px 9px; border-radius: var(--radius-full); background: var(--color-bg-tertiary); font-size: 12px; line-height: 16px; color: var(--color-text-secondary); white-space: nowrap; }
+.sk-pick__search { padding: 12px 16px 2px; flex-shrink: 0; }
+.sk-pick__search .text-input { width: 100%; }
+.sk-botpick { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-height: 0; max-height: min(60vh, 440px); overflow-y: auto; padding: 10px 10px 14px; scrollbar-width: thin; }
+.sk-botpick__row { display: flex; align-items: center; gap: 12px; width: 100%; flex-shrink: 0; padding: 9px 10px; text-align: left; border: 0; border-radius: 12px; background: transparent; }
 .sk-botpick__row:hover:not(:disabled) { background: var(--color-bg-hover); }
-.sk-botpick__row:disabled { opacity: 0.5; cursor: default; }
-.sk-botpick__name { flex: 1 1 auto; min-width: 0; font-size: 14px; line-height: 20px; color: var(--color-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sk-botpick__meta { flex: none; font-size: 11px; line-height: 16px; color: var(--color-text-tertiary); }
-.sk-botpick__go { flex: none; padding: 4px 10px; border-radius: var(--radius-full); background: var(--color-bg-tertiary); font-size: 12px; line-height: 16px; color: var(--color-text-primary); }
+.sk-botpick__row:disabled { cursor: default; }
+.sk-botpick__row:disabled .sk-botpick__name { color: var(--color-text-tertiary); }
+.sk-botpick__text { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
+.sk-botpick__name { font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: -0.1px; color: var(--color-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-botpick__meta { font-size: 12px; line-height: 16px; color: var(--color-text-tertiary); }
+.sk-botpick__go { flex: none; padding: 6px 12px; border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font-size: 13px; line-height: 18px; font-weight: 500; white-space: nowrap; }
+.sk-botpick__row:disabled .sk-botpick__go { background: var(--color-bg-tertiary); color: var(--color-text-tertiary); font-weight: 400; }
+@media (max-width: 640px) {
+  .sk-pick__header { flex-wrap: wrap; }
+  .sk-pick__count { order: 3; }
+  .sk-botpick { max-height: none; }
+  .sk-botpick__row { gap: 10px; padding: 9px 6px; }
+  .sk-botpick__go { padding: 6px 10px; font-size: 12px; }
+}

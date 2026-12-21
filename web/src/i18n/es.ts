@@ -1607,6 +1607,11 @@ const dict: Record<string, string> = {
   "Already on this Bot: {n}": "Ya en este Bot: {n}",
   "Nothing to add": "Nada que añadir",
   "Add {n}": "Añadir {n}",
+  "{n} skill selected": "{n} habilidad seleccionada",
+  "{n} skills selected": "{n} habilidades seleccionadas",
+  "Choose the Bot that receives the selected skills.": "Elige el Bot que recibe las habilidades seleccionadas.",
+  "Search for a Bot": "Buscar un Bot",
+  "No Bot matches.": "Ningún Bot coincide.",
 };
 
 export default dict;

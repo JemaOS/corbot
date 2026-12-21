@@ -138,7 +138,7 @@ configApi.get('/skills/library', async (c) => {
     source: s.source ?? 'manual',
     bots: used.get(String(s.name).trim().toLowerCase()) ?? [],
   }));
-  return c.json({ skills, bots: bots.map((b) => ({ id: b.id, name: b.name })) });
+  return c.json({ skills, bots: bots.map((b) => ({ id: b.id, name: b.name, avatarShape: b.avatarShape, avatarColor: b.avatarColor })) });
 });
 
 configApi.post('/skills/library', async (c) => {

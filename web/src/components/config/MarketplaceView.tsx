@@ -392,12 +392,13 @@ function SkillsSection() {
   const t = useT();
   const [skills, setSkills] = useState<(LibrarySkill & { source?: string })[] | null>(null);
   const [verified, setVerified] = useState<VerifiedSkill[] | null>(null);
-  const [bots, setBots] = useState<{ id: string; name: string }[]>([]);
+  const [bots, setBots] = useState<{ id: string; name: string; avatarShape?: string; avatarColor?: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [targeting, setTargeting] = useState(false);
+  const [botQuery, setBotQuery] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [filter, setFilter] = useState<SkillFilter>('all');
   const [creating, setCreating] = useState(false);
@@ -409,7 +410,7 @@ function SkillsSection() {
   });
   useEffect(() => { load().catch((e) => setError((e as Error).message)); }, []);
   // A new search or tab starts a fresh selection, so hidden rows are never added or deleted by mistake.
-  useEffect(() => { setPicked([]); setTargeting(false); setNotice(null); }, [query, filter]);
+  useEffect(() => { setPicked([]); setTargeting(false); setNotice(null); setBotQuery(''); }, [query, filter]);
 
   const run = async (job: () => Promise<unknown>) => {
     setBusy(true); setError(null);
@@ -522,9 +523,9 @@ function SkillsSection() {
               {notice && <span className="sk-toolbar__ok" role="status">{notice}</span>}
               {picked.length > 0 ? (
                 <>
-                  <span className="sk-toolbar__count">{tn('{n} selected', '{n} selected', picked.length)}</span>
+                  <span className="sk-toolbar__count">{tn('{n} skill selected', '{n} skills selected', picked.length)}</span>
                   <span className="sk-toolbar__spacer" />
-                  <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => setTargeting(true)}>{t('Add to')}…</button>
+                  <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={() => { setBotQuery(''); setTargeting(true); }}>{t('Add to')}…</button>
                   <button type="button" className="sk-btn" disabled={busy} onClick={() => void removeSelected()}>{t('Delete selected')}</button>
                 </>
               ) : (
@@ -548,21 +549,36 @@ function SkillsSection() {
       )}
       <StoresBlock query={query} busy={busy} onImport={(raw) => void run(() => configApi.importLibrarySkill(raw))} />
       {targeting && (
-        <Modal onClose={() => setTargeting(false)} className="sk-modal" label={t('Add to a Bot')}>
-          <div className="modal__header">
-            <div className="modal__title">{t('Add to a Bot')}</div>
+        <Modal onClose={() => setTargeting(false)} className="sk-modal sk-modal--pick" label={t('Add to a Bot')}>
+          <div className="modal__header sk-pick__header">
+            <div className="sk-pick__titles">
+              <div className="modal__title">{t('Add to a Bot')}</div>
+              <div className="sk-pick__sub">{t('Choose the Bot that receives the selected skills.')}</div>
+            </div>
+            <span className="sk-pick__count">{tn('{n} skill selected', '{n} skills selected', picked.length)}</span>
             <button type="button" className="modal__close" onClick={() => setTargeting(false)} aria-label={t('Close')}><Icon name="close" size={14} opacity={0.68} /></button>
           </div>
+          {bots.length > 5 && (
+            <div className="sk-pick__search">
+              <input className="text-input" placeholder={t('Search for a Bot')} value={botQuery} onChange={(e) => setBotQuery(e.target.value)} aria-label={t('Search for a Bot')} autoFocus />
+            </div>
+          )}
           <div className="sk-botpick">
             {bots.length === 0 && <div className="cfg-empty">{t('No Bot yet.')}</div>}
-            {bots.map((b) => {
+            {bots.length > 0 && bots.filter((b) => !botQuery.trim() || b.name.toLowerCase().includes(botQuery.trim().toLowerCase())).length === 0 && (
+              <div className="cfg-empty">{t('No Bot matches.')}</div>
+            )}
+            {bots.filter((b) => !botQuery.trim() || b.name.toLowerCase().includes(botQuery.trim().toLowerCase())).map((b) => {
               const selected = (skills ?? []).filter((s) => picked.includes(s.id));
               const already = selected.filter((s) => s.bots.includes(b.id)).length;
               const adding = selected.length - already;
               return (
                 <button key={b.id} type="button" className="sk-botpick__row" disabled={busy || adding === 0} onClick={() => void addSelectedTo(b.id, b.name)}>
-                  <span className="sk-botpick__name">{b.name}</span>
-                  {already > 0 && <span className="sk-botpick__meta">{t('Already on this Bot: {n}', { n: already })}</span>}
+                  <BotAvatar shape={(b.avatarShape ?? 'disc') as Bot['avatarShape']} color={(b.avatarColor ?? 'blue') as Bot['avatarColor']} size={36} />
+                  <span className="sk-botpick__text">
+                    <span className="sk-botpick__name">{b.name}</span>
+                    {already > 0 && <span className="sk-botpick__meta">{t('Already on this Bot: {n}', { n: already })}</span>}
+                  </span>
                   <span className="sk-botpick__go">{adding === 0 ? t('Nothing to add') : t('Add {n}', { n: adding })}</span>
                 </button>
               );
