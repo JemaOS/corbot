@@ -76,7 +76,7 @@ export interface MessageBody {
   /** Set when a message came from another bot, a routine or a voice call rather than the user typing. */
   from?: { kind: 'bot' | 'routine' | 'voice'; id: string; name: string };
   citations?: { url: string; title?: string }[];
-  /** Files the person added to the message (see attachments.ts). */
+  /** Files of the message: uploads the person added (see attachments.ts) or Library files the Bot attached to its reply. */
   attachments?: Attachment[];
   /** The message this one answers, kept short. */
   quote?: { seq: number; text: string; name?: string };

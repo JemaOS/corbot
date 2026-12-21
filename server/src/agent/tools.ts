@@ -18,9 +18,9 @@ import { syncPersona } from '../engine.js';
 import { screens } from '../screens.js';
 import path from 'node:path';
 import { openVault, seal, syncVaultFiles, vaultDirFor, vaultItemFor, vaultSlug } from '../vault.js';
-import type { ActivityKind } from '../types.js';
+import type { ActivityKind, Attachment } from '../types.js';
 import { Cron } from 'croner';
-import { listFiles, resolveFile } from '../library.js';
+import { listFiles, resolveFile, safeRel } from '../library.js';
 import { scheduleProblem } from '../routines.js';
 
 export interface ToolCtx {
@@ -28,6 +28,8 @@ export interface ToolCtx {
   botId: string;
   enqueueBotMessage: (fromBotId: string, toBotId: string, text: string, depth: number) => void;
   depth: number;
+  /** Attach a Library file to the reply being written; false when no turn is active. */
+  attachReplyFile?: (file: Attachment) => boolean;
 }
 
 export interface ToolResult {
@@ -704,6 +706,35 @@ const ALL_TOOLS: ToolDef[] = [
       if (buf.includes(0)) return { output: 'That is a binary file: it cannot be read as text.', summary: 'Binary file' };
       const text = buf.toString('utf8');
       return { output: text.length > 30000 ? `${text.slice(0, 30000)}\n…(truncated)` : text, summary: `Read ${rel}` };
+    },
+  },
+  {
+    name: 'attach_files',
+    description: "Attach files from your Library to your next reply so the user gets them as cards with Open and Download in the chat. Give the paths list_library_files returns (or the absolute path save_file gave), up to 10. Call it before you write the reply; files must exist. Reads only.",
+    parameters: obj({ paths: { type: 'array', items: { type: 'string' }, description: 'Library paths of the files to attach.' } }, ['paths']),
+    activity: 'working',
+    label: 'Attaching files',
+    impl: async (a, ctx) => {
+      const raw = Array.isArray(a.paths) ? a.paths : [];
+      const prefix = `${LIBRARY_ROOT}/${ctx.botId}/`;
+      const attached: Attachment[] = [];
+      const missing: string[] = [];
+      for (const p of raw.slice(0, 10)) {
+        let relRaw = String(p ?? '').trim();
+        if (relRaw.startsWith(prefix)) relRaw = relRaw.slice(prefix.length);
+        const rel = safeRel(relRaw);
+        if (!rel) { if (relRaw) missing.push(relRaw); continue; }
+        const file = resolveFile(ctx.botId, rel);
+        if (!file) { missing.push(relRaw); continue; }
+        let size = 0;
+        try { size = fs.statSync(file).size; } catch { missing.push(relRaw); continue; }
+        const item: Attachment = { name: path.basename(file), path: rel, size };
+        if (attached.some((x) => x.path === item.path)) continue;
+        if (ctx.attachReplyFile) ctx.attachReplyFile(item);
+        attached.push(item);
+      }
+      if (!attached.length) return { output: `No file was attached${missing.length ? `: not found in your Library: ${missing.join(', ')}` : '.'} Use list_library_files to see the paths.`, summary: 'No file attached' };
+      return { output: JSON.stringify({ ok: true, attached: attached.map((x) => ({ name: x.name, path: x.path, size: x.size })), ...(missing.length ? { missing } : {}), hint: 'Write your reply now: the files are shown as cards under it.' }), summary: `Attached ${attached.length} file${attached.length > 1 ? 's' : ''}` };
     },
   },
 ];

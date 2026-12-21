@@ -2,7 +2,7 @@ import { db, now } from '../db.js';
 import { newId } from '../lib/ids.js';
 import { hub } from '../lib/hub.js';
 import { appendRow, emitBot, getBotRow, getLive, getRow, setLive, updateRow } from '../store.js';
-import type { ActivityKind, MessageBody, ToolCallBody } from '../types.js';
+import type { ActivityKind, Attachment, MessageBody, ToolCallBody } from '../types.js';
 import { toolkitInfo } from '../composio.js';
 import { screenForWork, focusScreen } from '../computer.js';
 import { emit } from '../observer/bus.js';
@@ -167,6 +167,8 @@ interface Turn {
   tools: ToolRef[];
   /** What an app tool said about its own call; beats what we would guess from the raw output. */
   outcomes: Map<number, Outcome>;
+  /** Files the Bot attached (attach_files) to the reply being written. */
+  replyAttachments: Attachment[];
 }
 
 const turns = new Map<string, Turn>();
@@ -176,6 +178,14 @@ export const turnDepth = (botId: string) => turns.get(botId)?.depth ?? 0;
 export function markSilent(botId: string) {
   const t = turns.get(botId);
   if (t) t.silent = true;
+}
+
+/** Put a Library file on the reply the Bot is writing now; false when no turn is active. */
+export function addReplyAttachment(botId: string, file: Attachment): boolean {
+  const t = turns.get(botId);
+  if (!t) return false;
+  if (!t.replyAttachments.some((x) => x.path === file.path)) t.replyAttachments.push(file);
+  return true;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -447,7 +457,7 @@ async function runTurn(botId: string, trigger: Trigger) {
   const userId: string = bot.user_id;
   const ctrl = new AbortController();
   aborts.set(botId, { ctrl });
-  const turn: Turn = { botId, userId, depth: trigger.type === 'bot' ? trigger.depth : 0, silent: false, tools: [], outcomes: new Map() };
+  const turn: Turn = { botId, userId, depth: trigger.type === 'bot' ? trigger.depth : 0, silent: false, tools: [], outcomes: new Map(), replyAttachments: [] };
   turns.set(botId, turn);
   // What this turn is about, shown as the task's title in the side lists (a system notice such as
   // a Persistent mode continue keeps the task that was already running).
@@ -459,8 +469,9 @@ async function runTurn(botId: string, trigger: Trigger) {
   let text = '';
   let lastFlush = 0;
   let wroteText = false;
+  const replyFiles = () => (turn.replyAttachments.length ? { attachments: [...turn.replyAttachments] } : {});
   const flush = (streaming: boolean) => {
-    const b: MessageBody = { type: 'message', role: 'assistant', text, streaming };
+    const b: MessageBody = { type: 'message', role: 'assistant', text, streaming, ...replyFiles() };
     if (msgSeq === null) msgSeq = appendRow(botId, 'message', b).seq;
     else updateRow(botId, msgSeq, b);
     lastFlush = Date.now();
@@ -475,12 +486,14 @@ async function runTurn(botId: string, trigger: Trigger) {
     } else updateRow(botId, msgSeq, { type: 'message', role: 'assistant', text: '', streaming: false });
     msgSeq = null;
     text = '';
+    turn.replyAttachments = [];
   };
   const say = (t: string) => {
     if (turn.silent || !t.trim()) return;
     closeMessage();
     lastAnswer = t.trim();
-    appendRow(botId, 'message', { type: 'message', role: 'assistant', text: t.trim(), streaming: false });
+    appendRow(botId, 'message', { type: 'message', role: 'assistant', text: t.trim(), streaming: false, ...replyFiles() });
+    turn.replyAttachments = [];
     db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
     wroteText = true;
   };

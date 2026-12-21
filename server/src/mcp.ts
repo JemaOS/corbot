@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { getBotRow } from './store.js';
 import { composioTools } from './composio.js';
 import { mcpToken, primaryBotId } from './engine.js';
-import { claimToolRow, enqueueBotMessage, markSilent, noteToolOutcome, requestApproval, turnDepth } from './agent/loop.js';
+import { addReplyAttachment, claimToolRow, enqueueBotMessage, markSilent, noteToolOutcome, requestApproval, turnDepth } from './agent/loop.js';
 import { policyFor, runComposioTool, toolMap, TOOLS, type ToolCtx } from './agent/tools.js';
 import { accessOf } from './bot-settings.js';
 import { isAllowed } from './app-access.js';
@@ -26,7 +26,7 @@ const SKIPPED = 'Skipped: the user did not approve this (they sent a new message
 const SUPPORTED = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 /** The app's own tools that only look at things. Everything else changes something. */
-const READ_ONLY = new Set(['read_bot', 'list_routines', 'list_event_triggers', 'stay_silent', 'ask_user', 'list_library_files', 'read_library_file', 'list_secrets']);
+const READ_ONLY = new Set(['read_bot', 'list_routines', 'list_event_triggers', 'stay_silent', 'ask_user', 'list_library_files', 'read_library_file', 'list_secrets', 'attach_files']);
 
 interface CallResult { content: { type: 'text'; text: string }[]; isError?: boolean }
 const text = (t: string, isError = false): CallResult => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) });
@@ -62,7 +62,7 @@ async function callTool(botId: string | null, rawName: string, args: any): Promi
   const userId: string = bot.user_id;
   const name = [...toolMap.keys()].find((k) => k.toLowerCase() === rawName.toLowerCase()) ?? rawName;
   const rowSeq = await claimToolRow(botId, name);
-  const ctx: ToolCtx = { userId, botId, enqueueBotMessage, depth: turnDepth(botId) };
+  const ctx: ToolCtx = { userId, botId, enqueueBotMessage, depth: turnDepth(botId), attachReplyFile: (file) => addReplyAttachment(botId, file) };
   try {
     const own = toolMap.get(name);
     // What the Bot may do on its own. Reading is always fine; anything that changes something

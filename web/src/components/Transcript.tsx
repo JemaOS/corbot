@@ -110,6 +110,35 @@ function Reactions({ botId, seq, meta }: { botId: string; seq: number; meta: Row
   );
 }
 
+/** A file name that keeps its extension: the middle goes first when it is long. */
+function shortFileName(name: string, max = 22): string {
+  if (name.length <= max) return name;
+  const dot = name.lastIndexOf('.');
+  const ext = dot > 0 && name.length - dot <= 8 ? name.slice(dot) : '';
+  const stem = ext ? name.slice(0, dot) : name;
+  const keep = Math.max(6, max - ext.length - 1);
+  const head = Math.ceil(keep * 0.55);
+  const tail = keep - head;
+  return `${stem.slice(0, head)}…${stem.slice(-tail)}${ext}`;
+}
+
+/** A file of a message: icon, name, size, Download and Open (the built-in viewer's inline copy). */
+function FileCard({ botId, name, path: rel, size }: { botId: string; name: string; path: string; size: number }) {
+  const t = useT();
+  const base = `/api/library/file?botId=${encodeURIComponent(botId)}&path=${encodeURIComponent(rel)}`;
+  return (
+    <div className="file-card">
+      <span className="file-card__icon" aria-hidden><Icon name="file" size={20} /></span>
+      <span className="file-card__body">
+        <span className="file-card__name" title={name}>{shortFileName(name)}</span>
+        <span className="file-card__size">{fileSize(size)}</span>
+      </span>
+      <a className="file-card__act" href={`${base}&download=1`} download={name} aria-label={t('Download')} title={t('Download')}><Icon name="download" size={17} opacity={0.62} /></a>
+      <a className="file-card__act" href={base} target="_blank" rel="noreferrer" aria-label={t('Open')} title={t('Open')}><Icon name="external" size={17} opacity={0.62} /></a>
+    </div>
+  );
+}
+
 const Bubble = memo(function Bubble({ row, side, pos, meta, onReply, onJump }: {
   row: Row; side: 'left' | 'right'; pos: string;
   meta: RowMeta | undefined;
@@ -124,23 +153,17 @@ const Bubble = memo(function Bubble({ row, side, pos, meta, onReply, onJump }: {
   return (
     <div className={`bubble-wrap is-${side}`} id={`row-${row.seq}`}>
       <div className={`bubble is-${side === 'right' ? 'user' : 'agent'}${pos}${b.streaming ? ' is-streaming' : ''}`}>
-        {b.attachments && b.attachments.length > 0 && (
-          <div className="bubble__files">
-            {b.attachments.map((a) => (
-              <a key={a.path} className="file-chip is-sent" href={`/api/bots/${row.botId}/files/raw?path=${encodeURIComponent(a.path)}`} title={a.name}>
-                <Icon name="file" size={14} opacity={0.56} />
-                <span className="file-chip__name">{a.name}</span>
-                <span className="file-chip__meta">{fileSize(a.size)}</span>
-              </a>
-            ))}
-          </div>
-        )}
         {b.quote && (
           <button type="button" className="bubble__quote" onClick={() => onJump(b.quote!.seq)}>
             <span className="bubble__quote-text">{b.quote.text}</span>
           </button>
         )}
         {side === 'right' ? (b.text ? <div className="bubble__plain">{b.text}</div> : null) : <Markdown text={b.text || ' '} />}
+        {b.attachments && b.attachments.length > 0 && (
+          <div className="bubble__files">
+            {b.attachments.map((a) => <FileCard key={a.path} botId={row.botId} name={a.name} path={a.path} size={a.size} />)}
+          </div>
+        )}
         {b.citations && b.citations.length > 0 && (
           <div className="bubble__cites">
             {b.citations.slice(0, 6).map((c, i) => {

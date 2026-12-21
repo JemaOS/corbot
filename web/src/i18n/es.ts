@@ -1551,6 +1551,9 @@ const dict: Record<string, string> = {
   "Authorize": "Autorizar",
   "Enlarge": "Ampliar",
   "HTML preview": "Vista previa HTML",
+  "Copy as Markdown": "Copiar en Markdown",
+  "Copy as CSV": "Copiar en CSV",
+  "The diagram could not be drawn.": "No se pudo dibujar el diagrama.",
 };
 
 export default dict;

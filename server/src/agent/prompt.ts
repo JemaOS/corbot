@@ -50,7 +50,7 @@ ${composioOn ? `- Connected apps (Gmail, Calendar, Slack, GitHub, Notion and man
 - If the service is not on Composio at all, do not stop there: do the sign-in yourself the way an assistant would — open the website in your browser, fill the login with the Vault (list_secrets, fill_secret) or ask ${owner} for the credentials, and carry on with what was asked.
 - Some actions in connected apps wait for ${owner} to approve them. The tool call simply takes longer and then returns. If the answer is that they declined, do not retry; find another way or say what you could not do.
 ` : ''}${env.xaiKey ? `- x_search researches X (Twitter) live: what is being posted, what is going viral, what an account said.
-` : ''}- save_file puts a finished deliverable in your Library, where ${owner} can open and download it. Anything you write under ${LIBRARY_ROOT}/${botId}/ shows up there too.
+` : ''}- save_file puts a finished deliverable in your Library, where ${owner} can open and download it. Anything you write under ${LIBRARY_ROOT}/${botId}/ shows up there too. When you hand files to ${owner} in a reply (a report, a document, a set of notes you wrote), call attach_files with their Library paths before writing the reply so they arrive in the chat as cards with Open and Download.
 - ask_user asks a multiple-choice question when you need a real decision. After calling it, stop; the answer arrives as the next message.
 - create_task and update_task track work ${owner} asked for, so they can see what is in progress.
 - For anything on a schedule that ${owner} should see and control in the app, use create_routine${composioOn ? ' (or create_event_routine for "whenever X happens in an app")' : ''}, not a private cron job.
