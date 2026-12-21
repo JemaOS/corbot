@@ -80,22 +80,31 @@ export function Select<T extends string | number>({ label, value, options, onCha
     if (o.value !== value) onChange(o.value);
   };
 
-  /** Put the list next to the button: below it, or above when there is more room there; never outside the window. */
+  /**
+   * Put the list next to the button: below it, or above when there is more room there; never
+   * outside the visible window. On a phone the keyboard shrinks the visual viewport and can push
+   * the button out of sight: the list then stays pinned inside what is visible instead of closing
+   * (closing on a resize is what made the picker vanish as soon as it opened on a touch screen).
+   */
   const measure = useCallback(() => {
     const b = button.current, p = pop.current;
     if (!b || !p) return;
     const r = b.getBoundingClientRect();
-    const vw = document.documentElement.clientWidth, vh = window.innerHeight;
-    if (r.bottom < 0 || r.top > vh) { setOpen(false); return; }   // the button was scrolled out of sight
+    const vv = window.visualViewport;
+    const vw = Math.round(vv?.width ?? document.documentElement.clientWidth);
+    const vh = Math.round(vv?.height ?? window.innerHeight);
+    const offscreen = r.bottom < 0 || r.top > vh;
     const below = vh - r.bottom - GAP - EDGE, above = r.top - GAP - EDGE;
-    const up = below < 220 && above > below;
+    const up = !offscreen && below < 220 && above > below;
     const width = p.offsetWidth;
-    const next: Place = {
-      left: Math.round(Math.max(EDGE, Math.min(r.right - width, vw - width - EDGE))),
-      top: up ? null : Math.round(r.bottom + GAP),
-      bottom: up ? Math.round(vh - r.top + GAP) : null,
-      maxHeight: Math.round(Math.max(120, Math.min(360, up ? above : below))),
-    };
+    const next: Place = offscreen
+      ? { left: EDGE, top: EDGE, bottom: null, maxHeight: Math.round(Math.max(160, Math.min(420, vh - EDGE * 2))) }
+      : {
+        left: Math.round(Math.max(EDGE, Math.min(r.right - width, vw - width - EDGE))),
+        top: up ? null : Math.round(r.bottom + GAP),
+        bottom: up ? Math.round(vh - r.top + GAP) : null,
+        maxHeight: Math.round(Math.max(120, Math.min(360, up ? above : below))),
+      };
     setPlace((was) => (was && was.left === next.left && was.top === next.top && was.bottom === next.bottom && was.maxHeight === next.maxHeight ? was : next));
   }, []);
 
@@ -109,10 +118,14 @@ export function Select<T extends string | number>({ label, value, options, onCha
     document.addEventListener('pointerdown', down, true);
     window.addEventListener('scroll', scroll, true);
     window.addEventListener('resize', measure);
+    window.visualViewport?.addEventListener('resize', measure);
+    window.visualViewport?.addEventListener('scroll', measure);
     return () => {
       document.removeEventListener('pointerdown', down, true);
       window.removeEventListener('scroll', scroll, true);
       window.removeEventListener('resize', measure);
+      window.visualViewport?.removeEventListener('resize', measure);
+      window.visualViewport?.removeEventListener('scroll', measure);
     };
   }, [open, measure]);
 
@@ -149,9 +162,13 @@ export function Select<T extends string | number>({ label, value, options, onCha
   }, [open, active, place]);
 
   // The list is hidden until it has been placed, and a hidden field cannot take the focus: give it once it shows.
+  // On a touch screen the search field is NOT focused: that would raise the keyboard and shrink the page
+  // before the user could tap a language.
   const placed = !!place;
   useEffect(() => {
-    if (open && placed) pop.current?.querySelector<HTMLInputElement>('.select-pop__search')?.focus({ preventScroll: true });
+    if (!open || !placed) return;
+    if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) return;
+    pop.current?.querySelector<HTMLInputElement>('.select-pop__search')?.focus({ preventScroll: true });
   }, [open, placed]);
 
   let group: string | undefined;
@@ -187,8 +204,9 @@ export function Select<T extends string | number>({ label, value, options, onCha
                   <div
                     role="option" aria-selected={o.value === value}
                     className={`select-pop__option${i === active ? ' is-active' : ''}`}
-                    // Keep the focus where it is (the search field, or the button), so typing goes on working.
-                    onPointerDown={(e) => e.preventDefault()}
+                    // A mouse keeps the focus where it is (the search field, or the button), so typing goes on working.
+                    // On touch, preventing the pointerdown would stop the tap from selecting the option.
+                    onPointerDown={(e) => { if (e.pointerType === 'mouse') e.preventDefault(); }}
                     onPointerMove={() => { if (i !== active) setActive(i); }}
                     onClick={() => choose(o)}
                   >

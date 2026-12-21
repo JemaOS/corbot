@@ -153,7 +153,7 @@
   border: 1px solid var(--color-border-tertiary); background: transparent; color: inherit; font-size: 13px;
 }
 .select-pop__search:focus { outline: none; border-color: var(--color-border-focus); }
-.select-pop__list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.select-pop__list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
 .select-pop__group { padding: 8px 8px 3px; font-size: 11px; line-height: 14px; letter-spacing: 0.4px; text-transform: uppercase; color: var(--color-text-tertiary); }
 .select-pop__option { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 5px 8px 5px 4px; border-radius: 8px; cursor: pointer; user-select: none; }
 .select-pop__option.is-active { background: var(--color-bg-hover); }
