@@ -379,4 +379,25 @@ addColumn('workflow_runs', 'answers', "TEXT NOT NULL DEFAULT '{}'");
 addColumn('workflow_step_runs', 'position', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('workflow_step_runs', 'ended_at', 'INTEGER');
 
+// A Bot can only own a skill once, and a library can only hold one skill per name. Merge the old
+// duplicates (keeping the trusted copy: verified, then manual, then best-of, then imported), then
+// make the database refuse any new duplicate.
+db.exec(`
+DELETE FROM skills WHERE rowid IN (
+  SELECT rowid FROM (
+    SELECT rowid, ROW_NUMBER() OVER (PARTITION BY bot_id, lower(name) ORDER BY created_at ASC, rowid ASC) AS rn FROM skills
+  ) WHERE rn > 1
+);
+DELETE FROM skill_library WHERE rowid IN (
+  SELECT rowid FROM (
+    SELECT rowid, ROW_NUMBER() OVER (
+      PARTITION BY user_id, lower(name)
+      ORDER BY CASE source WHEN 'verified' THEN 0 WHEN 'manual' THEN 1 WHEN 'best-of' THEN 2 ELSE 3 END, created_at ASC, rowid ASC
+    ) AS rn FROM skill_library
+  ) WHERE rn > 1
+);
+CREATE UNIQUE INDEX IF NOT EXISTS skills_bot_name_unique ON skills(bot_id, lower(name));
+CREATE UNIQUE INDEX IF NOT EXISTS skill_library_name_unique ON skill_library(user_id, lower(name));
+`);
+
 export const configSchemaReady = true;

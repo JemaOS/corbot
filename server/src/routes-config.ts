@@ -145,6 +145,7 @@ configApi.post('/skills/library', async (c) => {
   const userId = c.get('user').id;
   const s = cleanSkill(await c.req.json().catch(() => ({})));
   if (typeof s === 'string') return c.json({ error: s }, 400);
+  if (db.prepare('SELECT 1 FROM skill_library WHERE user_id=? AND lower(name)=lower(?)').get(userId, s.name)) return c.json({ error: `A skill named "${s.name}" is already in your library.` }, 409);
   const id = newId('lib');
   db.prepare('INSERT INTO skill_library(id,user_id,name,description,body,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').run(id, userId, s.name, s.description ?? '', s.body, now(), now());
   return c.json({ skill: toLibSkill(db.prepare('SELECT * FROM skill_library WHERE id=?').get(id)) });
@@ -189,6 +190,7 @@ configApi.post('/skills/library/import', async (c) => {
   }
   const { name, description, body } = parseSkillDoc(text);
   if (!name || !body) return c.json({ error: 'That file has no name or no steps.' }, 400);
+  if (db.prepare('SELECT 1 FROM skill_library WHERE user_id=? AND lower(name)=lower(?)').get(userId, name.slice(0, 80))) return c.json({ error: `A skill named "${name.slice(0, 80)}" is already in your library.` }, 409);
   const id = newId('lib');
   db.prepare("INSERT INTO skill_library(id,user_id,name,description,body,source,created_at,updated_at) VALUES (?,?,?,?,?,'github',?,?)").run(id, userId, name.slice(0, 80), description.slice(0, 300), body.slice(0, 20_000), now(), now());
   return c.json({ skill: toLibSkill(db.prepare('SELECT * FROM skill_library WHERE id=?').get(id)) });

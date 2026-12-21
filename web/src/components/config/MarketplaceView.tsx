@@ -593,6 +593,7 @@ function SkillsSection() {
             <button type="button" className="modal__close" onClick={() => setCreating(false)} aria-label={t('Close')}><Icon name="close" size={14} opacity={0.68} /></button>
           </div>
           <div className="sk-form">
+            {error && <div className="card__error">{error}</div>}
             <input className="text-input" placeholder={t('Name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label={t('Name')} />
             <input className="text-input" placeholder={t('Description')} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} aria-label={t('Description')} />
             <textarea className="text-input sk-form__body" placeholder={t('Steps')} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} aria-label={t('Steps')} rows={8} />
