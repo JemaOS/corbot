@@ -16,13 +16,38 @@ const BEST_OF: { store: string; folder: string }[] = [
   ...['academy-guide', 'algorithmic-art', 'brand-guidelines', 'canvas-design', 'claude-api', 'discernment-nudge', 'doc-coauthoring', 'docx', 'frontend-design', 'internal-comms', 'mcp-builder', 'pdf', 'pptx', 'skill-creator', 'slack-gif-creator', 'theme-factory', 'web-artifacts-builder', 'webapp-testing', 'xlsx'].map((folder) => ({ store: 'anthropic', folder })),
   ...['rea-analysis-optimization', 'rea-artifact-format', 'rea-bug-fix', 'rea-changelog-update', 'rea-ci-tests-audit', 'rea-tool-design', 'reverse-engineer-anything'].map((folder) => ({ store: 'rea', folder })),
   ...['code-wiki', 'docker-management', 'ast-grep', 'python-debugpy', 'node-inspect-debugger', 'rest-graphql-debug', 'jupyter-notebook', 'live-dashboard', 'decision-questionnaire', 'one-three-one-rule', 'simple-english', 'research-paper-writing', 'social-media-content-calendar', 'qmd', 'rss-feeds', 'blogwatcher', 'publish-site', 'sketch', 'pr-lens', 'system-atlas', 'concept-diagrams', 'impeccable', 'setup-wizard-generator', 'memento-flashcards', 'gif-search', 'meme-generation', 'ascii-art', 'stocks', '3-statement-model', 'parallel-cli', 'scrapling', 'creative-ideation'].map((folder) => ({ store: 'hermes', folder })),
+  // Planning, engineering, security, writing, research, design, marketing, science and ECC's curated set.
+  ...['grill-me', 'grilling', 'handoff', 'to-spec', 'to-tickets', 'tdd', 'diagnosing-bugs', 'code-review', 'domain-modeling', 'improve-codebase-architecture'].map((folder) => ({ store: 'mattpocock', folder })),
+  ...['idea-refine', 'interview-me', 'planning-and-task-breakdown', 'incremental-implementation', 'code-simplification', 'debugging-and-error-recovery', 'security-and-hardening', 'accessibility-engineering', 'performance-optimization', 'browser-testing-with-devtools', 'documentation-and-adrs', 'observability-and-instrumentation'].map((folder) => ({ store: 'addyosmani', folder })),
+  ...['ponytail', 'ponytail-review', 'ponytail-audit'].map((folder) => ({ store: 'ponytail', folder })),
+  { store: 'cloudflare', folder: 'security-audit' },
+  { store: 'humanizer', folder: 'humanizer' },
+  { store: 'last30days', folder: 'last30days' },
+  ...['ui-ux-pro-max', 'design-system', 'ui-styling', 'brand'].map((folder) => ({ store: 'uiux', folder })),
+  ...['taste-skill', 'taste-copywriting'].map((folder) => ({ store: 'taste', folder })),
+  ...['cro', 'copywriting', 'copy-editing', 'seo-audit', 'pricing', 'emails', 'customer-research', 'marketing-psychology', 'launch'].map((folder) => ({ store: 'marketing', folder })),
+  ...['statistical-analysis', 'exploratory-data-analysis', 'scientific-writing', 'literature-review', 'scientific-visualization', 'experimental-design'].map((folder) => ({ store: 'scientific', folder })),
+  ...['coding-standards', 'api-design', 'backend-patterns', 'frontend-patterns', 'security-review', 'tdd-workflow', 'e2e-testing', 'verification-loop', 'deep-research', 'documentation-lookup', 'mcp-server-patterns'].map((folder) => ({ store: 'ecc', folder })),
 ];
 
-const SOURCES = [
+interface Source { id: string; name: string; repo: string; branch: string; path: string; url: string; skip?: RegExp }
+
+const SOURCES: Source[] = [
   { id: 'superpowers', name: 'Superpowers', repo: 'obra/superpowers', branch: 'main', path: 'skills', url: 'https://github.com/obra/superpowers' },
   { id: 'anthropic', name: 'Anthropic', repo: 'anthropics/skills', branch: 'main', path: 'skills', url: 'https://github.com/anthropics/skills' },
   { id: 'hermes', name: 'Hermes (optional skills)', repo: 'NousResearch/hermes-agent', branch: 'main', path: 'optional-skills', url: 'https://github.com/NousResearch/hermes-agent/tree/main/optional-skills' },
   { id: 'rea', name: 'REA', repo: 'morluto/rea', branch: 'main', path: '.agents/skills', url: 'https://github.com/morluto/rea' },
+  { id: 'mattpocock', name: 'Matt Pocock', repo: 'mattpocock/skills', branch: 'main', path: 'skills', url: 'https://github.com/mattpocock/skills' },
+  { id: 'addyosmani', name: 'Addy Osmani', repo: 'addyosmani/agent-skills', branch: 'main', path: 'skills', url: 'https://github.com/addyosmani/agent-skills' },
+  { id: 'ponytail', name: 'Ponytail', repo: 'DietrichGebert/ponytail', branch: 'main', path: 'skills', url: 'https://github.com/DietrichGebert/ponytail' },
+  { id: 'cloudflare', name: 'Cloudflare Security', repo: 'cloudflare/security-audit-skill', branch: 'main', path: 'skills', url: 'https://github.com/cloudflare/security-audit-skill' },
+  { id: 'humanizer', name: 'Humanizer', repo: 'blader/humanizer', branch: 'main', path: 'skills', url: 'https://github.com/blader/humanizer' },
+  { id: 'last30days', name: 'Last 30 Days', repo: 'mvanhorn/last30days-skill', branch: 'main', path: 'skills', url: 'https://github.com/mvanhorn/last30days-skill' },
+  { id: 'uiux', name: 'UI UX Pro Max', repo: 'nextlevelbuilder/ui-ux-pro-max-skill', branch: 'main', path: '.claude/skills', url: 'https://github.com/nextlevelbuilder/ui-ux-pro-max-skill' },
+  { id: 'taste', name: 'Taste', repo: 'Leonxlnx/taste-skill', branch: 'main', path: 'skills', skip: /\/subskills\//, url: 'https://github.com/Leonxlnx/taste-skill' },
+  { id: 'marketing', name: 'Marketing Skills', repo: 'coreyhaines31/marketingskills', branch: 'main', path: 'skills', url: 'https://github.com/coreyhaines31/marketingskills' },
+  { id: 'scientific', name: 'Scientific Skills', repo: 'K-Dense-AI/scientific-agent-skills', branch: 'main', path: 'skills', url: 'https://github.com/K-Dense-AI/scientific-agent-skills' },
+  { id: 'ecc', name: 'ECC', repo: 'affaan-m/ECC', branch: 'main', path: '.agents/skills', url: 'https://github.com/affaan-m/ECC' },
 ];
 
 /** At most this many skills are read per store, so one huge repository cannot hold the rest back. */
@@ -33,7 +58,19 @@ const WORKERS = 10;
 let cache: { at: number; stores: Store[] } | null = null;
 let loading: Promise<Store[]> | null = null;
 
-const field = (meta: string, k: string) => (new RegExp(`^${k}:[ \\t]*(.+)$`, 'im').exec(meta)?.[1] ?? '').trim().replace(/^["']|["']$/g, '');
+/** One YAML frontmatter field, including folded descriptions (`description: >` followed by indented lines). */
+function field(meta: string, k: string): string {
+  const lines = meta.split(/\r?\n/);
+  const start = lines.findIndex((l) => new RegExp(`^${k}:[ \\t]*`, 'i').test(l));
+  if (start < 0) return '';
+  let value = lines[start].replace(new RegExp(`^${k}:[ \\t]*`, 'i'), '').trim();
+  if (/^[>|][+-]?$/.test(value)) {
+    const parts: string[] = [];
+    for (let i = start + 1; i < lines.length && /^[ \t]+\S/.test(lines[i]); i++) parts.push(lines[i].trim());
+    value = parts.join(' ');
+  }
+  return value.replace(/^["']|["']$/g, '').trim();
+}
 
 async function readSource(src: (typeof SOURCES)[number]): Promise<Store> {
   const base = { id: src.id, name: src.name, url: src.url };
@@ -41,7 +78,7 @@ async function readSource(src: (typeof SOURCES)[number]): Promise<Store> {
     const res = await fetch(`https://api.github.com/repos/${src.repo}/git/trees/${src.branch}?recursive=1`, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(25_000) });
     const tree = await res.json().catch(() => null);
     if (!res.ok || !Array.isArray(tree?.tree)) return { ...base, skills: [], total: 0, error: tree?.message ?? `The store answered ${res.status}.` };
-    const files = (tree.tree as any[]).filter((x) => x?.type === 'blob' && typeof x.path === 'string' && /\/skill\.md$/i.test(x.path) && x.path.startsWith(`${src.path}/`));
+    const files = (tree.tree as any[]).filter((x) => x?.type === 'blob' && typeof x.path === 'string' && /\/skill\.md$/i.test(x.path) && x.path.startsWith(`${src.path}/`) && !(src.skip && src.skip.test(x.path)));
     const queue = files.slice(0, MAX_PER_STORE);
     const skills: StoreSkill[] = [];
     const worker = async () => {

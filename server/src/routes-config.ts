@@ -45,7 +45,7 @@ const ownBot = (userId: string, id: string) => {
 };
 
 /** Bumped when the ready-made set gains skills: every account then receives the new ones. */
-const BEST_OF_VERSION = 2;
+const BEST_OF_VERSION = 3;
 
 const toSkill = (s: any): Skill => ({ id: s.id, botId: s.bot_id, name: s.name, description: s.description ?? '', body: s.body, createdAt: s.created_at, updatedAt: s.updated_at ?? s.created_at });
 const listSkills = (botId: string) => (db.prepare('SELECT * FROM skills WHERE bot_id=? ORDER BY created_at ASC').all(botId) as any[]).map(toSkill);
