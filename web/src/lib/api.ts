@@ -117,6 +117,9 @@ export const api = {
   deleteClient: (id: string) => req<{ ok: true }>('DELETE', `/clients/${id}`),
   openGate: (password: string) => req<{ ok: true }>('POST', '/auth/gate', { password }),
   devLogin: (email: string, name?: string) => req<{ ok: true }>('POST', '/auth/dev', { email, name }),
+  /** Existing accounts, for the local sign-in list. Empty when dev sign-in is off. */
+  accounts: () => req<{ accounts: { id: string; name: string; email: string; project: string; kind: 'client' | 'personal' | null }[] }>('GET', '/auth/accounts'),
+  devAccount: (id: string) => req<{ ok: true }>('POST', '/auth/dev-account', { id }),
   logout: () => req<{ ok: true }>('POST', '/auth/logout'),
   /** Someone who accepted an invitation comes back with the email or the name they gave then. */
   guestLogin: (identifier: string) => req<{ ok: true }>('POST', '/auth/guest', { identifier }),

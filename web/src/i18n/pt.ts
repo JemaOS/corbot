@@ -1631,6 +1631,9 @@ const dict: Record<string, string> = {
   "This cannot be undone. The person will have to start from scratch with a new account if they come back.": "Isto não pode ser anulado. A pessoa terá de recomeçar do zero com uma conta nova se voltar.",
   "Deleting\u2026": "A eliminar…",
   "Yes, delete completely": "Sim, eliminar completamente",
+  "Existing account": "Conta existente",
+  "Sign in to an existing account": "Iniciar sessão numa conta existente",
+  "Sign in or create your client / personal project": "Iniciar sessão ou criar o seu cliente / projeto pessoal",
 };
 
 export default dict;

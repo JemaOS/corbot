@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Select } from './Select';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { api } from '../lib/api';
 import { useT } from '../i18n';
@@ -15,6 +16,20 @@ export function SignIn() {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(() => (new URLSearchParams(location.search).get('login') === 'failed' ? t('Sign-in didn’t finish. Try again.') : null));
+  const [accounts, setAccounts] = useState<{ id: string; name: string; email: string; project: string; kind: 'client' | 'personal' | null }[]>([]);
+
+  useEffect(() => {
+    if (!devLogin) return;
+    let alive = true;
+    api.accounts().then((r) => { if (alive) setAccounts(r.accounts ?? []); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [devLogin]);
+
+  const pickAccount = async (id: string) => {
+    if (!id || busy) return;
+    setBusy(true); setError(null);
+    try { await api.devAccount(id); await checkAuth(); } catch (err) { setError((err as Error).message); setBusy(false); }
+  };
 
   const dev = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,9 +52,22 @@ export function SignIn() {
             <GoogleG /> {t('Sign in with Google')}
           </a>
         )}
+        {devLogin && accounts.length > 0 && (
+          <div className="signin__accounts">
+            <Select<string>
+              label={t('Existing account')}
+              value=""
+              display={busy ? t('Signing in…') : t('Sign in to an existing account')}
+              className="text-input signin__select"
+              disabled={busy}
+              options={accounts.map((a) => ({ value: a.id, label: a.name, hint: a.email }))}
+              onChange={(id) => void pickAccount(id)}
+            />
+          </div>
+        )}
         {devLogin && (
           <form className="signin__dev" onSubmit={dev}>
-            {googleLogin && <div className="signin__divider"><span>{t('Sign in')}</span></div>}
+            <div className="signin__divider"><span>{t('Sign in or create your client / personal project')}</span></div>
             <input className="text-input" type="email" placeholder={t('Email')} value={email} onChange={(e) => setEmail(e.target.value)} aria-label={t('Email')} />
             <input className="text-input" placeholder={t('Name (optional)')} value={name} onChange={(e) => setName(e.target.value)} aria-label={t('Name')} />
             <button type="submit" className="btn btn--secondary" disabled={busy}>{busy ? t('Signing in…') : t('Continue with email')}</button>

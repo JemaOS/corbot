@@ -130,6 +130,41 @@ api.post('/auth/gate', async (c) => {
   return c.json({ ok: true });
 });
 
+/** Existing accounts (no guest, no invited throwaway), for the sign-in list: name, email, project. */
+api.get('/auth/accounts', (c) => {
+  if (!env.devLogin) return c.json({ accounts: [] });
+  if (!hasGate(c)) return c.json({ error: 'gate' }, 401);
+  const rows = db.prepare(
+    `SELECT u.id, u.email, u.name, u.created_at,
+            cl.name AS client_name, cl.project AS project, cl.kind AS kind,
+            (SELECT MAX(b.updated_at) FROM bots b WHERE b.user_id=u.id AND b.deleted_at IS NULL) AS last_at
+       FROM users u LEFT JOIN clients cl ON cl.user_id=u.id
+      WHERE u.guest_invite IS NULL AND u.email NOT LIKE 'invite-%@guest.invalid'
+      ORDER BY COALESCE(last_at, u.created_at) DESC LIMIT 50`,
+  ).all() as any[];
+  return c.json({
+    accounts: rows.map((r) => ({
+      id: r.id,
+      name: String(r.client_name || r.project || r.name || r.email || '').trim(),
+      email: r.email,
+      project: r.project ?? '',
+      kind: r.kind === 'personal' ? 'personal' : r.kind === 'client' ? 'client' : null,
+    })),
+  });
+});
+
+/** Sign in as an existing account from the list (no new account is ever made here). */
+api.post('/auth/dev-account', async (c) => {
+  if (!env.devLogin) return c.json({ error: 'disabled' }, 403);
+  if (!hasGate(c)) return c.json({ error: 'gate' }, 403);
+  const body = (await c.req.json().catch(() => null)) as { id?: string } | null;
+  const id = String(body?.id ?? '').trim();
+  const u = id ? (db.prepare('SELECT id FROM users WHERE id=?').get(id) as any) : null;
+  if (!u) return c.json({ error: 'not found' }, 404);
+  createSession(c, u.id);
+  return c.json({ ok: true });
+});
+
 api.post('/auth/dev', async (c) => {
   if (!env.devLogin) return c.json({ error: 'disabled' }, 403);
   if (!hasGate(c)) return c.json({ error: 'gate' }, 403);

@@ -266,3 +266,10 @@
 .invite-modal__fields { display: flex; flex-direction: column; gap: 6px; }
 .invite-modal__label { font-size: 12px; color: var(--color-text-tertiary); }
 .invite-modal__hint { font-size: 12px; line-height: 18px; color: var(--color-text-tertiary); }
+
+/* existing accounts on the sign-in screen: one dropdown that signs straight into the picked account */
+.signin__accounts { width: 100%; margin-top: 16px; }
+.signin__select { width: 100%; justify-content: space-between; gap: 8px; padding: 0 12px; height: 40px; border-radius: 10px; font-size: 14px; line-height: 20px; text-align: left; }
+.signin__select .select__value { flex: 1 1 auto; }
+.signin__select.select--placeholder { color: var(--color-text-secondary); }
+.signin__accounts + .signin__dev { margin-top: 14px; }
