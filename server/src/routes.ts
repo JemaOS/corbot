@@ -241,7 +241,8 @@ api.get('/auth/link/:token', (c) => {
 });
 
 api.post('/auth/view/leave', (c) => {
-  dropClientViewToken(c.get('clientToken'));
+  // `/api/auth/*` skips the auth middleware, so the token is read from the request itself.
+  dropClientViewToken(clientTokenOf(c));
   return c.json({ ok: true });
 });
 
@@ -659,6 +660,8 @@ export async function destroyAccount(userId: string) {
   db.prepare('DELETE FROM bots WHERE user_id=?').run(userId);
   db.prepare('DELETE FROM clients WHERE user_id=?').run(userId);
   db.prepare('DELETE FROM auth_sessions WHERE user_id=?').run(userId);
+  db.prepare('DELETE FROM client_view_tokens WHERE user_id=?').run(userId);
+  db.prepare('DELETE FROM client_view_tokens WHERE owner_id=?').run(userId);
   db.prepare('DELETE FROM users WHERE id=?').run(userId);
   hub.emit(userId, { type: 'signed-out' });
 }
