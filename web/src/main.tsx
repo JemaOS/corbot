@@ -29,6 +29,14 @@ createRoot(document.getElementById('root')!).render(
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js');
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((reg) => {
+      // A deploy replaces the service worker: take the new one and reload the page once, so nobody stays on an old build.
+      let reloading = false;
+      const reload = () => { if (!reloading) { reloading = true; window.location.reload(); } };
+      const hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) reload(); });
+      reg.update().catch(() => undefined);
+      setInterval(() => { void reg.update().catch(() => undefined); }, 5 * 60_000);
+    }).catch(() => undefined);
   });
 }
