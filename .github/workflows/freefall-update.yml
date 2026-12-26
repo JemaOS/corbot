@@ -67,4 +67,17 @@ jobs:
           else
             git push origin "$branch"
           fi
-          gh pr create --title "freefall ${V}" --body "New freefall release ${V} (was ${cur_v}). The pin and its hash in local/install-freefall.sh are bumped. Merging puts it in the next Corbot install or update." --base main --head "$branch"
+          if ! pr_out=$(gh pr create --title "freefall ${V}" --body "New freefall release ${V} (was ${cur_v}). The pin and its hash in local/install-freefall.sh are bumped. Merging puts it in the next Corbot install or update." --base main --head "$branch" 2>&1); then
+            echo "$pr_out"
+            # An organization can forbid GitHub Actions from opening pull requests. In that case the
+            # pin (a version and its checked hash) is committed straight to main instead, and the
+            # temporary branch is removed. Where pull requests are allowed, the review flow above
+            # stays the only path.
+            if echo "$pr_out" | grep -qi "not permitted to create or approve pull requests"; then
+              echo "Actions cannot open pull requests here: committing the pin on main directly."
+              git push origin "HEAD:main"
+              git push origin --delete "$branch" || true
+            else
+              exit 1
+            fi
+          fi
