@@ -7,6 +7,8 @@ import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
 import { createBot, UserError } from './bots.js';
 import { LIB_ROOT } from './library.js';
+import { env } from './env.js';
+import { ensureBotUser, ensureTeamDir, ensureTeamGroup } from './sandbox.js';
 import { scheduleRoutine } from './routines.js';
 
 /**
@@ -263,6 +265,11 @@ export function importBot(userId: string, file: Buffer): { id: string } {
       fs.writeFileSync(dest, e.data);
     } catch { /* one file that cannot be written must not stop the others */ }
   }
+  try {
+    const osUser = ensureBotUser(bot.id, path.join(env.enginesDir, bot.id));
+    const team = ensureTeamGroup(userId);
+    ensureTeamDir(root, osUser, team, { recursive: true });
+  } catch { /* ownership is repaired when the gateway starts */ }
   const folderIds = new Map<string, string>();
   const folderByName = new Map<string, string>();
   for (const f of backup.folders ?? []) {

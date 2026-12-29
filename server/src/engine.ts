@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import Database from 'better-sqlite3';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -9,7 +9,7 @@ import { cdpUrlFor, screenFor, setBotScreenChangeHook } from './computer.js';
 import { db } from './db.js';
 import { env } from './env.js';
 import { accountMemory, applyMemoryToConfig } from './memory-settings.js';
-import { addUserToTeamGroup, botOsUser, ensureBotDir, ensureBotUser, ensureTeamDir, ensureTeamGroup, ownFile, primaryOsUser, xauthFileForDisplay } from './sandbox.js';
+import { addUserToTeamGroup, botOsUser, ensureBotDir, ensureBotUser, ensureTeamDir, ensureTeamGroup, isRoot, ownFile, primaryOsUser, xauthFileForDisplay } from './sandbox.js';
 import type { EngineInfo, EngineProvider, ProviderCategory } from './types.js';
 
 /**
@@ -73,6 +73,48 @@ function writePrivate(file: string, content: string) {
   fs.writeFileSync(file, content, { mode: 0o600 });
   fs.chmodSync(file, 0o600);
   ownEngineFile(path.dirname(file), file);
+}
+
+function hasHermesInstall(home: string): boolean {
+  const inst = path.join(home, 'installs');
+  if (!fs.existsSync(inst)) return false;
+  try {
+    for (const ent of fs.readdirSync(inst, { withFileTypes: true })) {
+      if (!ent.isDirectory()) continue;
+      const factsFile = path.join(inst, ent.name, 'facts.json');
+      if (!fs.existsSync(factsFile)) continue;
+      const facts = JSON.parse(fs.readFileSync(factsFile, 'utf8'));
+      const envDir = facts?.packages?.venv?.environment;
+      if (typeof envDir === 'string' && envDir.startsWith(home + path.sep) && fs.existsSync(envDir)) return true;
+    }
+  } catch { /* treat as not installed */ }
+  return false;
+}
+
+/**
+ * A new Bot's own Hermes home has no dependency environment yet. Its account cannot fetch one from the
+ * shared (primary-owned) checkout, so seed it from the primary home's already-built environment.
+ */
+function seedHermesDependencies(home: string, user: { uid: number; gid: number } | null): void {
+  if (!isRoot() || hasHermesInstall(home)) return;
+  const source = '/root/.hermes/installs';
+  if (!fs.existsSync(source)) { console.warn(`[engine] no seed Hermes environment at ${source}`); return; }
+  const target = path.join(home, 'installs');
+  try {
+    fs.rmSync(target, { recursive: true, force: true });
+    execFileSync('cp', ['-a', source, target], { stdio: 'ignore', timeout: 300_000 });
+    for (const ent of fs.readdirSync(target, { withFileTypes: true })) {
+      const factsFile = path.join(target, ent.name, 'facts.json');
+      if (!ent.isDirectory() || !fs.existsSync(factsFile)) continue;
+      const text = fs.readFileSync(factsFile, 'utf8').replaceAll('/root/.hermes', home);
+      fs.writeFileSync(factsFile, text, { mode: 0o600 });
+      fs.chmodSync(factsFile, 0o600);
+    }
+    if (user) execFileSync('chown', ['-R', `${user.uid}:${user.gid}`, target], { stdio: 'ignore', timeout: 300_000 });
+    console.log(`[engine] seeded Hermes dependencies for ${path.basename(home)}`);
+  } catch (e: any) {
+    console.warn(`[engine] could not seed Hermes dependencies in ${home}: ${e?.message ?? e}`);
+  }
 }
 
 /** Git runs inside a Bot's own HOME now; give it a private copy of the account's stored credentials. */
@@ -231,6 +273,7 @@ async function writeHome(botId: string): Promise<{ home: string; key: string; di
   ensureBotDir(home, osUser);
   ensureBotDir(path.join(home, 'logs'), osUser);
   ensureBotDir(path.join(home, 'locks'), osUser);
+  seedHermesDependencies(home, osUser);
   syncGitCredentials(home, osUser);
 
   // Its screen decides which display and which Chrome it drives.
@@ -262,6 +305,27 @@ async function writeHome(botId: string): Promise<{ home: string; key: string; di
 
   const cfgFile = path.join(home, 'config.yaml');
   const fresh = !fs.existsSync(cfgFile);
+
+  // A new Bot inherits provider keys and sign-ins from another home of ITS OWN account, never from
+  // the primary home of a different account. The newest same-account .env wins.
+  const primaryBot = db.prepare("SELECT user_id FROM bots WHERE engine='primary' AND deleted_at IS NULL LIMIT 1").get() as any;
+  const sources: { home: string; mtime: number }[] = [];
+  for (const other of db.prepare("SELECT id FROM bots WHERE user_id=? AND id<>? AND COALESCE(kind,'agent') <> 'room'").all(b.user_id, botId) as any[]) {
+    const h = homeFor(other.id);
+    const f = path.join(h, '.env');
+    if (fs.existsSync(f)) sources.push({ home: h, mtime: fs.statSync(f).mtimeMs });
+  }
+  if (primaryBot?.user_id === b.user_id) {
+    const f = path.join(env.hermesHome, '.env');
+    if (fs.existsSync(f)) sources.push({ home: env.hermesHome, mtime: fs.statSync(f).mtimeMs });
+  }
+  sources.sort((x, y) => x.mtime - y.mtime);
+  const accountEnv: Record<string, string> = {};
+  for (const s of sources) {
+    const e = readDotenv(path.join(s.home, '.env'));
+    for (const k of SHARED_ENV) if (e[k]) accountEnv[k] = e[k];
+  }
+
   const cfg = fresh ? {} : readYaml(cfgFile);
   if (fresh) {
     const primary = readYaml(path.join(env.hermesHome, 'config.yaml'));
@@ -284,21 +348,32 @@ async function writeHome(botId: string): Promise<{ home: string; key: string; di
     ownEngineFile(home, path.join(home, 'SOUL.md'));
   }
 
-  // Subscription sign-ins live in auth.json. Start from the primary agent's; later sign-ins are this bot's own.
+  // Subscription sign-ins live in auth.json. Start from the newest same-account Bot's; later sign-ins are this bot's own.
   const auth = path.join(home, 'auth.json');
+  const sourceAuth = [...sources].reverse().map((s) => path.join(s.home, 'auth.json')).find((f) => fs.existsSync(f));
   if (!fs.existsSync(auth)) {
-    try { writePrivate(auth, fs.readFileSync(path.join(env.hermesHome, 'auth.json'), 'utf8')); } catch { /* the primary agent has none */ }
+    try { if (sourceAuth) writePrivate(auth, fs.readFileSync(sourceAuth, 'utf8')); } catch { /* that home has none */ }
+  } else if (primaryBot?.user_id !== b.user_id && sourceAuth) {
+    // Same healing for a sign-in copied from another account's primary before the account had its own.
+    try {
+      const primaryAuth = fs.readFileSync(path.join(env.hermesHome, 'auth.json'), 'utf8');
+      if (fs.readFileSync(auth, 'utf8') === primaryAuth) writePrivate(auth, fs.readFileSync(sourceAuth, 'utf8'));
+    } catch { /* keep what is there */ }
   }
 
   // .env is ours entirely: the API server plus inherited model keys. Keys the user added by hand are kept.
+  const primaryEnv = readDotenv(path.join(env.hermesHome, '.env'));
   const envFile = path.join(home, '.env');
   const mine = readDotenv(envFile);
   const key = mine.API_SERVER_KEY || crypto.randomBytes(24).toString('hex');
-  const primaryEnv = readDotenv(path.join(env.hermesHome, '.env'));
   const vars: Record<string, string> = { ...mine };
   for (const k of SHARED_ENV) {
-    const v = primaryEnv[k] ?? process.env[k];
-    if (v && !vars[k]) vars[k] = v;
+    const v = accountEnv[k] ?? process.env[k];
+    if (!v) continue;
+    if (!vars[k]) vars[k] = v;
+    // A Bot created before this account's key was set may hold a copy of the primary account's key;
+    // replace that stale borrowed value, but keep a key set specifically on this Bot.
+    else if (primaryBot?.user_id !== b.user_id && primaryEnv[k] === vars[k] && v !== vars[k]) vars[k] = v;
   }
   Object.assign(vars, { API_SERVER_ENABLED: 'true', API_SERVER_KEY: key, API_SERVER_PORT: String(b.engine_port), API_SERVER_HOST: '127.0.0.1' });
   if (cdp) vars.BROWSER_CDP_URL = cdp; else delete vars.BROWSER_CDP_URL;
@@ -658,6 +733,12 @@ function preparePrimaryBot(botId: string) {
   const b = botRow(botId);
   const team = b?.user_id ? ensureTeamGroup(b.user_id) : null;
   if (team) addUserToTeamGroup(user, team);
+  // Hermes tightens its own home to 700 on startup; keep the shared runtime reachable for the other Bots.
+  try { fs.chmodSync('/root', 0o711); } catch { /* best effort */ }
+  try { fs.chmodSync(env.hermesHome, 0o711); } catch { /* not present yet */ }
+  for (const dir of [path.join(env.hermesHome, 'hermes-agent'), path.join(env.hermesHome, 'tools'), path.join(env.hermesHome, 'installs')]) {
+    try { fs.chmodSync(dir, 0o755); } catch { /* not present yet */ }
+  }
   const cwd = `/root/corbot/files/${botId}`;
   ensureTeamDir(cwd, user, team);
   syncGitCredentials(env.hermesHome, user);

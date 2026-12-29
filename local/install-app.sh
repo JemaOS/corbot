@@ -114,6 +114,8 @@ chmod 711 /root "$HERMES_HOME_DIR"
 find "$HERMES_HOME_DIR" -mindepth 1 -maxdepth 1 ! -name hermes-agent ! -name tools ! -name installs -exec chmod go-rwx {} + 2>/dev/null || true
 chmod -R a+rX "$HERMES_HOME_DIR/hermes-agent" "$HERMES_HOME_DIR/tools" "$HERMES_HOME_DIR/installs" 2>/dev/null || true
 chmod 711 /root/corbot /root/corbot/files /root/corbot/profiles /root/corbot/vault 2>/dev/null || true
+git config --system credential.helper store 2>/dev/null || true
+git config --system --replace-all safe.directory '*' 2>/dev/null || true
 if id corbot-primary >/dev/null 2>&1 && [ -s /run/corbot/screens/X99.auth ]; then
   chown root:corbot-primary /run/corbot/screens/X99.auth; chmod 640 /run/corbot/screens/X99.auth
 fi
