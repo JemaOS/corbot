@@ -545,11 +545,21 @@ async function runTurn(botId: string, trigger: Trigger) {
   // running tools and waiting between steps. A 2000 t/s model must not be judged by a 30 s tool turn.
   let generationMs = 0;
   let generationStart: number | null = null;
+  // Streaming-only time: from the first streamed token to the last, without the provider's wait
+  // before the first token (a fast model with a long prompt can wait seconds, then stream at 2000 t/s).
+  let streamMs = 0;
+  let streamStart: number | null = null;
   const beginGeneration = () => { if (generationStart === null) generationStart = Date.now(); };
   const endGeneration = () => {
     if (generationStart === null) return;
     generationMs += Math.max(0, Date.now() - generationStart);
     generationStart = null;
+  };
+  const beginStream = () => { if (streamStart === null) streamStart = Date.now(); };
+  const endStream = () => {
+    if (streamStart === null) return;
+    streamMs += Math.max(0, Date.now() - streamStart);
+    streamStart = null;
   };
 
   try {
@@ -605,6 +615,7 @@ async function runTurn(botId: string, trigger: Trigger) {
           break;
         case 'response.output_text.delta': {
           beginGeneration();
+          beginStream();
           if (turn.silent || typeof d.delta !== 'string') break;
           // Models often open with blank lines; a message never starts with them.
           const piece = text ? d.delta : d.delta.trimStart();
@@ -619,6 +630,7 @@ async function runTurn(botId: string, trigger: Trigger) {
         case 'response.reasoning_summary_text.delta':
         case 'response.reasoning_text.delta': {
           beginGeneration();
+          beginStream();
           if (typeof d.delta === 'string') {
             reasoning = (reasoning + d.delta).slice(-4000);
             caption(captionFrom(reasoning));
@@ -640,7 +652,7 @@ async function runTurn(botId: string, trigger: Trigger) {
 
         case 'response.output_item.added': {
           const item = d.item;
-          if (item?.type === 'function_call') endGeneration();
+          if (item?.type === 'function_call') { endGeneration(); endStream(); }
           else if (item?.type === 'reasoning' || item?.type === 'message') beginGeneration();
           if (item?.type === 'reasoning') {
             reasoning = '';
@@ -684,7 +696,7 @@ async function runTurn(botId: string, trigger: Trigger) {
 
         case 'response.output_item.done': {
           const item = d.item;
-          if (item?.type === 'message' || item?.type === 'reasoning') endGeneration();
+          if (item?.type === 'message' || item?.type === 'reasoning') { endGeneration(); endStream(); }
           if (item?.type === 'message') {
             const full = (item.content ?? []).map((c: any) => c?.text ?? '').join('');
             if (item.phase === 'commentary') say(full);
@@ -697,6 +709,7 @@ async function runTurn(botId: string, trigger: Trigger) {
         case 'response.completed':
         case 'response.done': {
           endGeneration();
+          endStream();
           const u = d?.response?.usage ?? d?.usage;
           if (u) {
             const reasoning = Number(u.output_tokens_details?.reasoning_tokens ?? u.completion_tokens_details?.reasoning_tokens ?? u.reasoning_tokens ?? 0) || 0;
@@ -746,6 +759,7 @@ async function runTurn(botId: string, trigger: Trigger) {
   } finally {
     closeMessage();
     endGeneration();
+    endStream();
     for (const ref of turn.tools) {
       if (ref.done) continue;
       const row = getRow(botId, ref.seq);
@@ -770,14 +784,16 @@ async function runTurn(botId: string, trigger: Trigger) {
         });
         const wallMs = Math.max(0, Date.now() - startedAt);
         const genMs = Math.max(1, Math.round(generationMs > 0 ? generationMs : wallMs));
-        db.prepare('INSERT INTO turn_usage(id,bot_id,user_id,by_user,model,provider,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,steps,total_tokens,duration_ms,generation_ms,created_at,cache_source,conversation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(newId('usg'), botId, userId, trigger.type === 'user' ? trigger.by ?? userId : userId, rec.model ?? chosenModel, bot.provider ?? accountAi(userId).provider ?? configProvider(botId) ?? null, rec.input, rec.output, rec.cacheRead, rec.cacheWrite, rec.reasoning, rec.steps, rec.total, wallMs, genMs, now(), rec.source, conversationGen);
+        const streamedMs = Math.max(1, Math.round(streamMs > 0 ? streamMs : genMs));
+        const speed = rec.output > 0 ? rec.output / (streamedMs / 1000) : 0;
+        db.prepare('INSERT INTO turn_usage(id,bot_id,user_id,by_user,model,provider,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,steps,total_tokens,duration_ms,generation_ms,stream_ms,created_at,cache_source,conversation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          .run(newId('usg'), botId, userId, trigger.type === 'user' ? trigger.by ?? userId : userId, rec.model ?? chosenModel, bot.provider ?? accountAi(userId).provider ?? configProvider(botId) ?? null, rec.input, rec.output, rec.cacheRead, rec.cacheWrite, rec.reasoning, rec.steps, rec.total, wallMs, genMs, streamedMs, now(), rec.source, conversationGen);
         if (lastAnswerSeq !== null && rec.output > 0 && genMs > 0) {
           const answer = getRow(botId, lastAnswerSeq);
           if (answer?.body.type === 'message') {
             updateRow(botId, lastAnswerSeq, {
               ...answer.body, streaming: false,
-              turnUsage: { outputTokens: rec.output, durationMs: genMs, tokensPerSecond: rec.output / (genMs / 1000) },
+              turnUsage: { outputTokens: rec.output, durationMs: genMs, tokensPerSecond: speed },
             });
           }
         }

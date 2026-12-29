@@ -258,6 +258,7 @@ CREATE TABLE IF NOT EXISTS turn_usage (
   total_tokens INTEGER NOT NULL DEFAULT 0,
   duration_ms INTEGER NOT NULL DEFAULT 0,
   generation_ms INTEGER NOT NULL DEFAULT 0,
+  stream_ms INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   conversation INTEGER
 );
@@ -267,6 +268,7 @@ addColumn('turn_usage', 'conversation', 'INTEGER');
 addColumn('turn_usage', 'reasoning_tokens', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('turn_usage', 'steps', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('turn_usage', 'generation_ms', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('turn_usage', 'stream_ms', 'INTEGER NOT NULL DEFAULT 0');
 db.exec('CREATE INDEX IF NOT EXISTS turn_usage_bot_conversation ON turn_usage(bot_id, conversation, created_at)');
 
 /** The last cumulative Hermes counters seen for a conversation, to price each turn's cache hits. */

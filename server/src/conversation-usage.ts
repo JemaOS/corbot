@@ -24,8 +24,10 @@ export function conversationUsage(botId: string, conversation: number): Conversa
       COALESCE(SUM(cache_read_tokens), 0) AS cacheRead,
       COALESCE(SUM(cache_write_tokens), 0) AS cacheWrite,
       COALESCE(SUM(duration_ms), 0) AS durationMs,
-      COALESCE(SUM(CASE WHEN COALESCE(generation_ms, 0) > 0 THEN generation_ms ELSE 0 END), 0) AS timedMs,
-      COALESCE(SUM(CASE WHEN COALESCE(generation_ms, 0) > 0 THEN output_tokens ELSE 0 END), 0) AS timedOutput
+      COALESCE(SUM(CASE WHEN COALESCE(stream_ms, 0) > 0 THEN stream_ms ELSE 0 END), 0) AS streamMs,
+      COALESCE(SUM(CASE WHEN COALESCE(stream_ms, 0) > 0 THEN output_tokens ELSE 0 END), 0) AS streamOutput,
+      COALESCE(SUM(CASE WHEN COALESCE(generation_ms, 0) > 0 THEN generation_ms ELSE 0 END), 0) AS genMs,
+      COALESCE(SUM(CASE WHEN COALESCE(generation_ms, 0) > 0 THEN output_tokens ELSE 0 END), 0) AS genOutput
     FROM turn_usage
     WHERE bot_id=? AND conversation=?
     GROUP BY provider, model
@@ -38,9 +40,14 @@ export function conversationUsage(botId: string, conversation: number): Conversa
     const cacheRead = Number(r.cacheRead) || 0;
     const cacheWrite = Number(r.cacheWrite) || 0;
     const wallMs = Number(r.durationMs) || 0;
-    const timedMs = Number(r.timedMs) || 0;
-    const timedOutput = Number(r.timedOutput) || 0;
-    const durationMs = timedMs > 0 ? timedMs : wallMs;
+    const streamMs = Number(r.streamMs) || 0;
+    const streamOutput = Number(r.streamOutput) || 0;
+    const genMs = Number(r.genMs) || 0;
+    const genOutput = Number(r.genOutput) || 0;
+    const durationMs = genMs > 0 ? genMs : wallMs;
+    // Prefer the newer streaming-only measure when a conversation has one; older turns stay usable.
+    const speedMs = streamMs > 0 ? streamMs : genMs > 0 ? genMs : wallMs;
+    const speedOutput = streamMs > 0 ? streamOutput : genMs > 0 ? genOutput : output;
     const provider = r.provider ? String(r.provider) : null;
     return {
       provider,
@@ -54,19 +61,28 @@ export function conversationUsage(botId: string, conversation: number): Conversa
       total: input + output + cacheRead + cacheWrite,
       hitRate: hitRate(input, cacheRead, cacheWrite),
       durationMs,
-      tokensPerSecond: tokensPerSecond(timedMs > 0 ? timedOutput : output, durationMs),
+      tokensPerSecond: tokensPerSecond(speedOutput, speedMs),
     };
   });
 
-  const timedByProvider = new Map<string, { output: number; ms: number }>();
+  const timedByProvider = new Map<string, { streamOut: number; streamMs: number; genOut: number; genMs: number }>();
   for (const r of rows) {
     const key = r.provider ? String(r.provider) : '';
-    const cur = timedByProvider.get(key) ?? { output: 0, ms: 0 };
-    cur.output += Number(r.timedOutput) || 0;
-    cur.ms += Number(r.timedMs) || 0;
+    const cur = timedByProvider.get(key) ?? { streamOut: 0, streamMs: 0, genOut: 0, genMs: 0 };
+    cur.streamOut += Number(r.streamOutput) || 0;
+    cur.streamMs += Number(r.streamMs) || 0;
+    cur.genOut += Number(r.genOutput) || 0;
+    cur.genMs += Number(r.genMs) || 0;
     timedByProvider.set(key, cur);
   }
-  const totalTimed = rows.reduce((acc, r) => ({ output: acc.output + (Number(r.timedOutput) || 0), ms: acc.ms + (Number(r.timedMs) || 0) }), { output: 0, ms: 0 });
+  const totalTimed = rows.reduce((acc, r) => ({
+    streamOut: acc.streamOut + (Number(r.streamOutput) || 0), streamMs: acc.streamMs + (Number(r.streamMs) || 0),
+    genOut: acc.genOut + (Number(r.genOutput) || 0), genMs: acc.genMs + (Number(r.genMs) || 0),
+  }), { streamOut: 0, streamMs: 0, genOut: 0, genMs: 0 });
+  const speedOf = (t: { streamOut: number; streamMs: number; genOut: number; genMs: number }, fallbackOut: number, fallbackMs: number) =>
+    t.streamMs > 0 ? tokensPerSecond(t.streamOut, t.streamMs)
+      : t.genMs > 0 ? tokensPerSecond(t.genOut, t.genMs)
+        : tokensPerSecond(fallbackOut, fallbackMs);
 
   const byProvider = new Map<string, ConversationUsageModel[]>();
   for (const m of models) {
@@ -93,7 +109,7 @@ export function conversationUsage(botId: string, conversation: number): Conversa
       total: input + output + cacheRead + cacheWrite,
       hitRate: hitRate(input, cacheRead, cacheWrite),
       durationMs,
-      tokensPerSecond: tokensPerSecond(timed && timed.ms > 0 ? timed.output : output, durationMs),
+      tokensPerSecond: timed ? speedOf(timed, output, durationMs) : 0,
       models: list,
     };
   }).sort((a, b) => b.total - a.total);
@@ -103,7 +119,6 @@ export function conversationUsage(botId: string, conversation: number): Conversa
   const cacheRead = sum(models, 'cacheRead');
   const cacheWrite = sum(models, 'cacheWrite');
   const durationMs = sum(models, 'durationMs');
-  const totalMs = totalTimed.ms > 0 ? totalTimed.ms : durationMs;
   return {
     botId,
     conversation,
@@ -114,8 +129,8 @@ export function conversationUsage(botId: string, conversation: number): Conversa
     cacheRead, cacheWrite,
     total: input + output + cacheRead + cacheWrite,
     hitRate: hitRate(input, cacheRead, cacheWrite),
-    durationMs: totalMs,
-    tokensPerSecond: tokensPerSecond(totalTimed.ms > 0 ? totalTimed.output : output, totalMs),
+    durationMs,
+    tokensPerSecond: speedOf(totalTimed, output, durationMs),
     groups,
   };
 }

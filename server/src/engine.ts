@@ -75,6 +75,21 @@ function writePrivate(file: string, content: string) {
   ownEngineFile(path.dirname(file), file);
 }
 
+/** Git runs inside a Bot's own HOME now; give it a private copy of the account's stored credentials. */
+function syncGitCredentials(home: string, user: { name: string; uid: number; gid: number } | null) {
+  const src = '/root/.git-credentials';
+  if (!fs.existsSync(src)) return;
+  try {
+    fs.mkdirSync(home, { recursive: true });
+    const dst = path.join(home, '.git-credentials');
+    fs.writeFileSync(dst, fs.readFileSync(src), { mode: 0o600 });
+    fs.chmodSync(dst, 0o600);
+    ownFile(dst, user);
+  } catch (e: any) {
+    console.warn(`[engine] could not copy Git credentials to ${home}: ${e?.message ?? e}`);
+  }
+}
+
 // ---------- identity ----------
 
 /** Token a bot's Hermes agent presents to this server's MCP endpoint. `primary` names the primary bot. */
@@ -216,6 +231,7 @@ async function writeHome(botId: string): Promise<{ home: string; key: string; di
   ensureBotDir(home, osUser);
   ensureBotDir(path.join(home, 'logs'), osUser);
   ensureBotDir(path.join(home, 'locks'), osUser);
+  syncGitCredentials(home, osUser);
 
   // Its screen decides which display and which Chrome it drives.
   let display: string | null = null;
@@ -401,7 +417,9 @@ async function startGateway(botId: string): Promise<void> {
   // screen: after a screen move or repair, a gateway left on the old display would drive someone else's.
   const expectedDisplay = await screenFor(b.user_id, botId).then((s) => displayFor(s.screenId)).catch(() => null);
   if ((await healthy(url)) && managedKey(botId) && (await keyAccepted(url, managedKey(botId)))) {
-    const pid = gatewayPid(homeFor(botId));
+    const home = homeFor(botId);
+    syncGitCredentials(home, botOsUser(botId));
+    const pid = gatewayPid(home);
     if (!expectedDisplay || gatewayDisplay(pid) === expectedDisplay) return;
     console.warn(`[engine] ${b.name}: gateway watches ${gatewayDisplay(pid) ?? 'no display'}, expected ${expectedDisplay}; restarting it`);
     await stopGateway(botId);
@@ -642,6 +660,7 @@ function preparePrimaryBot(botId: string) {
   if (team) addUserToTeamGroup(user, team);
   const cwd = `/root/corbot/files/${botId}`;
   ensureTeamDir(cwd, user, team);
+  syncGitCredentials(env.hermesHome, user);
   const cfgFile = path.join(env.hermesHome, 'config.yaml');
   if (!fs.existsSync(cfgFile)) return;
   const cfg = readYaml(cfgFile);
