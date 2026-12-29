@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { EngineProvider } from '@shared/types';
 import { configApi, type AccountAiInfo, type AccountAiOverride } from '../../lib/configApi';
-import { useT } from '../../i18n';
+import { isUncensoredModel } from '../../lib/models';
+import { tx, useT } from '../../i18n';
 import { Select } from '../Select';
 import { ProviderLoginModal } from '../modals/ProviderLoginModal';
 
 const SHOWN_WHEN_CLOSED = 8;
+const CATEGORY: Record<NonNullable<EngineProvider['category']>, string> = {
+  standard: tx('Standard'), mixed: tx('Mixed'), uncensored: tx('Uncensored'), local: tx('Local'),
+};
+const categoryOf = (p: EngineProvider): NonNullable<EngineProvider['category']> => p.category ?? (p.local ? 'local' : 'standard');
 
 /**
  * Account-wide AI provider: choose the subscription or API key and the model every Bot uses.
@@ -87,14 +92,18 @@ export function AiProviderSection() {
 
   const row = (p: EngineProvider) => {
     const isDefault = !!ai?.provider && ai.provider === p.id;
+    const category = categoryOf(p);
     const modelOptions = [
       { value: '', label: t('Choose a model…') },
-      ...p.models.map((m) => ({ value: m, label: m })),
+      ...p.models.map((m) => ({ value: m, label: m, hint: isUncensoredModel(m, p) ? t('Uncensored') : undefined })),
     ];
+    const chosen = isDefault ? (ai?.model ?? '') : '';
+    const chosenUncensored = !!chosen && isUncensoredModel(chosen, p);
     return (
       <div key={p.id} className={`ai-prov${isDefault ? ' is-default' : ''}`}>
         <div className="ai-prov__main">
           <span className="ai-prov__name">{p.name}</span>
+          <span className={`ai-prov__badge ai-prov__cat is-${category}`}>{t(CATEGORY[category])}</span>
           <span className="ai-prov__badge">{p.kind === 'subscription' ? t('Subscription') : t('API key')}</span>
           {p.connected
             ? <span className="ai-prov__state is-on">{t('Connected')}</span>
@@ -106,7 +115,8 @@ export function AiProviderSection() {
             p.models.length ? (
               <Select
                 label={t('Model for every Bot')}
-                value={isDefault ? (ai?.model ?? '') : ''}
+                value={chosen}
+                display={chosen ? `${chosen}${chosenUncensored ? ` · ${t('Uncensored')}` : ''}` : undefined}
                 options={modelOptions}
                 onChange={(v) => { if (v) void pickModel(p.id, String(v)); }}
                 disabled={busy === p.id}

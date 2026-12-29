@@ -39,7 +39,7 @@ export const TEMPLATE_LIMITS = {
   skills: 10,
   skillName: 80,
   skillDescription: 300,
-  skillBody: 20_000,
+  skillBody: 40_000,
   routines: 10,
   routineName: 80,
   routinePrompt: 20_000,

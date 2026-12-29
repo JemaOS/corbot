@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import { cdpPortFor } from './desk.js';
 import { env } from './env.js';
+import { xauthFileForDisplay } from './sandbox.js';
 import { chromeFocusTakesText, textCursorAt } from './screen-focus.js';
 
 /**
@@ -42,7 +43,11 @@ function run(cmd: string, args: string[], opts: { display?: number; timeoutMs?: 
       timeout: opts.timeoutMs ?? 8000,
       maxBuffer: 32 * 1024 * 1024,
       encoding: 'buffer',
-      env: { PATH: process.env.PATH ?? '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', HOME: process.env.HOME ?? '/root', ...(opts.display !== undefined ? { DISPLAY: `:${opts.display}` } : {}) },
+      env: {
+        PATH: process.env.PATH ?? '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+        HOME: process.env.HOME ?? '/root',
+        ...(opts.display !== undefined ? { DISPLAY: `:${opts.display}`, XAUTHORITY: xauthFileForDisplay(opts.display) } : {}),
+      },
     }, (err, stdout) => resolve({ code: err ? (typeof (err as any).code === 'number' ? (err as any).code : 1) : 0, out: stdout as unknown as Buffer }));
   });
 }
@@ -225,5 +230,9 @@ export const screens = {
   /** Where the VNC server of this screen listens. */
   vncAddress(screenId: string): { host: string; port: number } {
     return { host: '127.0.0.1', port: env.vncPortBase + displayNumberOf(screenId) };
+  },
+  /** The private Unix socket Xvnc listens on; only the app (root) can connect to it. */
+  vncSocket(screenId: string): string {
+    return `/run/corbot/rfb/X${displayNumberOf(screenId)}.sock`;
   },
 };

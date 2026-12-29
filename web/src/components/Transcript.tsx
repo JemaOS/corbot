@@ -5,7 +5,7 @@ import { BotAvatar, BotAvatarFor } from '../avatar/BotAvatar';
 import { isWaitingForYou, serverLabel, serverText } from '../lib/phrases';
 import { clock, dividerLabel, duration } from '../lib/time';
 import { fileSize } from '../lib/files';
-import { tn, tx, useT } from '../i18n';
+import { locale, tn, tx, useT } from '../i18n';
 import { api } from '../lib/api';
 import { useStore, type RowMeta } from '../store';
 import { ThinkingBlock } from './ActivityLine';
@@ -246,7 +246,14 @@ const Bubble = memo(function Bubble({ row, side, pos, meta, onReply, onJump }: {
           </div>
         )}
       </div>
-      <span className="bubble__time">{clock(row.createdAt)}</span>
+      {side === 'left' && !b.streaming && b.turnUsage ? (
+        <span className="bubble__perf">
+          <span className="bubble__speed">{new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(b.turnUsage.tokensPerSecond)} t/s</span>
+          <span className="bubble__perf-time">{clock(row.createdAt)} · {duration(b.turnUsage.durationMs)}</span>
+        </span>
+      ) : (
+        <span className="bubble__time">{clock(row.createdAt)}</span>
+      )}
       {!b.streaming && (
         <span className="bubble__more-anchor">
           <button type="button" className="bubble__more" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { const at = anchorOf(e.currentTarget); setConfirm(false); setMenu((v) => (v ? null : at)); }} aria-label={t('Message actions')} aria-expanded={!!menu}>

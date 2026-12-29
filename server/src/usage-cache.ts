@@ -20,6 +20,8 @@ export interface HermesSessionTokens {
   output: number;
   cacheRead: number;
   cacheWrite: number;
+  reasoning: number;
+  apiCalls: number;
   startedAt: number;
   model: string | null;
 }
@@ -29,6 +31,8 @@ export interface TurnCacheRecord {
   output: number;
   cacheRead: number;
   cacheWrite: number;
+  reasoning: number;
+  steps: number;
   total: number;
   source: 'hermes' | 'event';
   /** The model the engine really ran (its session's model) when the requested name was a placeholder. */
@@ -60,13 +64,15 @@ function withStateDb<T>(botId: string, fn: (con: Database.Database) => T): T | n
 export function readHermesSession(botId: string, sessionId: string): HermesSessionTokens | null {
   if (!sessionId) return null;
   return withStateDb(botId, (con) => {
-    const r = con.prepare('SELECT input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, started_at, model FROM sessions WHERE id=?').get(sessionId) as any;
+    const r = con.prepare('SELECT input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, api_call_count, started_at, model FROM sessions WHERE id=?').get(sessionId) as any;
     if (!r) return null;
     return {
       input: Number(r.input_tokens) || 0,
       output: Number(r.output_tokens) || 0,
       cacheRead: Number(r.cache_read_tokens) || 0,
       cacheWrite: Number(r.cache_write_tokens) || 0,
+      reasoning: Number(r.reasoning_tokens) || 0,
+      apiCalls: Number(r.api_call_count) || 0,
       startedAt: Number(r.started_at) || 0,
       model: typeof r.model === 'string' && r.model ? r.model : null,
     };
@@ -88,6 +94,8 @@ function readMark(botId: string, conversation: string): Mark | null {
       output: Number(r.output_tokens) || 0,
       cacheRead: Number(r.cache_read_tokens) || 0,
       cacheWrite: Number(r.cache_write_tokens) || 0,
+      reasoning: Number(r.reasoning_tokens) || 0,
+      apiCalls: Number(r.api_call_count) || 0,
       startedAt: 0,
       model: null,
     },
@@ -95,11 +103,12 @@ function readMark(botId: string, conversation: string): Mark | null {
 }
 
 function saveMark(botId: string, conversation: string, sessionId: string, t: HermesSessionTokens) {
-  db.prepare(`INSERT INTO hermes_usage_marks(bot_id, conversation, session_id, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, updated_at)
-    VALUES (?,?,?,?,?,?,?,?)
+  db.prepare(`INSERT INTO hermes_usage_marks(bot_id, conversation, session_id, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, api_call_count, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(bot_id, conversation) DO UPDATE SET session_id=excluded.session_id, input_tokens=excluded.input_tokens, output_tokens=excluded.output_tokens,
-      cache_read_tokens=excluded.cache_read_tokens, cache_write_tokens=excluded.cache_write_tokens, updated_at=excluded.updated_at`)
-    .run(botId, conversation, sessionId, t.input, t.output, t.cacheRead, t.cacheWrite, now());
+      cache_read_tokens=excluded.cache_read_tokens, cache_write_tokens=excluded.cache_write_tokens, reasoning_tokens=excluded.reasoning_tokens,
+      api_call_count=excluded.api_call_count, updated_at=excluded.updated_at`)
+    .run(botId, conversation, sessionId, t.input, t.output, t.cacheRead, t.cacheWrite, t.reasoning, t.apiCalls, now());
 }
 
 /**
@@ -116,6 +125,7 @@ export function recordTurnUsage(p: {
   eventInput: number;
   eventOutput: number;
   eventTotal: number;
+  eventReasoning?: number;
   eventModel?: string | null;
 }): TurnCacheRecord {
   const mark = readMark(p.botId, p.conversation);
@@ -128,8 +138,10 @@ export function recordTurnUsage(p: {
     const output = Math.max(0, after.output - mark.tokens.output);
     const cacheRead = Math.max(0, after.cacheRead - mark.tokens.cacheRead);
     const cacheWrite = Math.max(0, after.cacheWrite - mark.tokens.cacheWrite);
+    const reasoning = Math.max(0, after.reasoning - mark.tokens.reasoning);
+    const steps = Math.max(0, after.apiCalls - mark.tokens.apiCalls);
     if (input + output + cacheRead + cacheWrite > 0) {
-      out = { input, output, cacheRead, cacheWrite, total: input + output + cacheRead + cacheWrite, source: 'hermes', model: after.model };
+      out = { input, output, cacheRead, cacheWrite, reasoning, steps: steps || 1, total: input + output + cacheRead + cacheWrite, source: 'hermes', model: after.model };
     }
   }
   if (!out && after && !mark && after.startedAt && after.startedAt * 1000 >= p.startedAt - 2000) {
@@ -137,14 +149,15 @@ export function recordTurnUsage(p: {
     if (after.input + after.output + after.cacheRead + after.cacheWrite > 0) {
       out = {
         input: after.input, output: after.output, cacheRead: after.cacheRead, cacheWrite: after.cacheWrite,
-        total: after.input + after.output + after.cacheRead + after.cacheWrite, source: 'hermes', model: after.model,
+        reasoning: after.reasoning, steps: after.apiCalls || 1, total: after.input + after.output + after.cacheRead + after.cacheWrite, source: 'hermes', model: after.model,
       };
     }
   }
   if (!out) {
     const input = Math.max(0, Math.round(p.eventInput));
     const output = Math.max(0, Math.round(p.eventOutput));
-    out = { input, output, cacheRead: 0, cacheWrite: 0, total: Math.max(input + output, p.eventTotal || 0), source: 'event', model: after?.model ?? null };
+    const reasoning = Math.max(0, Math.round(p.eventReasoning ?? 0));
+    out = { input, output, cacheRead: 0, cacheWrite: 0, reasoning, steps: 1, total: Math.max(input + output, p.eventTotal || 0), source: 'event', model: after?.model ?? null };
   }
   // The session's real model is the one priced; a placeholder requested name ("hermes-agent") is never kept.
   if (!out.model) out.model = after?.model ?? (String(p.eventModel ?? '').trim() || null);

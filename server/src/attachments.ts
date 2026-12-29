@@ -37,7 +37,7 @@ export async function saveUpload(botId: string, rawName: string, body: ReadableS
   let final = name;
   let fd: fs.promises.FileHandle | null = null;
   for (let i = 2; !fd; i++) {
-    try { fd = await fs.promises.open(path.join(dir, final), 'wx', 0o644); }
+    try { fd = await fs.promises.open(path.join(dir, final), 'wx', 0o664); }
     catch (e: any) {
       if (e?.code !== 'EEXIST' || i > 500) throw e;
       final = `${name.slice(0, name.length - ext.length)}-${i}${ext}`;

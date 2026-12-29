@@ -19,7 +19,7 @@
    so a long Bot name shrinks (ellipsis) instead of pushing the buttons over it, and the buttons can
    never slide left over the name. */
 .chat__header > .nav-btn { grid-column: 1; }
-.chat__pill-anchor { grid-column: 2; position: relative; min-width: 0; max-width: 100%; display: flex; justify-content: center; }
+.chat__pill-anchor { grid-column: 2; position: relative; min-width: 0; max-width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .chat__header-right { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 8px; }
 .chat__pill {
   display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0;
@@ -83,6 +83,13 @@
 }
 .bubble-wrap.is-right .bubble__time { transform: translateX(4px); }
 .bubble-wrap:hover .bubble__time { opacity: 1; transform: none; }
+.bubble__perf {
+  flex-shrink: 0; display: inline-flex; align-items: baseline; gap: 6px; padding-bottom: 9px;
+  font-size: 12px; line-height: 16px; color: var(--color-text-tertiary); white-space: nowrap; user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.bubble__speed { color: var(--color-text-secondary); font-weight: 500; }
+.bubble__perf-time { color: var(--color-text-tertiary); }
 
 .bubble {
   max-width: 560px; min-width: 0; padding: 7px 12px; border-radius: var(--radius-bubble);

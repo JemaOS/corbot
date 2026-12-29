@@ -253,12 +253,21 @@ CREATE TABLE IF NOT EXISTS turn_usage (
   provider TEXT,
   input_tokens INTEGER NOT NULL DEFAULT 0,
   output_tokens INTEGER NOT NULL DEFAULT 0,
+  reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+  steps INTEGER NOT NULL DEFAULT 0,
   total_tokens INTEGER NOT NULL DEFAULT 0,
   duration_ms INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL
+  generation_ms INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  conversation INTEGER
 );
 CREATE INDEX IF NOT EXISTS turn_usage_user_created ON turn_usage(user_id, created_at);
 `);
+addColumn('turn_usage', 'conversation', 'INTEGER');
+addColumn('turn_usage', 'reasoning_tokens', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('turn_usage', 'steps', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('turn_usage', 'generation_ms', 'INTEGER NOT NULL DEFAULT 0');
+db.exec('CREATE INDEX IF NOT EXISTS turn_usage_bot_conversation ON turn_usage(bot_id, conversation, created_at)');
 
 /** The last cumulative Hermes counters seen for a conversation, to price each turn's cache hits. */
 db.exec(`
@@ -270,10 +279,14 @@ CREATE TABLE IF NOT EXISTS hermes_usage_marks (
   output_tokens INTEGER NOT NULL DEFAULT 0,
   cache_read_tokens INTEGER NOT NULL DEFAULT 0,
   cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+  reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+  api_call_count INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (bot_id, conversation)
 );
 `);
+addColumn('hermes_usage_marks', 'reasoning_tokens', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('hermes_usage_marks', 'api_call_count', 'INTEGER NOT NULL DEFAULT 0');
 
 /** Which engine speaks and listens for an account: xAI in the cloud, or the local models. */
 db.exec(`

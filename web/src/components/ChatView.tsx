@@ -16,6 +16,7 @@ import { Transcript } from './Transcript';
 import type { Row } from '@shared/types';
 import { VoiceCallBar } from './VoiceCallBar';
 import { ObserverLine } from './ObserverLine';
+import { TokenUsage } from './TokenUsage';
 
 /**
  * What the Bots are doing, shown in the thread: the tasks they are on, grouped by where each one
@@ -108,6 +109,7 @@ export function ChatView() {
             <BotAvatarFor bot={bot} size={24} />
             <span className="chat__pill-name">{displayName(bot)}</span>
           </button>
+          <TokenUsage botId={bot.id} generation={transcript?.generation} running={running} />
         </span>
         {/* Drawn on the page itself: inside the header it would pass under the sidebar on a medium screen. */}
         <AnchoredMenu

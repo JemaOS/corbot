@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { WebSocket } from 'ws';
+import { xauthFileForDisplay } from './sandbox.js';
 
 /**
  * Whether a tap on a bot's screen landed somewhere one types, so a phone opens its keyboard only then.
@@ -46,7 +47,7 @@ export function textCursorAt(display: number): Promise<boolean> {
   return new Promise((resolve) => {
     execFile('python3', ['-c', CURSOR_PROBE], {
       timeout: 3000,
-      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', DISPLAY: `:${display}` },
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', DISPLAY: `:${display}`, XAUTHORITY: xauthFileForDisplay(display) },
     }, (err, out) => resolve(!err && String(out).trim() === 'text'));
   });
 }

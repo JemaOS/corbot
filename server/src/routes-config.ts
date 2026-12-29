@@ -13,7 +13,7 @@ import { seal, syncVaultFiles } from './vault.js';
 import { computerState, readyScreen, resetBotScreen } from './computer.js';
 import { box } from './box.js';
 import { openTerminal } from './desk.js';
-import { accountAi, configProvider, engineHome, engineInfo, engineKind, forgetEngineOptions, restartEngine, setAccountAi, setProviderKey, setProviderUrl, stopOwnScreen } from './engine.js';
+import { accountAi, configProvider, engineBin, engineHome, engineInfo, engineKind, forgetEngineOptions, restartEngine, setAccountAi, setProviderKey, setProviderUrl, stopOwnScreen } from './engine.js';
 import { accountMemory, setAccountMemory, writeMemoryConfig } from './memory-settings.js';
 import { finishNavigationWatch, startNavigationWatch, stopNavigationWatch } from './navigation-learn.js';
 import { cancelProviderLogin, providerLoginInput, providerLoginState, startProviderLogin } from './engine-login.js';
@@ -45,7 +45,7 @@ const ownBot = (userId: string, id: string) => {
 };
 
 /** Bumped when the ready-made set gains skills: every account then receives the new ones. */
-const BEST_OF_VERSION = 3;
+const BEST_OF_VERSION = 5;
 
 const toSkill = (s: any): Skill => ({ id: s.id, botId: s.bot_id, name: s.name, description: s.description ?? '', body: s.body, createdAt: s.created_at, updatedAt: s.updated_at ?? s.created_at });
 const listSkills = (botId: string) => (db.prepare('SELECT * FROM skills WHERE bot_id=? ORDER BY created_at ASC').all(botId) as any[]).map(toSkill);
@@ -78,7 +78,7 @@ function cleanSkill(p: any, partial = false): { name?: string; description?: str
   if (p.body !== undefined || !partial) {
     const body = String(p.body ?? '').trim();
     if (!body) return 'Write the steps for this skill';
-    out.body = body.slice(0, 20_000);
+    out.body = body.slice(0, 40_000);
   }
   if (p.description !== undefined) out.description = String(p.description).trim().slice(0, 300);
   return out;
@@ -109,7 +109,18 @@ function parseSkillDoc(text: string): { name: string; description: string; body:
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text.trim());
   const meta = m?.[1] ?? '';
   const body = (m?.[2] ?? text).trim();
-  const field = (k: string) => (new RegExp(`^${k}:\\s*(.+)$`, 'im').exec(meta)?.[1] ?? '').trim().replace(/^["']|["']$/g, '');
+  const field = (k: string) => {
+    const lines = meta.split(/\r?\n/);
+    const start = lines.findIndex((l) => new RegExp(`^${k}:\\s*`, 'im').test(l));
+    if (start < 0) return '';
+    let value = lines[start].replace(new RegExp(`^${k}:\\s*`, 'im'), '').trim();
+    if (/^[>|][+-]?$/.test(value)) {
+      const parts: string[] = [];
+      for (let i = start + 1; i < lines.length && /^[ \t]+\S/.test(lines[i]); i++) parts.push(lines[i].trim());
+      value = parts.join(' ');
+    }
+    return value.replace(/^["']|["']$/g, '').trim();
+  };
   return { name: field('name'), description: field('description'), body };
 }
 
@@ -123,7 +134,7 @@ configApi.get('/skills/library', async (c) => {
     for (const s of await bestOf().catch(() => [])) {
       if (db.prepare('SELECT 1 FROM skill_library WHERE user_id=? AND lower(name)=lower(?)').get(userId, s.name)) continue;
       db.prepare("INSERT INTO skill_library(id,user_id,name,description,body,source,created_at,updated_at) VALUES (?,?,?,?,?,'best-of',?,?)")
-        .run(newId('lib'), userId, s.name.slice(0, 80), s.description.slice(0, 300), s.body.slice(0, 20_000), now(), now());
+        .run(newId('lib'), userId, s.name.slice(0, 80), s.description.slice(0, 300), s.body.slice(0, 40_000), now(), now());
     }
     db.prepare('INSERT INTO best_of_imports(user_id,version) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET version=excluded.version').run(userId, BEST_OF_VERSION);
   }
@@ -184,7 +195,7 @@ configApi.post('/skills/library/import', async (c) => {
   try {
     const res = await fetch(raw, { headers: { accept: 'text/plain' } });
     if (!res.ok) return c.json({ error: `GitHub answered ${res.status}.` }, 400);
-    text = (await res.text()).slice(0, 60_000);
+    text = (await res.text()).slice(0, 80_000);
   } catch (e: any) {
     return c.json({ error: `That link could not be read: ${e?.message ?? e}` }, 400);
   }
@@ -192,7 +203,7 @@ configApi.post('/skills/library/import', async (c) => {
   if (!name || !body) return c.json({ error: 'That file has no name or no steps.' }, 400);
   if (db.prepare('SELECT 1 FROM skill_library WHERE user_id=? AND lower(name)=lower(?)').get(userId, name.slice(0, 80))) return c.json({ error: `A skill named "${name.slice(0, 80)}" is already in your library.` }, 409);
   const id = newId('lib');
-  db.prepare("INSERT INTO skill_library(id,user_id,name,description,body,source,created_at,updated_at) VALUES (?,?,?,?,?,'github',?,?)").run(id, userId, name.slice(0, 80), description.slice(0, 300), body.slice(0, 20_000), now(), now());
+  db.prepare("INSERT INTO skill_library(id,user_id,name,description,body,source,created_at,updated_at) VALUES (?,?,?,?,?,'github',?,?)").run(id, userId, name.slice(0, 80), description.slice(0, 300), body.slice(0, 40_000), now(), now());
   return c.json({ skill: toLibSkill(db.prepare('SELECT * FROM skill_library WHERE id=?').get(id)) });
 });
 
@@ -452,7 +463,7 @@ configApi.post('/bots/:id/engine/login', async (c) => {
   if (!home) return c.json({ error: 'This bot has no agent.' }, 409);
   const { provider } = await c.req.json<{ provider?: string }>().catch(() => ({} as { provider?: string }));
   if (provider !== undefined && !/^[a-z0-9][a-z0-9._-]{0,40}$/.test(provider)) return c.json({ error: 'bad provider' }, 400);
-  const hermes = `HERMES_HOME=${box.quote(home)} ${box.quote(env.hermesBin)}`;
+  const hermes = `HERMES_HOME=${box.quote(home)} ${box.quote(engineBin(b.id))}`;
   // Claude subscriptions sign in with OAuth; without the flag Hermes asks for an API key.
   const cmd = !provider ? `${hermes} model` : `${hermes} auth add ${provider}${provider === 'anthropic' ? ' --type oauth' : ''}`;
   try {

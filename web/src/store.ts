@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Bot, ComputerState, LiveState, Routine, Row, RowReaction, ServerEvent, User } from '@shared/types';
+import type { Bot, ComputerState, ConversationUsage, LiveState, Routine, Row, RowReaction, ServerEvent, User } from '@shared/types';
 import { api, onSessionLost, type Client, type Thread } from './lib/api';
 import { OVERLAY_DETAILS } from './lib/responsive';
 import { forgetClientView } from './lib/clientView';
@@ -27,6 +27,8 @@ interface State {
 
   bots: Bot[];
   live: Record<string, LiveState>;
+  /** Token usage of the open conversation, per Bot. */
+  usage: Record<string, ConversationUsage>;
   selectedBotId: string | null;
   transcripts: Record<string, Transcript>;
   /** The conversations of each Bot, newest generation first. */
@@ -66,6 +68,8 @@ interface State {
   loadBots(): Promise<void>;
   selectBot(id: string): void;
   loadRows(id: string): Promise<void>;
+  /** Fetch the token usage of a Bot's current (or given) conversation. */
+  loadUsage(id: string, generation?: number): Promise<void>;
   /** Fetch the page of messages just before the oldest one held (long conversations are paged). */
   loadOlderRows(id: string): Promise<void>;
   loadRowMeta(id: string): Promise<void>;
@@ -107,6 +111,7 @@ export const useStore = create<State>((set, get) => ({
   teaching: null,
   bots: [],
   live: {},
+  usage: {},
   selectedBotId: lsGet(LS_SELECTED),
   transcripts: {},
   threads: {},
@@ -241,6 +246,11 @@ export const useStore = create<State>((set, get) => ({
     await get().loadThreads(id);
   },
 
+  async loadUsage(id, generation) {
+    const u = await api.conversationUsage(id, generation);
+    set((s) => ({ usage: { ...s.usage, [id]: u } }));
+  },
+
   async loadRoutines(id) {
     const { routines } = await api.routines(id);
     set((s) => ({ routines: { ...s.routines, [id]: routines } }));
@@ -281,9 +291,15 @@ export const useStore = create<State>((set, get) => ({
       case 'rows':
         s.upsertRows(ev.botId, ev.generation, ev.rows);
         return;
-      case 'cleared':
-        set((st) => ({ transcripts: { ...st.transcripts, [ev.botId]: { generation: ev.generation, bySeq: {}, loaded: true, hasMore: false, loadingOlder: false } } }));
+      case 'cleared': {
+        const usage = { ...s.usage };
+        delete usage[ev.botId];
+        set((st) => ({ transcripts: { ...st.transcripts, [ev.botId]: { generation: ev.generation, bySeq: {}, loaded: true, hasMore: false, loadingOlder: false } }, usage }));
         get().loadThreads(ev.botId).catch(console.error);
+        return;
+      }
+      case 'usage':
+        set((s) => ({ usage: { ...s.usage, [ev.botId]: ev.usage } }));
         return;
       case 'row-meta': {
         const meta = { reactions: ev.reactions, pinned: ev.pinned };

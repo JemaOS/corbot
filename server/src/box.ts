@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { xauthFileForDisplay } from './sandbox.js';
 
 /**
  * The box: the computer every bot works on, which is the machine this server runs on. Commands go
@@ -9,17 +10,18 @@ import path from 'node:path';
 
 export interface BashResult { output: string; exit_code: number }
 
-/** Screen id -> X display. The default screen is :99, "screen-100" is :100. */
-export const displayFor = (screenId?: string | null) => (!screenId || screenId === 'default' ? ':99' : `:${screenId.replace('screen-', '')}`);
+/** Screen id -> X display. The default screen is :99, "screen-100" is :100; no screen means no display. */
+export const displayFor = (screenId?: string | null) => (!screenId ? '' : screenId === 'default' ? ':99' : `:${screenId.replace('screen-', '')}`);
 
-/** Only what a desktop command needs; none of this server's secrets. */
+/** Only what a desktop command needs; none of this server's secrets. A command with no screen gets no DISPLAY. */
 function shellEnv(screenId?: string | null): NodeJS.ProcessEnv {
+  const display = displayFor(screenId);
   return {
     PATH: process.env.PATH ?? '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
     HOME: process.env.HOME ?? '/root',
     USER: process.env.USER ?? 'root',
     LANG: process.env.LANG ?? 'C.UTF-8',
-    DISPLAY: displayFor(screenId),
+    ...(display ? { DISPLAY: display, XAUTHORITY: xauthFileForDisplay(Number(display.slice(1))) } : {}),
   };
 }
 

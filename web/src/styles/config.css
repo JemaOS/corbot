@@ -889,6 +889,9 @@
 .ai-prov__name { font-size: 14px; font-weight: 500; color: var(--color-text-primary); }
 .ai-prov__badge, .ai-prov__state { font-size: 11px; line-height: 16px; padding: 1px 7px; border-radius: var(--radius-full); background: var(--color-bg-tertiary); color: var(--color-text-secondary); white-space: nowrap; }
 .ai-prov__state.is-on { color: var(--color-success); background: var(--color-success-bg); }
+.ai-prov__cat.is-mixed { color: var(--color-bot-orange); background: color-mix(in srgb, var(--color-bot-orange) 12%, transparent); }
+.ai-prov__cat.is-uncensored { color: var(--color-danger-text); background: var(--color-danger-bg); }
+.ai-prov__cat.is-local { color: var(--color-text-secondary); background: var(--color-bg-tertiary); }
 .ai-prov__default { font-size: 11px; line-height: 16px; color: var(--color-text-secondary); white-space: nowrap; }
 .ai-prov__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ai-prov__actions .mini-select { max-width: 280px; }

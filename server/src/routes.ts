@@ -17,7 +17,7 @@ import { adminBot, audit, auditOf, canAdmin, guestAccount, hashToken, isGuest, o
 import { enqueue, interrupt, resolveApproval, stopEverything } from './agent/loop.js';
 import { resetLibrary } from './backup.js';
 import { pilotAvailable, pilotRunning, runPilotTask, stopPilot, type PilotMode } from './pilot/freefall.js';
-import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, resetBotScreen, suspendComputer, screensFor, stopComputer } from './computer.js';
+import { assertScreenBelongsToBot, assertScreenOwned, botScreenRow, computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, resetBotScreen, ScreenAccessError, suspendComputer, screensFor, stopComputer } from './computer.js';
 import { assignEngine, engineInfo, parkEngine, provisionEngine, removeEngine, syncPersona } from './engine.js';
 import { deleteMemory, listMemories, memoryBot } from './engine-memory.js';
 import { screens, INPUT_KEYS, type ScreenInput } from './screens.js';
@@ -39,6 +39,7 @@ import { LIB_ROOT } from './library.js';
 import { TEMPLATES, createWorkflow, deleteWorkflow, listWorkflows, runWorkflow, type StepSpec, exportWorkflow, getWorkflow, restoreVersion, retryRun, runsOf, stopRun, updateWorkflow, versionsOf } from './workflows.js';
 import { registerChat } from './chat.js';
 import { newConversation, registerThreads } from './threads.js';
+import { conversationUsage } from './conversation-usage.js';
 import { registerBotSettings } from './bot-settings.js';
 import { registerRoutines } from './routine-routes.js';
 import { accessRules, createHook, deleteHook, listHooks, setAccess } from './app-access.js';
@@ -990,6 +991,14 @@ async function maybeWelcome(b: { id: string; kind?: string; is_primary?: number;
   enqueue(b.id, { type: 'system', text: WELCOME });
 }
 
+api.get('/bots/:id/usage', (c) => {
+  const b = usableBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const wanted = Number(c.req.query('conversation'));
+  const conversation = Number.isInteger(wanted) && wanted > 0 ? wanted : b.generation;
+  return c.json(conversationUsage(b.id, conversation));
+});
+
 api.get('/bots/:id/rows', async (c) => {
   const b = usableBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
@@ -1246,10 +1255,11 @@ api.get('/bots/:id/screenshot', async (c) => {
   const user = c.get('user');
   const b = usableBot(user.id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
-  const scr = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(b.id) as any;
+  const scr = botScreenRow(b.user_id, b.id);
   // The screen belongs to the owner's computer, whoever is watching.
   if (computerState(b.user_id).status !== 'running' || !scr) return c.body(null, 204);
   try {
+    assertScreenOwned(b.user_id, b.id, scr.screen_id);
     const s = await screens.screenshot(scr.screen_id);
     return c.body(new Uint8Array(s.data), 200, { 'Content-Type': s.mime, 'Cache-Control': 'no-store' });
   } catch {
@@ -1267,7 +1277,7 @@ api.post('/bots/:id/input', async (c) => {
   const user = c.get('user');
   const b = ownBot(user.id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
-  const scr = db.prepare('SELECT screen_id, width, height FROM screens WHERE bot_id=?').get(b.id) as any;
+  const scr = botScreenRow(user.id, b.id);
   if (computerState(user.id).status !== 'running' || !scr) return c.json({ error: 'The screen is not open.' }, 409);
   const body = (await c.req.json().catch(() => null)) as any;
   const w = Number(scr.width) || 1440;
@@ -1288,14 +1298,17 @@ api.post('/bots/:id/input', async (c) => {
   teachRecord(b.id, body);
   void noteTeachWindow(b.id, scr.screen_id);
   const prev = inputQueues.get(b.id) ?? Promise.resolve();
-  const next = prev.catch(() => {}).then(() => screens.input(scr.screen_id, action));
+  const next = prev.catch(() => {}).then(() => {
+    assertScreenOwned(user.id, b.id, scr.screen_id);
+    return screens.input(scr.screen_id, action);
+  });
   inputQueues.set(b.id, next);
   try {
     const done = await next;
     // For a tap: whether the spot takes text, so the phone opens its keyboard only where one types.
     return c.json({ ok: true, ...(done.keyboard !== undefined ? { keyboard: done.keyboard } : {}) });
   } catch (e: any) {
-    return c.json({ error: String(e?.message ?? e) }, 500);
+    return c.json({ error: String(e?.message ?? e) }, e instanceof ScreenAccessError ? 403 : 500);
   } finally {
     if (inputQueues.get(b.id) === next) inputQueues.delete(b.id);
   }
@@ -1310,6 +1323,7 @@ async function noteTeachWindow(botId: string, screenId: string) {
   const at = Date.now();
   if (at - (windowNotedAt.get(botId) ?? 0) < 400) return;
   windowNotedAt.set(botId, at);
+  try { assertScreenBelongsToBot(botId, screenId); } catch { return; }
   const title = await screens.activeWindow(screenId).catch(() => '');
   if (title) teachWindow(botId, title);
 }
@@ -1318,6 +1332,7 @@ async function noteTeachWindow(botId: string, screenId: string) {
 async function teachPicture(botId: string): Promise<string | undefined> {
   const scr = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(botId) as any;
   if (!scr) return undefined;
+  assertScreenBelongsToBot(botId, scr.screen_id);
   const shot = await screens.screenshot(scr.screen_id);
   const dir = path.join(LIB_ROOT, botId, 'uploads');
   await fs.mkdir(dir, { recursive: true });
@@ -1338,7 +1353,7 @@ api.post('/bots/:id/teach/record', async (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));
   if (!b) return c.json({ error: 'not found' }, 404);
   teachRecord(b.id, await c.req.json().catch(() => null));
-  const scr = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(b.id) as any;
+  const scr = botScreenRow(c.get('user').id, b.id);
   if (scr) void noteTeachWindow(b.id, scr.screen_id);
   return c.json({ ok: true });
 });

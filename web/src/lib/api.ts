@@ -1,4 +1,4 @@
-import type { AgentTemplate, AgentTemplateSummary, Attachment, Bot, ComputerState, LiveState, Routine, Row, Toolkit, User, Task, RowReaction } from '@shared/types';
+import type { AgentTemplate, AgentTemplateSummary, Attachment, Bot, ComputerState, ConversationUsage, LiveState, Routine, Row, Toolkit, User, Task, RowReaction } from '@shared/types';
 
 export interface RowMeta { reactions: RowReaction[]; pinned: boolean }
 /** One conversation of a Bot: a generation of its rows, with what is known about it. */
@@ -155,6 +155,7 @@ export const api = {
   mailSend: (p: { to: string; subject?: string; body: string; threadId?: string }) => req<{ ok: true }>('POST', '/mail/send', p),
   mailMarkRead: (id: string, threadId: string) => req<{ ok: true }>('POST', `/mail/messages/${encodeURIComponent(id)}/read`, { threadId }),
   usage: (days: number, botId?: string) => req<UsageReport>('GET', `/usage?days=${days}${botId ? `&botId=${encodeURIComponent(botId)}` : ''}`),
+  conversationUsage: (botId: string, conversation?: number) => req<ConversationUsage>('GET', `/bots/${encodeURIComponent(botId)}/usage${conversation !== undefined ? `?conversation=${conversation}` : ''}`),
   workflows: () => req<{ workflows: Workflow[]; templates: WorkflowTemplate[] }>('GET', '/workflows'),
   createWorkflow: (input: { templateId?: string; name?: string; description?: string; steps?: { kind: string; prompt: string }[]; botId?: string }) => req<{ id: string }>('POST', '/workflows', input),
   deleteWorkflow: (id: string) => req<{ ok: true }>('DELETE', `/workflows/${id}`),

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Bot, EngineInfo, EngineProvider } from '@shared/types';
 import { configApi } from '../lib/configApi';
+import { isUncensoredModel } from '../lib/models';
 import { tn, tx, useT } from '../i18n';
 import { useStore } from '../store';
 import { Icon } from './Icon';
@@ -8,7 +9,11 @@ import { Select } from './Select';
 import { ProviderLoginModal } from './modals/ProviderLoginModal';
 
 const KIND: Record<EngineProvider['kind'], string> = { subscription: tx('Subscription'), api_key: tx('API key') };
+const CATEGORY: Record<NonNullable<EngineProvider['category']>, string> = {
+  standard: tx('Standard'), mixed: tx('Mixed'), uncensored: tx('Uncensored'), local: tx('Local'),
+};
 const STATUS: Record<EngineInfo['status'], string> = { ready: tx('ready'), starting: tx('starting'), stopped: tx('stopped'), error: tx('error') };
+const categoryOf = (p: EngineProvider): NonNullable<EngineProvider['category']> => p.category ?? (p.local ? 'local' : 'standard');
 
 /** Connected providers first; otherwise the server's order. */
 function sortProviders(list: EngineProvider[]): EngineProvider[] {
@@ -41,6 +46,7 @@ export function EngineSettings({ bot }: { bot: Bot }) {
   const [busy, setBusy] = useState<'save' | 'restart' | 'screen' | 'key' | 'url' | null>(null);
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
+  const [onlyUncensored, setOnlyUncensored] = useState(false);
   const [apiKey, setApiKey] = useState('');
   const [url, setUrl] = useState('');
   const [editKey, setEditKey] = useState(false);
@@ -66,7 +72,7 @@ export function EngineSettings({ bot }: { bot: Bot }) {
     return () => { alive = false; };
   }, [botId, apply]);
 
-  useEffect(() => { dirty.current = false; setEngine(null); setNote(null); setLogin(null); setPicking(false); setQuery(''); setApiKey(''); setUrl(''); setEditKey(false); return load(); }, [load]);
+  useEffect(() => { dirty.current = false; setEngine(null); setNote(null); setLogin(null); setPicking(false); setQuery(''); setOnlyUncensored(false); setApiKey(''); setUrl(''); setEditKey(false); return load(); }, [load]);
 
   // The agent takes a moment to come up after a change or a restart.
   const starting = engine?.status === 'starting';
@@ -93,8 +99,12 @@ export function EngineSettings({ bot }: { bot: Bot }) {
 
   const providers = sortProviders(engine.providers ?? []);
   const selected = providers.find((p) => p.id === provider) ?? null;
+  const category = selected ? categoryOf(selected) : null;
   const models = selected?.models ?? [];
   const found = matching(models, query);
+  const hasUncensored = models.some((m) => isUncensoredModel(m, selected));
+  const visible = onlyUncensored && hasUncensored ? found.filter((m) => isUncensoredModel(m, selected)) : found;
+  const currentUncensored = !!model.trim() && isUncensoredModel(model.trim(), selected);
   // A provider connected with a key shows the key field until it is connected, and again on request.
   const keyProvider = selected && selected.kind === 'api_key' && selected.keyEnv ? selected : null;
   const askKey = !!keyProvider && (!keyProvider.connected || editKey);
@@ -114,7 +124,7 @@ export function EngineSettings({ bot }: { bot: Bot }) {
   };
 
   const pickProvider = (id: string) => {
-    dirty.current = true; setNote(null); setProvider(id); setQuery(''); setApiKey(''); setUrl(''); setEditKey(false);
+    dirty.current = true; setNote(null); setProvider(id); setQuery(''); setOnlyUncensored(false); setApiKey(''); setUrl(''); setEditKey(false);
     const next = providers.find((p) => p.id === id);
     // A model from another provider will not work here: start from this provider's first one, and
     // from nothing when it lists none, rather than keeping a model that belongs to the previous one.
@@ -174,13 +184,21 @@ export function EngineSettings({ bot }: { bot: Bot }) {
         <Select
           label={t('Provider')} className="mini-select engine__select" value={provider} onChange={pickProvider}
           display={selected?.name ?? (provider || t('Default'))}
-          options={providers.map((p) => ({ value: p.id, label: p.name, hint: t(KIND[p.kind]), group: p.connected ? t('Connected') : t('Not connected') }))}
+          options={providers.map((p) => {
+            const cat = categoryOf(p);
+            return {
+              value: p.id, label: p.name,
+              hint: cat === 'standard' ? t(KIND[p.kind]) : `${t(KIND[p.kind])} · ${t(CATEGORY[cat])}`,
+              group: p.connected ? t('Connected') : t('Not connected'),
+            };
+          })}
         />
       </div>
       {selected && (
         <div className={`engine__conn${selected.connected ? ' is-on' : ''}`}>
           <i aria-hidden />
           <span>{selected.connected ? t('Connected') : t('Not connected')} · {t(KIND[selected.kind])}</span>
+          {category && <span className={`ai-prov__badge ai-prov__cat is-${category}`}>{t(CATEGORY[category])}</span>}
           {keyProvider?.connected && !editKey && <button type="button" className="link-btn link-btn--small engine__conn-btn" onClick={() => { setEditKey(true); setNote(null); }}>{t('Change key')}</button>}
         </div>
       )}
@@ -250,6 +268,11 @@ export function EngineSettings({ bot }: { bot: Bot }) {
           onKeyDown={(e) => { if (e.key === 'Enter') save(); }}
         />
       </div>
+      {currentUncensored && (
+        <div className="engine__model-note">
+          <span className="model-tag is-uncensored">{t('Uncensored')}</span>
+        </div>
+      )}
       {models.length > 0 && (
         <div className="engine__models">
           <button type="button" className="link-btn link-btn--small" aria-expanded={picking} aria-controls={listId} onClick={() => { setPicking(!picking); setQuery(''); }}>
@@ -260,19 +283,28 @@ export function EngineSettings({ bot }: { bot: Bot }) {
               <input
                 className="engine__model engine__search" type="search" value={query} autoFocus spellCheck={false} autoComplete="off"
                 placeholder={t('Search models')} aria-label={t('Search models')} onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && found.length) { e.preventDefault(); pickModel(found[0]); } else if (e.key === 'Escape') setPicking(false); }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && visible.length) { e.preventDefault(); pickModel(visible[0]); } else if (e.key === 'Escape') setPicking(false); }}
               />
+              {hasUncensored && (
+                <div className="engine__filter" role="group" aria-label={t('Uncensored')}>
+                  <button type="button" className={`engine__filter-btn${onlyUncensored ? '' : ' is-on'}`} aria-pressed={!onlyUncensored} onClick={() => setOnlyUncensored(false)}>{t('All')}</button>
+                  <button type="button" className={`engine__filter-btn${onlyUncensored ? ' is-on' : ''}`} aria-pressed={onlyUncensored} onClick={() => setOnlyUncensored(true)}>{t('Uncensored')}</button>
+                </div>
+              )}
               <ul className="engine__list" role="listbox" aria-label={t('Model')}>
-                {found.slice(0, SHOWN).map((m) => (
+                {visible.slice(0, SHOWN).map((m) => (
                   <li key={m} role="option" aria-selected={m === model.trim()}>
-                    <button type="button" className={`engine__option${m === model.trim() ? ' is-current' : ''}`} onClick={() => pickModel(m)} title={m}>{m}</button>
+                    <button type="button" className={`engine__option${m === model.trim() ? ' is-current' : ''}`} onClick={() => pickModel(m)} title={m}>
+                      <span className="engine__option-id">{m}</span>
+                      {isUncensoredModel(m, selected) && <span className="model-tag is-uncensored">{t('Uncensored')}</span>}
+                    </button>
                   </li>
                 ))}
               </ul>
               <div className="engine__count">
-                {found.length === 0 ? t('No model matches. You can still type a model id above.')
-                  : found.length > SHOWN ? t('Showing {shown} of {n}. Type to narrow the list.', { shown: SHOWN, n: found.length })
-                    : tn('{n} model', '{n} models', found.length)}
+                {visible.length === 0 ? t('No model matches. You can still type a model id above.')
+                  : visible.length > SHOWN ? t('Showing {shown} of {n}. Type to narrow the list.', { shown: SHOWN, n: visible.length })
+                    : tn('{n} model', '{n} models', visible.length)}
               </div>
             </div>
           )}

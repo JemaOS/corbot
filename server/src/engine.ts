@@ -5,11 +5,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import { displayFor } from './box.js';
-import { cdpUrlFor, screenFor } from './computer.js';
+import { cdpUrlFor, screenFor, setBotScreenChangeHook } from './computer.js';
 import { db } from './db.js';
 import { env } from './env.js';
 import { accountMemory, applyMemoryToConfig } from './memory-settings.js';
-import type { EngineInfo, EngineProvider } from './types.js';
+import { addUserToTeamGroup, botOsUser, ensureBotDir, ensureBotUser, ensureTeamDir, ensureTeamGroup, ownFile, primaryOsUser, xauthFileForDisplay } from './sandbox.js';
+import type { EngineInfo, EngineProvider, ProviderCategory } from './types.js';
 
 /**
  * Every bot is run by a Hermes agent.
@@ -24,6 +25,15 @@ import type { EngineInfo, EngineProvider } from './types.js';
 
 export type EngineKind = 'primary' | 'managed';
 export interface Engine { kind: EngineKind; url: string; key: string; home: string }
+
+/** Managed Bots use the shared Hermes launcher; their own HERMES_HOME supplies the dependency state. */
+function hermesBinFor(_kind: EngineKind | null): string {
+  return env.hermesBin;
+}
+
+export function engineBin(_botId: string): string {
+  return env.hermesBin;
+}
 
 const botRow = (botId: string) => db.prepare('SELECT * FROM bots WHERE id=?').get(botId) as any;
 
@@ -48,10 +58,21 @@ function readYaml(file: string): any {
   try { return YAML.parse(fs.readFileSync(file, 'utf8')) ?? {}; } catch { return {}; }
 }
 
+/** Give a file in an engine home to the account that runs that engine (root keeps full access). */
+function ownEngineFile(home: string, file: string) {
+  const absHome = path.resolve(home);
+  if (absHome === path.resolve(env.hermesHome)) { ownFile(file, primaryOsUser()); return; }
+  if (absHome.startsWith(path.resolve(env.enginesDir) + path.sep)) {
+    const botId = path.basename(absHome);
+    ownFile(file, botOsUser(botId) ?? ensureBotUser(botId, absHome));
+  }
+}
+
 function writePrivate(file: string, content: string) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, content, { mode: 0o600 });
   fs.chmodSync(file, 0o600);
+  ownEngineFile(path.dirname(file), file);
 }
 
 // ---------- identity ----------
@@ -114,6 +135,10 @@ const SHARED_ENV = [
   'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENROUTER_API_KEY', 'KILOCODE_API_KEY', 'XAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'NOUS_API_KEY',
   'DEEPSEEK_API_KEY', 'GLM_API_KEY', 'DASHSCOPE_API_KEY', 'KIMI_API_KEY', 'KIMI_CN_API_KEY', 'XIAOMI_API_KEY', 'TOKENHUB_API_KEY', 'TOKENPLAN_API_KEY',
   'MINIMAX_API_KEY', 'MINIMAX_CN_API_KEY', 'MISTRAL_API_KEY', 'STEPFUN_API_KEY', 'NVIDIA_API_KEY', 'HF_TOKEN', 'FIREWORKS_API_KEY', 'DEEPINFRA_API_KEY',
+  'NANOGPT_API_KEY', 'VENICE_API_KEY', 'FEATHERLESS_API_KEY', 'ARLIAI_API_KEY', 'INFERMATIC_API_KEY', 'ABLIT_KEY', 'UNCENSOREDLLM_API_KEY',
+  'ORCAROUTER_API_KEY', 'NEARAI_API_KEY', 'CHUTES_API_KEY', 'ABLITERATEDLLM_API_KEY', 'UNCENSURED_API_KEY', 'UNRESTRICTED_API_KEY', 'REFUSELESS_API_KEY',
+  'GROQ_API_KEY', 'TOGETHER_API_KEY', 'CEREBRAS_API_KEY', 'SAMBANOVA_API_KEY', 'PERPLEXITY_API_KEY', 'COHERE_API_KEY', 'REQUESTY_API_KEY', 'AIMLAPI_API_KEY',
+  'HYPERBOLIC_API_KEY', 'LAMBDA_API_KEY', 'SILICONFLOW_API_KEY', 'BASETEN_API_KEY', 'QIANFAN_API_KEY', 'ARK_API_KEY',
   'FIRECRAWL_API_KEY', 'TAVILY_API_KEY', 'EXA_API_KEY', 'PARALLEL_API_KEY',
 ];
 
@@ -138,6 +163,7 @@ export function syncPersona(botId: string) {
   const home = homeFor(botId);
   if (!fs.existsSync(home)) return;
   fs.writeFileSync(path.join(home, 'SOUL.md'), soul(b));
+  ownEngineFile(home, path.join(home, 'SOUL.md'));
 }
 
 function extraMcpServers(): Record<string, any> {
@@ -184,9 +210,12 @@ function dropPlaceholderProviders(home: string) {
 async function writeHome(botId: string): Promise<{ home: string; key: string; display: string | null }> {
   const b = botRow(botId);
   const home = homeFor(botId);
-  fs.mkdirSync(path.join(home, 'logs'), { recursive: true });
-  fs.mkdirSync(path.join(home, 'locks'), { recursive: true });
-  fs.chmodSync(home, 0o700);
+  const osUser = ensureBotUser(botId, home);
+  const team = ensureTeamGroup(b.user_id);
+  if (osUser && team) addUserToTeamGroup(osUser, team);
+  ensureBotDir(home, osUser);
+  ensureBotDir(path.join(home, 'logs'), osUser);
+  ensureBotDir(path.join(home, 'locks'), osUser);
 
   // Its screen decides which display and which Chrome it drives.
   let display: string | null = null;
@@ -199,8 +228,21 @@ async function writeHome(botId: string): Promise<{ home: string; key: string; di
     console.warn(`[engine] no screen for ${b.name} yet: ${e?.message ?? e}`);
   }
 
+  if (display) {
+    const n = Number(display.slice(1));
+    const src = xauthFileForDisplay(n);
+    if (fs.existsSync(src)) {
+      const dst = path.join(home, '.Xauthority');
+      try {
+        fs.copyFileSync(src, dst);
+        fs.chmodSync(dst, 0o600);
+        ownFile(dst, osUser);
+      } catch (e: any) { console.warn(`[engine] ${b.name}: could not copy its Xauthority: ${e?.message ?? e}`); }
+    }
+  }
+
   const cwd = `/root/corbot/files/${botId}`;
-  fs.mkdirSync(cwd, { recursive: true });
+  ensureTeamDir(cwd, osUser, team, { recursive: true });
 
   const cfgFile = path.join(home, 'config.yaml');
   const fresh = !fs.existsSync(cfgFile);
@@ -221,7 +263,10 @@ async function writeHome(botId: string): Promise<{ home: string; key: string; di
   };
   writePrivate(cfgFile, YAML.stringify(cfg));
 
-  if (!fs.existsSync(path.join(home, 'SOUL.md'))) fs.writeFileSync(path.join(home, 'SOUL.md'), soul(b));
+  if (!fs.existsSync(path.join(home, 'SOUL.md'))) {
+    fs.writeFileSync(path.join(home, 'SOUL.md'), soul(b));
+    ownEngineFile(home, path.join(home, 'SOUL.md'));
+  }
 
   // Subscription sign-ins live in auth.json. Start from the primary agent's; later sign-ins are this bot's own.
   const auth = path.join(home, 'auth.json');
@@ -260,6 +305,16 @@ async function keyAccepted(url: string, key: string): Promise<boolean> {
     const r = await fetch(`${url}/v1/models`, { headers: key ? { Authorization: `Bearer ${key}` } : {}, signal: AbortSignal.timeout(4000) });
     return r.ok;
   } catch { return false; }
+}
+
+/** The DISPLAY a running gateway was started with, or null when it has none. */
+function gatewayDisplay(pid: number | null): string | null {
+  if (!pid) return null;
+  try {
+    const raw = fs.readFileSync(`/proc/${pid}/environ`, 'utf8');
+    const item = raw.split('\0').find((x) => x.startsWith('DISPLAY='));
+    return item ? item.slice('DISPLAY='.length) : null;
+  } catch { return null; }
 }
 
 /** The gateway's pid, but only if the pid file belongs to this home and the process is alive. */
@@ -342,8 +397,15 @@ async function startGateway(botId: string): Promise<void> {
   if (!b.engine_port) db.prepare('UPDATE bots SET engine_port=? WHERE id=?').run(freePort(), botId);
   const url = managedUrl(botId);
 
-  // A gateway from an earlier run of this server is still good: use it as it is.
-  if ((await healthy(url)) && managedKey(botId) && (await keyAccepted(url, managedKey(botId)))) return;
+  // A gateway from an earlier run of this server is still good only if it watches the Bot's current
+  // screen: after a screen move or repair, a gateway left on the old display would drive someone else's.
+  const expectedDisplay = await screenFor(b.user_id, botId).then((s) => displayFor(s.screenId)).catch(() => null);
+  if ((await healthy(url)) && managedKey(botId) && (await keyAccepted(url, managedKey(botId)))) {
+    const pid = gatewayPid(homeFor(botId));
+    if (!expectedDisplay || gatewayDisplay(pid) === expectedDisplay) return;
+    console.warn(`[engine] ${b.name}: gateway watches ${gatewayDisplay(pid) ?? 'no display'}, expected ${expectedDisplay}; restarting it`);
+    await stopGateway(botId);
+  }
   if (await healthy(url)) {
     if (gatewayPid(homeFor(botId))) await stopGateway(botId);
     else throw new Error(`Port ${botRow(botId).engine_port} is taken by something else.`);
@@ -352,29 +414,52 @@ async function startGateway(botId: string): Promise<void> {
   const { home, key, display } = await writeHome(botId);
   keys.set(botId, key);
   if (gatewayPid(home)) await stopGateway(botId);
+  const osUser = botOsUser(botId) ?? ensureBotUser(botId, home);
 
   const log = fs.openSync(path.join(home, 'logs', 'gateway.out.log'), 'a');
-  const child = spawn(env.hermesBin, ['gateway', 'run', '--no-supervise'], {
-    cwd: home,
-    detached: true,
-    stdio: ['ignore', log, log],
-    // Only what the agent needs. None of this server's secrets, and nothing of the primary agent's messaging.
-    env: {
-      PATH: process.env.PATH ?? '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
-      HOME: process.env.HOME ?? '/root',
-      USER: process.env.USER ?? 'root',
-      LANG: process.env.LANG ?? 'C.UTF-8',
-      HERMES_HOME: home,
-      HERMES_GATEWAY_LOCK_DIR: path.join(home, 'locks'),
-      // Hermes' browser tool talks to a helper process it finds under this folder. With the default
-      // (one folder per HOME) every agent on the computer would end up driving the same browser.
-      BH_HOME: path.join(home, 'browser-harness'),
-      ...(display ? { DISPLAY: display } : {}),
-    },
-  });
+  const bin = hermesBinFor('managed');
+  // `setpriv --init-groups` is what gives the gateway its team group; a plain uid/gid option would
+  // drop supplementary groups and lock it out of the shared team folders.
+  const child = osUser
+    ? spawn('/usr/bin/setpriv', ['--reuid', String(osUser.uid), '--regid', String(osUser.gid), '--init-groups', '--', bin, 'gateway', 'run', '--no-supervise'], {
+        cwd: home,
+        detached: true,
+        stdio: ['ignore', log, log],
+        // Only what the agent needs. None of this server's secrets, and nothing of the primary agent's messaging.
+        env: {
+          PATH: process.env.PATH ?? '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+          HOME: home,
+          USER: osUser.name,
+          LOGNAME: osUser.name,
+          LANG: process.env.LANG ?? 'C.UTF-8',
+          HERMES_HOME: home,
+          HERMES_GATEWAY_LOCK_DIR: path.join(home, 'locks'),
+          // Hermes' browser tool talks to a helper process it finds under this folder. With the default
+          // (one folder per HOME) every agent on the computer would end up driving the same browser.
+          BH_HOME: path.join(home, 'browser-harness'),
+          XAUTHORITY: path.join(home, '.Xauthority'),
+          ...(display ? { DISPLAY: display } : {}),
+        },
+      })
+    : spawn(bin, ['gateway', 'run', '--no-supervise'], {
+        cwd: home,
+        detached: true,
+        stdio: ['ignore', log, log],
+        env: {
+          PATH: process.env.PATH ?? '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+          HOME: process.env.HOME ?? '/root',
+          USER: process.env.USER ?? 'root',
+          LANG: process.env.LANG ?? 'C.UTF-8',
+          HERMES_HOME: home,
+          HERMES_GATEWAY_LOCK_DIR: path.join(home, 'locks'),
+          BH_HOME: path.join(home, 'browser-harness'),
+          XAUTHORITY: path.join(home, '.Xauthority'),
+          ...(display ? { DISPLAY: display } : {}),
+        },
+      });
   fs.closeSync(log);
   let exited: string | null = null;
-  child.once('error', (e) => { exited = `could not run ${env.hermesBin}: ${e.message}`; });
+  child.once('error', (e) => { exited = `could not run ${bin}: ${e.message}`; });
   child.once('exit', (code) => { exited = `the agent stopped while starting (exit ${code}). See ${path.join(home, 'logs', 'gateway.out.log')}`; });
   child.unref();
 
@@ -472,7 +557,7 @@ export function stopOwnScreen(botId: string): Promise<void> {
   const home = engineHome(botId);
   if (!home) return Promise.reject(new Error('This bot has no agent.'));
   return new Promise((resolve, reject) => {
-    execFile(env.hermesBin, ['computer-use', 'screen', 'stop'], { env: { ...process.env, HERMES_HOME: home }, timeout: 60_000 }, (err, stdout, stderr) => {
+    execFile(hermesBinFor(engineKind(botId)), ['computer-use', 'screen', 'stop'], { env: { ...process.env, HERMES_HOME: home }, timeout: 60_000 }, (err, stdout, stderr) => {
       if (!ownScreenOn(botId)) return resolve();
       const said = `${stderr || ''}\n${stdout || ''}`.trim().split('\n').filter(Boolean).pop();
       reject(new Error(said || (err ? String(err.message) : 'The screen is still running.')));
@@ -548,11 +633,31 @@ export async function parkEngine(botId: string): Promise<void> {
   optionsCache.delete(botId);
 }
 
+/** A primary Bot runs as its own account: give it its file folder and a terminal cwd it can write. */
+function preparePrimaryBot(botId: string) {
+  const user = primaryOsUser();
+  if (!user) return;
+  const b = botRow(botId);
+  const team = b?.user_id ? ensureTeamGroup(b.user_id) : null;
+  if (team) addUserToTeamGroup(user, team);
+  const cwd = `/root/corbot/files/${botId}`;
+  ensureTeamDir(cwd, user, team);
+  const cfgFile = path.join(env.hermesHome, 'config.yaml');
+  if (!fs.existsSync(cfgFile)) return;
+  const cfg = readYaml(cfgFile);
+  if (!cfg.terminal?.cwd || cfg.terminal.cwd === '/root/corbot/files') {
+    cfg.terminal = { ...(cfg.terminal ?? {}), cwd };
+    writePrivate(cfgFile, YAML.stringify(cfg));
+  }
+}
+
 /** On server start: give older bots an engine, then bring the managed gateways up. */
 export function initEngines() {
   fs.mkdirSync(env.enginesDir, { recursive: true });
   dropPlaceholderProviders(env.hermesHome);
   ensureProviderDefaults(env.hermesHome);
+  const primary = db.prepare("SELECT id FROM bots WHERE engine='primary' AND deleted_at IS NULL LIMIT 1").get() as any;
+  if (primary) { try { preparePrimaryBot(primary.id); } catch (e: any) { console.warn('[engine] primary files:', e?.message ?? e); } }
   const bots = db.prepare("SELECT id, is_primary FROM bots WHERE engine IS NULL AND COALESCE(kind,'agent') <> 'room' AND COALESCE(hidden,0)=0 AND deleted_at IS NULL ORDER BY is_primary DESC, created_at ASC").all() as any[];
   for (const b of bots) assignEngine(b.id);
   for (const b of db.prepare("SELECT id FROM bots WHERE engine='managed' AND deleted_at IS NULL").all() as any[]) {
@@ -567,12 +672,40 @@ export function initEngines() {
 const WELL_KNOWN = [
   'anthropic', 'openai-codex', 'openai-api', 'gemini', 'xai-oauth', 'xai', 'kilocode', 'openrouter', 'nous',
   'deepseek', 'zai', 'alibaba', 'kimi-coding', 'xiaomi', 'tencent-tokenhub', 'minimax', 'mistral',
+  'nanogpt', 'groq', 'togetherai', 'cerebras', 'sambanova', 'perplexity', 'cohere', 'requesty', 'aimlapi',
+  'siliconflow', 'baseten', 'volcengine', 'qianfan', 'lambda', 'hyperbolic', 'venice', 'featherless', 'arliai',
+  'infermatic', 'abliteration', 'uncensoredllm', 'orcarouter', 'nearai', 'chutes', 'abliteratedllm', 'uncensuredai',
+  'unrestricted', 'refuseless',
 ];
 
 /** Names that say what the provider is known for, where Hermes' own name does not. */
 const DISPLAY_NAME: Record<string, string> = {
   anthropic: 'Claude (Anthropic)', zai: 'GLM (Z.AI)', alibaba: 'Qwen (Alibaba Cloud)', 'kimi-coding': 'Kimi (Moonshot)', 'kimi-coding-cn': 'Kimi (Moonshot, China)',
   xiaomi: 'MiMo (Xiaomi)', 'tencent-tokenhub': 'Hunyuan (Tencent TokenHub)', 'tencent-tokenplan': 'Hunyuan (Tencent TokenPlan)',
+};
+
+/** Readable name of a provider slug, for places that show past usage without the provider row. */
+export function providerLabel(id?: string | null): string {
+  const key = String(id ?? '').trim();
+  if (!key) return '';
+  if (DISPLAY_NAME[key]) return DISPLAY_NAME[key];
+  const extra = EXTRA_PROVIDERS.find((x) => x.id === key);
+  if (extra) return extra.name;
+  const names: Record<string, string> = {
+    kilocode: 'Kilo Code', 'openai-api': 'OpenAI API', 'openai-codex': 'ChatGPT / Codex', gemini: 'Google AI Studio',
+    'xai-oauth': 'xAI Grok OAuth', xai: 'xAI', openrouter: 'OpenRouter', nous: 'Nous Portal', deepseek: 'DeepSeek',
+    alibaba: 'Qwen (Alibaba Cloud)', 'kimi-coding': 'Kimi (Moonshot)', 'kimi-coding-cn': 'Kimi (Moonshot, China)',
+    xiaomi: 'MiMo (Xiaomi)', 'tencent-tokenhub': 'Hunyuan (Tencent)', minimax: 'MiniMax', 'minimax-cn': 'MiniMax (China)',
+    'minimax-oauth': 'MiniMax', huggingface: 'Hugging Face', fireworks: 'Fireworks AI', deepinfra: 'DeepInfra',
+    nvidia: 'NVIDIA NIM', stepfun: 'StepFun', mistral: 'Mistral', anthropic: 'Claude (Anthropic)', zai: 'GLM (Z.AI)',
+  };
+  return names[key] ?? key.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/** Hermes providers whose catalogue is known to mix general and uncensored models. */
+const HERMES_CATEGORY: Record<string, ProviderCategory> = {
+  openrouter: 'mixed',
+  huggingface: 'mixed',
 };
 
 /** Hermes names the key setting only while a provider is not connected; these let a key be replaced afterwards. */
@@ -586,20 +719,56 @@ const KEY_ENV: Record<string, string> = {
  * Providers Hermes has no entry for. Each is an OpenAI-compatible endpoint, added to the agent's
  * config as a named provider when its key is saved.
  */
-const EXTRA_PROVIDERS: { id: string; name: string; api: string; keyEnv: string; models: string[]; local?: boolean }[] = [
-  { id: 'mistral', name: 'Mistral', api: 'https://api.mistral.ai/v1', keyEnv: 'MISTRAL_API_KEY', models: ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest', 'codestral-latest', 'devstral-medium-latest', 'magistral-medium-latest'] },
+const EXTRA_PROVIDERS: {
+  id: string; name: string; api: string; keyEnv: string; models: string[];
+  local?: boolean; category?: ProviderCategory;
+}[] = [
+  { id: 'mistral', name: 'Mistral', api: 'https://api.mistral.ai/v1', keyEnv: 'MISTRAL_API_KEY', category: 'standard', models: ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest', 'codestral-latest', 'devstral-medium-latest', 'magistral-medium-latest'] },
+
+  // Aggregators and open-model catalogues, including uncensored / abliterated models.
+  { id: 'nanogpt', name: 'NanoGPT', api: 'https://api.nano-gpt.com/api/v1', keyEnv: 'NANOGPT_API_KEY', category: 'mixed', models: ['openai/gpt-6.1-sol', 'anthropic/claude-sonnet-5', 'deepseek/deepseek-v4.1-flash-1214', 'qwen/qwen4-35b-a3b-uncensored', 'z-ai/glm-5.3-uncensored', 'venice-uncensored'] },
+  { id: 'venice', name: 'Venice AI', api: 'https://api.venice.ai/api/v1', keyEnv: 'VENICE_API_KEY', category: 'mixed', models: ['venice-uncensored-role-play', 'venice-uncensored-1-2', 'deepseek-v4-1-flash-uncensored', 'glm-5-3-flash-uncensored', 'qwen-3-8-27b'] },
+  { id: 'featherless', name: 'Featherless AI', api: 'https://api.featherless.ai/v1', keyEnv: 'FEATHERLESS_API_KEY', category: 'mixed', models: ['deepseek-ai/DeepSeek-V4.1-Flash-1017', 'Qwen/Qwen3.8-27B', 'meta-llama/Meta-Llama-3.1-8B-Instruct'] },
+  { id: 'arliai', name: 'Arli AI', api: 'https://api.arliai.com/v1', keyEnv: 'ARLIAI_API_KEY', category: 'mixed', models: [] },
+  { id: 'infermatic', name: 'Infermatic', api: 'https://api.totalgpt.ai/v1', keyEnv: 'INFERMATIC_API_KEY', category: 'uncensored', models: [] },
+  { id: 'abliteration', name: 'Abliteration.ai', api: 'https://api.abliteration.ai/v1', keyEnv: 'ABLIT_KEY', category: 'uncensored', models: ['abliterated-model', 'abliterated-model-large', 'abliterated-model-large-flash', 'abliterated-model-large-v2'] },
+  { id: 'uncensoredllm', name: 'UncensoredLLM', api: 'https://api.uncensoredllm.ai/v1', keyEnv: 'UNCENSOREDLLM_API_KEY', category: 'uncensored', models: [] },
+  { id: 'orcarouter', name: 'OrcaRouter', api: 'https://api.orcarouter.ai/v1', keyEnv: 'ORCAROUTER_API_KEY', category: 'mixed', models: ['orcarouter/auto', 'orca/orcacyber-glm-5.3-flash', 'orca/orcacyber-qwen4-35b-a3b', 'anthropic/claude-sonnet-5'] },
+  { id: 'nearai', name: 'NEAR AI Cloud', api: 'https://cloud-api.near.ai/v1', keyEnv: 'NEARAI_API_KEY', category: 'mixed', models: ['deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated', 'deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated', 'Qwen/Qwen3.8-27B-abliterated', 'openai/gpt-6.1-sol', 'anthropic/claude-sonnet-5-5'] },
+  { id: 'chutes', name: 'Chutes', api: 'https://llm.chutes.ai/v1', keyEnv: 'CHUTES_API_KEY', category: 'mixed', models: ['dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED-TEE', 'dealignai/GLM-5.3-Flash-UNCENSORED-TEE', 'Qwen/Qwen4-35B-A3B-TEE', 'deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE'] },
+  { id: 'abliteratedllm', name: 'AbliteratedLLM', api: 'https://api.abliteratedllm.dev/v1', keyEnv: 'ABLITERATEDLLM_API_KEY', category: 'uncensored', models: ['deepseek-v4.1-flash-1017', 'glm-5.3-flash-abliterated', 'kimi-k3', 'qwen3.8-max'] },
+  { id: 'uncensuredai', name: 'UncensuredAI', api: 'https://uncensuredai.com/v1', keyEnv: 'UNCENSURED_API_KEY', category: 'uncensored', models: ['deepseek-v4.1-flash-abliterated', 'glm-5.3-abliterated', 'glm-5.3-flash-abliterated'] },
+  { id: 'unrestricted', name: 'Unrestricted', api: 'https://api.unrestricted.sh/v1', keyEnv: 'UNRESTRICTED_API_KEY', category: 'uncensored', models: ['deepseek-v4.1-flash-uncensored', 'glm-5.3-flash-uncensored', 'qwen3.8-27b-uncensored'] },
+  { id: 'refuseless', name: 'Refuseless', api: 'https://api.refuseless.com/v1', keyEnv: 'REFUSELESS_API_KEY', category: 'uncensored', models: ['deepseek-v4.1-flash-abliterated', 'glm-5.3-abliterated', 'glm-5.3-flash-abliterated'] },
+
+  // General-purpose providers.
+  { id: 'groq', name: 'Groq', api: 'https://api.groq.com/openai/v1', keyEnv: 'GROQ_API_KEY', category: 'standard', models: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'llama-3.1-8b-instant'] },
+  { id: 'togetherai', name: 'Together AI', api: 'https://api.together.xyz/v1', keyEnv: 'TOGETHER_API_KEY', category: 'standard', models: ['deepseek-ai/DeepSeek-V4.1-Flash', 'moonshotai/Kimi-K3', 'zai-org/GLM-5.3', 'meta-models/Muse-Glimmer-30B'] },
+  { id: 'cerebras', name: 'Cerebras', api: 'https://api.cerebras.ai/v1', keyEnv: 'CEREBRAS_API_KEY', category: 'standard', models: ['gpt-oss-120b', 'qwen-3.8-27b', 'inkling-2-small'] },
+  { id: 'sambanova', name: 'SambaNova', api: 'https://api.sambanova.ai/v1', keyEnv: 'SAMBANOVA_API_KEY', category: 'standard', models: ['GLM-5.3', 'MiniMax-M3.1-Flash', 'gpt-oss-120b', 'gemma-4-31B-it'] },
+  { id: 'perplexity', name: 'Perplexity', api: 'https://api.perplexity.ai', keyEnv: 'PERPLEXITY_API_KEY', category: 'standard', models: ['sonar', 'sonar-pro', 'sonar-reasoning-pro', 'sonar-deep-research'] },
+  { id: 'cohere', name: 'Cohere', api: 'https://api.cohere.ai/compatibility/v1', keyEnv: 'COHERE_API_KEY', category: 'standard', models: ['command-a-plus-05-2026', 'command-a-03-2025', 'command-a-reasoning-08-2025', 'command-r-plus-08-2024'] },
+  { id: 'requesty', name: 'Requesty', api: 'https://router.requesty.ai/v1', keyEnv: 'REQUESTY_API_KEY', category: 'standard', models: ['claude-sonnet-5-5', 'gpt-6.1-sol', 'gemini-3.1-pro-preview', 'glm-5.3'] },
+  { id: 'aimlapi', name: 'AI/ML API', api: 'https://api.aimlapi.com/v1', keyEnv: 'AIMLAPI_API_KEY', category: 'standard', models: ['openai/gpt-6.1-sol', 'anthropic/claude-sonnet-5', 'deepseek/deepseek-v4.1-flash', 'google/gemini-3.8-flash'] },
+  { id: 'hyperbolic', name: 'Hyperbolic', api: 'https://api.hyperbolic.xyz/v1', keyEnv: 'HYPERBOLIC_API_KEY', category: 'standard', models: [] },
+  { id: 'lambda', name: 'Lambda', api: 'https://api.lambda.ai/v1', keyEnv: 'LAMBDA_API_KEY', category: 'standard', models: [] },
+  { id: 'siliconflow', name: 'SiliconFlow', api: 'https://api.siliconflow.com/v1', keyEnv: 'SILICONFLOW_API_KEY', category: 'standard', models: ['deepseek-ai/DeepSeek-V4-Pro', 'Qwen/Qwen3.8-2.4T-A95B', 'zai-org/GLM-5.3', 'moonshotai/Kimi-K3'] },
+  { id: 'baseten', name: 'Baseten', api: 'https://inference.baseten.co/v1', keyEnv: 'BASETEN_API_KEY', category: 'standard', models: ['deepseek-ai/DeepSeek-V4.1-Flash', 'moonshotai/Kimi-K3', 'zai-org/GLM-5.3', 'openai/gpt-oss-120b'] },
+  { id: 'qianfan', name: 'Baidu Qianfan', api: 'https://qianfan.baidubce.com/v2', keyEnv: 'QIANFAN_API_KEY', category: 'standard', models: [] },
+  { id: 'volcengine', name: 'Volcengine Ark', api: 'https://ark.cn-beijing.volces.com/api/v3', keyEnv: 'ARK_API_KEY', category: 'standard', models: ['doubao-seed-2-1-pro-260915', 'deepseek-v4-1-flash-261214', 'kimi-k3-1-pro-261024', 'glm-5-4-261123'] },
+
   // Servers that run models on a machine and answer with the OpenAI API. They take any key, and their address can be changed.
-  { id: 'strata', name: 'Strata', api: 'http://127.0.0.1:8080/v1', keyEnv: 'STRATA_API_KEY', models: [], local: true },
-  { id: 'ollama', name: 'Ollama', api: 'http://127.0.0.1:11434/v1', keyEnv: 'OLLAMA_API_KEY', models: [], local: true },
-  { id: 'llamacpp', name: 'llama.cpp', api: 'http://127.0.0.1:8080/v1', keyEnv: 'LLAMACPP_API_KEY', models: [], local: true },
-  { id: 'vllm', name: 'vLLM', api: 'http://127.0.0.1:8000/v1', keyEnv: 'VLLM_API_KEY', models: [], local: true },
-  { id: 'localai', name: 'LocalAI', api: 'http://127.0.0.1:8080/v1', keyEnv: 'LOCALAI_API_KEY', models: [], local: true },
-  { id: 'jan', name: 'Jan', api: 'http://127.0.0.1:1337/v1', keyEnv: 'JAN_API_KEY', models: [], local: true },
-  { id: 'koboldcpp', name: 'KoboldCpp', api: 'http://127.0.0.1:5001/v1', keyEnv: 'KOBOLDCPP_API_KEY', models: [], local: true },
-  { id: 'tgi', name: 'Text Generation Inference', api: 'http://127.0.0.1:8080/v1', keyEnv: 'TGI_API_KEY', models: [], local: true },
-  { id: 'sglang', name: 'SGLang', api: 'http://127.0.0.1:30000/v1', keyEnv: 'SGLANG_API_KEY', models: [], local: true },
-  { id: 'tabbyapi', name: 'TabbyAPI', api: 'http://127.0.0.1:5000/v1', keyEnv: 'TABBYAPI_API_KEY', models: [], local: true },
-  { id: 'oobabooga', name: 'Text Generation Web UI', api: 'http://127.0.0.1:5005/v1', keyEnv: 'OOBABOOGA_API_KEY', models: [], local: true },
+  { id: 'strata', name: 'Strata', api: 'http://127.0.0.1:8080/v1', keyEnv: 'STRATA_API_KEY', models: [], local: true, category: 'local' },
+  { id: 'ollama', name: 'Ollama', api: 'http://127.0.0.1:11434/v1', keyEnv: 'OLLAMA_API_KEY', models: [], local: true, category: 'local' },
+  { id: 'llamacpp', name: 'llama.cpp', api: 'http://127.0.0.1:8080/v1', keyEnv: 'LLAMACPP_API_KEY', models: [], local: true, category: 'local' },
+  { id: 'vllm', name: 'vLLM', api: 'http://127.0.0.1:8000/v1', keyEnv: 'VLLM_API_KEY', models: [], local: true, category: 'local' },
+  { id: 'localai', name: 'LocalAI', api: 'http://127.0.0.1:8080/v1', keyEnv: 'LOCALAI_API_KEY', models: [], local: true, category: 'local' },
+  { id: 'jan', name: 'Jan', api: 'http://127.0.0.1:1337/v1', keyEnv: 'JAN_API_KEY', models: [], local: true, category: 'local' },
+  { id: 'koboldcpp', name: 'KoboldCpp', api: 'http://127.0.0.1:5001/v1', keyEnv: 'KOBOLDCPP_API_KEY', models: [], local: true, category: 'local' },
+  { id: 'tgi', name: 'Text Generation Inference', api: 'http://127.0.0.1:8080/v1', keyEnv: 'TGI_API_KEY', models: [], local: true, category: 'local' },
+  { id: 'sglang', name: 'SGLang', api: 'http://127.0.0.1:30000/v1', keyEnv: 'SGLANG_API_KEY', models: [], local: true, category: 'local' },
+  { id: 'tabbyapi', name: 'TabbyAPI', api: 'http://127.0.0.1:5000/v1', keyEnv: 'TABBYAPI_API_KEY', models: [], local: true, category: 'local' },
+  { id: 'oobabooga', name: 'Text Generation Web UI', api: 'http://127.0.0.1:5005/v1', keyEnv: 'OOBABOOGA_API_KEY', models: [], local: true, category: 'local' },
 ];
 
 /** An address that points at the machine itself: the ones a person may have to change. */
@@ -686,6 +855,7 @@ function toProviders(data: any, home: string | null): EngineProvider[] {
         name: DISPLAY_NAME[id] ?? String(p.name ?? id),
         // Hermes lists Anthropic as an API-key provider, yet it can also sign in to a Claude subscription. Offer that until a key is in place.
         kind: String(p.auth_type ?? '').includes('oauth') || (id === 'anthropic' && !p.authenticated) ? 'subscription' : 'api_key',
+        ...((extra?.category ?? HERMES_CATEGORY[id] ?? (URL_ENV[id] ? 'local' : undefined)) ? { category: extra?.category ?? HERMES_CATEGORY[id] ?? 'local' } : {}),
         // A provider added from EXTRA_PROVIDERS is listed by Hermes as soon as it is in the config; it is connected once its key is there.
         connected: extra ? !!keys[extra.keyEnv] : !!p.authenticated,
         models: all.length ? all : extra?.models ?? [],
@@ -701,8 +871,16 @@ function toProviders(data: any, home: string | null): EngineProvider[] {
     const url = setUrl || x.api;
     // Only a provider that runs on a machine, or one whose address was changed, offers the field.
     const shown = localAddress(x.api) || !!setUrl;
-    if (set) { if (shown) set.url = url; if (x.local) set.local = true; continue; }
-    out.push({ id: x.id, name: x.name, kind: 'api_key', connected: !!keys[x.keyEnv], models: x.models, keyEnv: x.keyEnv, ...(shown ? { url } : {}), ...(x.local ? { local: true } : {}) });
+    if (set) {
+      if (shown) set.url = url;
+      if (x.local) set.local = true;
+      if (x.category) set.category = x.category;
+      continue;
+    }
+    out.push({
+      id: x.id, name: x.name, kind: 'api_key', connected: !!keys[x.keyEnv], models: x.models, keyEnv: x.keyEnv,
+      ...(x.category ? { category: x.category } : {}), ...(shown ? { url } : {}), ...(x.local ? { local: true } : {}),
+    });
   }
   const known = (p: EngineProvider) => (WELL_KNOWN.indexOf(p.id) < 0 ? WELL_KNOWN.length : WELL_KNOWN.indexOf(p.id));
   return out.sort((a, b) => Number(b.connected) - Number(a.connected) || known(a) - known(b) || a.name.localeCompare(b.name));
@@ -950,3 +1128,11 @@ async function modelsAt(url: string, key?: string): Promise<string[]> {
 
 /** After a sign-in the provider list changes; drop what we remembered. */
 export function forgetEngineOptions(botId: string) { optionsCache.delete(botId); }
+
+// A Bot whose screen is moved or lost must stop first: its gateway's DISPLAY would otherwise point at
+// a screen that can now be given to another Bot. The next turn starts it again with the new screen.
+setBotScreenChangeHook(async (botId) => {
+  if (engineKind(botId) !== 'managed') return;
+  if (starting.has(botId)) return; // startGateway is already writing a fresh home for the new screen
+  await parkEngine(botId);
+});

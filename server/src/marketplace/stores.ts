@@ -32,9 +32,11 @@ const BEST_OF: { store: string; folder: string }[] = [
   ...['cro', 'copywriting', 'copy-editing', 'seo-audit', 'pricing', 'emails', 'customer-research', 'marketing-psychology', 'launch'].map((folder) => ({ store: 'marketing', folder })),
   ...['statistical-analysis', 'exploratory-data-analysis', 'scientific-writing', 'literature-review', 'scientific-visualization', 'experimental-design'].map((folder) => ({ store: 'scientific', folder })),
   ...['coding-standards', 'api-design', 'backend-patterns', 'frontend-patterns', 'security-review', 'tdd-workflow', 'e2e-testing', 'verification-loop', 'deep-research', 'documentation-lookup', 'mcp-server-patterns'].map((folder) => ({ store: 'ecc', folder })),
+  // Design systems from Awesome DESIGN.md, ready to pick in the library.
+  ...['vercel', 'linear.app', 'stripe', 'notion', 'anthropic', 'openai'].map((folder) => ({ store: 'designmd', folder })),
 ];
 
-interface Source { id: string; name: string; repo: string; branch: string; path: string; url: string; skip?: RegExp }
+interface Source { id: string; name: string; repo: string; branch: string; path: string; url: string; file?: string; skip?: RegExp }
 
 const SOURCES: Source[] = [
   { id: 'superpowers', name: 'Superpowers', repo: 'obra/superpowers', branch: 'main', path: 'skills', url: 'https://github.com/obra/superpowers' },
@@ -52,6 +54,7 @@ const SOURCES: Source[] = [
   { id: 'marketing', name: 'Marketing Skills', repo: 'coreyhaines31/marketingskills', branch: 'main', path: 'skills', url: 'https://github.com/coreyhaines31/marketingskills' },
   { id: 'scientific', name: 'Scientific Skills', repo: 'K-Dense-AI/scientific-agent-skills', branch: 'main', path: 'skills', url: 'https://github.com/K-Dense-AI/scientific-agent-skills' },
   { id: 'ecc', name: 'ECC', repo: 'affaan-m/ECC', branch: 'main', path: '.agents/skills', url: 'https://github.com/affaan-m/ECC' },
+  { id: 'designmd', name: 'Awesome DESIGN.md', repo: 'VoltAgent/awesome-design-md', branch: 'main', path: 'design-md', file: 'DESIGN.md', url: 'https://github.com/VoltAgent/awesome-design-md' },
 ];
 
 /** At most this many skills are read per store, so one huge repository cannot hold the rest back. */
@@ -85,6 +88,8 @@ function field(meta: string, k: string): string {
  */
 async function discover(src: (typeof SOURCES)[number]): Promise<string[]> {
   const base = `${src.path}/`;
+  const file = src.file ?? 'SKILL.md';
+  const fileRe = new RegExp(`/${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
   const found = new Set<string>();
   const seen = new Set<string>();
   const rawUrl = (p: string) => `https://raw.githubusercontent.com/${src.repo}/${src.branch}/${p}`;
@@ -111,7 +116,7 @@ async function discover(src: (typeof SOURCES)[number]): Promise<string[]> {
   };
   const hasSkillFile = async (dir: string): Promise<boolean> => {
     try {
-      const r = await fetch(rawUrl(`${dir}/SKILL.md`), { method: 'HEAD', signal: AbortSignal.timeout(8_000) });
+      const r = await fetch(rawUrl(`${dir}/${file}`), { method: 'HEAD', signal: AbortSignal.timeout(8_000) });
       return r.ok;
     } catch { return false; }
   };
@@ -137,19 +142,19 @@ async function discover(src: (typeof SOURCES)[number]): Promise<string[]> {
     seen.add(dir);
     const html = await page(dir);
     if (!html) continue;
-    if (html.includes(`${dir}/SKILL.md`) || (depth === 0 && html.includes(`${base}SKILL.md`))) found.add(`${dir}/SKILL.md`);
+    if (html.includes(`${dir}/${file}`) || (depth === 0 && html.includes(`${base}${file}`))) found.add(`${dir}/${file}`);
     const entries = entriesIn(html, dir);
-    for (const e of entries) if (e.kind === 'blob' && /\/skill\.md$/i.test(e.path)) found.add(e.path);
+    for (const e of entries) if (e.kind === 'blob' && fileRe.test(e.path)) found.add(e.path);
     if (depth >= 3) continue;
     const kids = entries.filter((e) => e.kind === 'tree').map((e) => e.path);
     // Probe the folders in small parallel batches (raw host, no GitHub web pages involved).
     for (let i = 0; i < kids.length; i += 8) {
       const batch = kids.slice(i, i + 8).filter((k) => !seen.has(k));
       const flags = await Promise.all(batch.map((k) => hasSkillFile(k)));
-      batch.forEach((k, j) => { if (flags[j]) found.add(`${k}/SKILL.md`); else queue.push({ dir: k, depth: depth + 1 }); });
+      batch.forEach((k, j) => { if (flags[j]) found.add(`${k}/${file}`); else queue.push({ dir: k, depth: depth + 1 }); });
     }
   }
-  return [...found].filter((f) => /\/skill\.md$/i.test(f) && !(src.skip && src.skip.test(f)));
+  return [...found].filter((f) => fileRe.test(f) && !(src.skip && src.skip.test(f)));
 }
 
 /** One skill's SKILL.md, read from the raw host with a retry. */
@@ -158,7 +163,7 @@ async function readSkill(src: (typeof SOURCES)[number], file: string): Promise<s
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const r = await fetch(raw, { signal: AbortSignal.timeout(15_000) });
-      if (r.ok) return (await r.text()).slice(0, 40_000);
+      if (r.ok) return (await r.text()).slice(0, 60_000);
       if (r.status === 429 || r.status >= 500) await new Promise((res) => setTimeout(res, 1200));
       else return null;
     } catch { await new Promise((res) => setTimeout(res, 800)); }
@@ -179,7 +184,8 @@ async function readSource(src: (typeof SOURCES)[number]): Promise<Store> {
         if (!text) continue;
         const raw = `https://raw.githubusercontent.com/${src.repo}/${src.branch}/${f}`;
         const meta = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text.trim())?.[1] ?? '';
-        const folder = String(f).replace(/\/skill\.md$/i, '').split('/').pop() ?? String(f);
+        const file = src.file ?? 'SKILL.md';
+        const folder = String(f).replace(new RegExp(`/${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), '').split('/').pop() ?? String(f);
         const keep = BEST_OF.some((b) => b.store === src.id && b.folder === folder);
         skills.push({ name: (field(meta, 'name') || folder).slice(0, 80), description: field(meta, 'description').slice(0, 200), folder, raw, ...(keep ? { body: text.slice(0, 60_000) } : {}) });
       }

@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { env } from './env.js';
+import { primaryOsUser } from './sandbox.js';
 import { syncProviderAuth } from './engine.js';
 import { newId } from './lib/ids.js';
 
@@ -74,8 +75,10 @@ export function startProviderLogin(userId: string, provider: string): { id: stri
   }
   const id = newId('lgn');
   const state: LoginState = { id, provider, status: 'starting', url: null, code: null, log: '', error: null, startedAt: Date.now() };
+  const primary = primaryOsUser();
   const child = spawn(env.hermesBin, ['auth', 'add', provider, '--type', 'oauth', '--no-browser'], {
-    env: { ...process.env, HERMES_HOME: env.hermesHome, NO_COLOR: '1', TERM: 'dumb' },
+    ...(primary ? { uid: primary.uid, gid: primary.gid } : {}),
+    env: { ...process.env, HERMES_HOME: env.hermesHome, HOME: primary ? env.hermesHome : process.env.HOME ?? '/root', NO_COLOR: '1', TERM: 'dumb' },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   const onData = (chunk: Buffer | string) => {

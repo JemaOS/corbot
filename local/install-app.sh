@@ -106,6 +106,17 @@ find /root/.hermes /opt/corbot/data/engines -path '*/agent/redact.py' -print 2>/
 done || true   # on a first install the engines folder is not there yet, and find says so with an error
 
 # 5. The two services.
+# The main agent runs as its own unprivileged account; the engine runtime stays readable so the
+# other bots' accounts can start Hermes, their own homes stay private.
+id corbot-primary >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir "$HERMES_HOME_DIR" --shell /bin/bash corbot-primary
+chown -R corbot-primary:corbot-primary "$HERMES_HOME_DIR"
+chmod 711 /root "$HERMES_HOME_DIR"
+find "$HERMES_HOME_DIR" -mindepth 1 -maxdepth 1 ! -name hermes-agent ! -name tools ! -name installs -exec chmod go-rwx {} + 2>/dev/null || true
+chmod -R a+rX "$HERMES_HOME_DIR/hermes-agent" "$HERMES_HOME_DIR/tools" "$HERMES_HOME_DIR/installs" 2>/dev/null || true
+chmod 711 /root/corbot /root/corbot/files /root/corbot/profiles /root/corbot/vault 2>/dev/null || true
+if id corbot-primary >/dev/null 2>&1 && [ -s /run/corbot/screens/X99.auth ]; then
+  chown root:corbot-primary /run/corbot/screens/X99.auth; chmod 640 /run/corbot/screens/X99.auth
+fi
 cat > /etc/systemd/system/corbot-hermes.service <<EOF
 [Unit]
 Description=Corbot: the main bot's Hermes gateway
@@ -113,10 +124,14 @@ After=network-online.target corbot-screen@99.service
 Wants=corbot-screen@99.service
 
 [Service]
-Environment=HOME=/root DISPLAY=:99 HERMES_HOME=$HERMES_HOME_DIR LANG=C.UTF-8
+User=corbot-primary
+Group=corbot-primary
+Environment=HOME=$HERMES_HOME_DIR DISPLAY=:99 XAUTHORITY=/run/corbot/screens/X99.auth HERMES_HOME=$HERMES_HOME_DIR LANG=C.UTF-8
 Environment=PATH=/root/.local/bin:$NODE:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-WorkingDirectory=/root
+WorkingDirectory=$HERMES_HOME_DIR
 ExecStart=$HERMES gateway run --replace --external-supervisor
+# Hermes tightens its home to 700 on startup; managed Bots only borrow the read-only runtime from it.
+ExecStartPost=/bin/sh -c 'sleep 5; chmod 711 /root/.hermes'
 Restart=always
 RestartSec=2
 StandardOutput=append:/var/log/corbot/hermes.log

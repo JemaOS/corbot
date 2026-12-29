@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { db } from './db.js';
 import { env } from './env.js';
+import { ensureBotDir, ensureBotUser, ownFile, primaryOsUser } from './sandbox.js';
 
 /**
  * The vault keeps what a Bot must never read: logins and API keys. Values are encrypted at rest with a
@@ -60,10 +61,11 @@ export function vaultItemFor(row: { bots?: string | null }, botId: string): bool
 /** Write every API key of the account to the folders of the Bots it is shared with; remove the rest. */
 export function syncVaultFiles(userId: string): void {
   try {
-    const bots = db.prepare("SELECT id FROM bots WHERE user_id=? AND COALESCE(kind,'agent') <> 'room' AND deleted_at IS NULL").all(userId) as { id: string }[];
+    const bots = db.prepare("SELECT id, engine FROM bots WHERE user_id=? AND COALESCE(kind,'agent') <> 'room' AND deleted_at IS NULL").all(userId) as { id: string; engine: string | null }[];
     const keys = db.prepare("SELECT name, secret, bots FROM vault_items WHERE user_id=? AND kind='api_key'").all(userId) as { name: string; secret: string; bots: string | null }[];
     const live = new Set(bots.map((b) => b.id));
     for (const b of bots) {
+      const osUser = b.engine === 'primary' ? primaryOsUser() : ensureBotUser(b.id, path.join(env.enginesDir, b.id));
       const dir = vaultDirFor(b.id);
       const wanted = new Map<string, string>();
       for (const k of keys) {
@@ -71,14 +73,15 @@ export function syncVaultFiles(userId: string): void {
         try { wanted.set(`${vaultSlug(k.name)}.key`, openVault(k.secret)); } catch { /* unreadable item */ }
       }
       if (!wanted.size) { fs.rmSync(dir, { recursive: true, force: true }); continue; }
-      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      ensureBotDir(dir, osUser);
       for (const f of fs.readdirSync(dir)) if (!wanted.has(f)) fs.rmSync(path.join(dir, f), { force: true });
       for (const [f, v] of wanted) {
         const file = path.join(dir, f);
-        fs.writeFileSync(file, v.endsWith('\n') ? v : `${v}\n`, { mode: 0o600 });
-        try { fs.chmodSync(file, 0o600); } catch { /* mode is already set on creation */ }
+        fs.writeFileSync(file, v.endsWith('\n') ? v : `${v}\n`, { mode: 0o640 });
+        try { fs.chmodSync(file, 0o640); } catch { /* mode is already set on creation */ }
+        ownFile(file, osUser);
       }
-      try { fs.chmodSync(dir, 0o700); } catch { /* best effort */ }
+      try { fs.chmodSync(dir, 0o2770); } catch { /* best effort */ }
     }
     // Folders left by Bots that no longer exist.
     try {

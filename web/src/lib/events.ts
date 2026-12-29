@@ -18,7 +18,7 @@ export function startEvents(): () => void {
     const st = useStore.getState();
     st.loadBots().catch(() => {});
     st.loadComputer().catch(() => {});
-    if (st.selectedBotId) { st.loadRows(st.selectedBotId).catch(() => {}); st.loadRoutines(st.selectedBotId).catch(() => {}); }
+    if (st.selectedBotId) { st.loadRows(st.selectedBotId).catch(() => {}); st.loadRoutines(st.selectedBotId).catch(() => {}); st.loadUsage(st.selectedBotId).catch(() => {}); }
   };
 
   const open = () => {

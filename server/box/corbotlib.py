@@ -273,6 +273,7 @@ def base_env(n):
         'USER': os.environ.get('USER') or 'root',
         'LANG': os.environ.get('LANG') or 'C.UTF-8',
         'DISPLAY': ':%d' % int(n),
+        'XAUTHORITY': '/run/corbot/screens/X%d.auth' % int(n),
         'CORBOT_SCREEN': str(int(n)),
         'GTK_THEME': light_theme(),
         'XDG_CURRENT_DESKTOP': 'XFCE',

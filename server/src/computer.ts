@@ -2,9 +2,64 @@ import { db, now } from './db.js';
 import { env } from './env.js';
 import { hub } from './lib/hub.js';
 import { cdpPortFor, dressScreen, resetScreen, undressScreen, type DeskBot } from './desk.js';
+import { botOsUser, primaryOsUser, syncBotFirewall } from './sandbox.js';
 import { box } from './box.js';
-import { blockOf, screens, type Screen } from './screens.js';
+import { blockOf, displayNumberOf, screens, type Screen } from './screens.js';
 import type { ComputerState } from './types.js';
+
+export class ScreenAccessError extends Error {
+  readonly status = 403;
+  constructor(message = 'That screen does not belong to this Bot.') { super(message); this.name = 'ScreenAccessError'; }
+}
+
+const botScreenChangeHooks: ((botId: string) => Promise<void> | void)[] = [];
+/** Set by engine.ts: stop a Bot's gateway before its screen is moved or released. */
+export function setBotScreenChangeHook(fn: (botId: string) => Promise<void> | void): void {
+  botScreenChangeHooks.length = 0;
+  botScreenChangeHooks.push(fn);
+}
+/** Add another cleanup (for example stop a running pilot) when a Bot loses or changes its screen. */
+export function addBotScreenChangeHook(fn: (botId: string) => Promise<void> | void): void {
+  botScreenChangeHooks.push(fn);
+}
+async function runScreenChangeHooks(botId: string): Promise<void> {
+  for (const fn of botScreenChangeHooks) {
+    try { await fn(botId); } catch (e: any) { console.warn(`[computer] screen-change cleanup failed for ${botId}: ${e?.message ?? e}`); }
+  }
+}
+
+/** The screen row of an owned, non-deleted Bot, or null. */
+export function botScreenRow(userId: string, botId: string): { screen_id: string; width: number | null; height: number | null } | null {
+  const row = db.prepare(
+    `SELECT s.screen_id, s.width, s.height FROM screens s JOIN bots b ON b.id = s.bot_id
+     WHERE s.bot_id=? AND s.user_id=? AND b.user_id=? AND b.deleted_at IS NULL`,
+  ).get(botId, userId, userId) as any;
+  return row ?? null;
+}
+
+/** Check that a screen is still leased to this Bot, whichever account owns it. */
+export function assertScreenBelongsToBot(botId: string, screenId: string): void {
+  const row = db.prepare(
+    `SELECT 1 FROM screens s JOIN bots b ON b.id = s.bot_id
+     WHERE s.bot_id=? AND s.screen_id=? AND b.deleted_at IS NULL`,
+  ).get(botId, screenId);
+  if (!row) {
+    console.warn(`[screen] denied ${botId} -> ${screenId}: not its screen`);
+    throw new ScreenAccessError();
+  }
+}
+
+/** Check that a screen belongs to this Bot and its owning account. */
+export function assertScreenOwned(userId: string, botId: string, screenId: string): void {
+  const row = db.prepare(
+    `SELECT 1 FROM screens s JOIN bots b ON b.id = s.bot_id
+     WHERE s.bot_id=? AND s.screen_id=? AND s.user_id=? AND b.user_id=? AND b.deleted_at IS NULL`,
+  ).get(botId, screenId, userId, userId);
+  if (!row) {
+    console.warn(`[screen] denied ${botId} -> ${screenId}: outside ${userId}`);
+    throw new ScreenAccessError();
+  }
+}
 
 /**
  * One computer per account, one screen per bot. A computer is a block of X displays on the machine
@@ -82,6 +137,7 @@ function rowFor(userId: string) {
  * is moved into its own. Called once, as the server starts.
  */
 export async function settleComputers(): Promise<void> {
+  db.prepare('DELETE FROM screens WHERE bot_id NOT IN (SELECT id FROM bots WHERE deleted_at IS NULL)').run();
   const rows = db.prepare('SELECT user_id, base, screens FROM computers').all() as any[];
   for (const r of rows) {
     const base = Number(r.base) || FIRST_BASE;
@@ -95,8 +151,16 @@ export async function settleComputers(): Promise<void> {
     const base = computerBase(l.user_id);
     const n = Number(String(l.screen_id).replace('screen-', '')) || DEFAULT_BASE;
     if (n >= base && n < base + screensFor(l.user_id)) continue; // already in its own block
+    // The primary bot's engine is a system service with DISPLAY=:99; it keeps the first screen.
+    if (isPrimaryEngine(l.bot_id)) continue;
+    await runScreenChangeHooks(l.bot_id);
+    const alive = await screens.get(l.screen_id).then(() => true).catch(() => false);
     db.prepare('DELETE FROM screens WHERE bot_id=?').run(l.bot_id);
     dressing.delete(l.bot_id);
+    verified.delete(l.bot_id);
+    if (alive) {
+      try { await undressScreen(l.bot_id, l.screen_id); } catch (e: any) { console.warn(`[computer] undress failed for ${l.bot_id}: ${e?.message ?? e}`); }
+    }
     try {
       await readyScreen(l.user_id, l.bot_id, { redress: true });
       console.log(`[computer] moved ${l.bot_id} from :${n} to its own computer (:${base})`);
@@ -104,6 +168,7 @@ export async function settleComputers(): Promise<void> {
       console.warn(`[computer] could not move ${l.bot_id} to its own computer: ${e?.message ?? e}`);
     }
   }
+  syncScreenIsolation();
 }
 
 const DEFAULT_BASE = FIRST_BASE;
@@ -200,61 +265,138 @@ export function screenFor(userId: string, botId: string): Promise<BotScreen> {
   return p;
 }
 
-async function lease(userId: string, botId: string): Promise<BotScreen> {
-  const id = await ensureComputer(userId);
-  const mine = db.prepare('SELECT screen_id, width, height FROM screens WHERE bot_id=?').get(botId) as any;
-  if (mine) {
-    const fresh = Date.now() - (verified.get(botId) ?? 0) < 120_000;
-    if (fresh || mine.screen_id === 'default') {
-      db.prepare('UPDATE screens SET last_used_at=? WHERE bot_id=?').run(now(), botId);
-      return { computerId: id, screenId: mine.screen_id, width: mine.width ?? undefined, height: mine.height ?? undefined };
+function inComputerBlock(userId: string, screenId: string): boolean {
+  const n = displayNumberOf(screenId);
+  const base = computerBase(userId);
+  return Number.isInteger(n) && n >= base && n < base + screensFor(userId);
+}
+
+/** A screen was lost or moved away from its Bot: stop its engine first, then free that screen. */
+function syncScreenIsolation(): void {
+  try {
+    const blocked = new Set<number>();
+    const allowed = new Map<number, Set<number>>();
+    const allow = (uid: number, port: number) => {
+      if (!allowed.has(uid)) allowed.set(uid, new Set());
+      allowed.get(uid)!.add(port);
+    };
+    for (const c of db.prepare('SELECT base, screens FROM computers').all() as any[]) {
+      const base = Number(c.base) || 99;
+      const count = Number(c.screens) || 8;
+      for (let i = 0; i < count; i++) blocked.add(9200 + base + i);
     }
-    try {
-      const s = await screens.get(mine.screen_id);
-      verified.set(botId, Date.now());
-      saveSize(botId, s);
-      db.prepare('UPDATE screens SET last_used_at=? WHERE bot_id=?').run(now(), botId);
-      return { computerId: id, screenId: mine.screen_id, width: s?.width ?? mine.width ?? undefined, height: s?.height ?? mine.height ?? undefined };
-    } catch {
-      // The screen is gone (the computer restarted): lease again below.
-      db.prepare('DELETE FROM screens WHERE bot_id=?').run(botId);
-      dressing.delete(botId);
+    for (const r of db.prepare('SELECT s.bot_id, s.screen_id, b.engine, b.engine_port FROM screens s JOIN bots b ON b.id=s.bot_id WHERE b.deleted_at IS NULL').all() as any[]) {
+      const cdp = cdpPortFor(r.screen_id);
+      blocked.add(cdp);
+      const uid = r.engine === 'primary' ? primaryOsUser()?.uid : botOsUser(r.bot_id)?.uid;
+      if (uid) allow(uid, cdp);
+      if (r.engine_port) {
+        const port = Number(r.engine_port);
+        blocked.add(port);
+        if (uid) allow(uid, port);
+      }
+    }
+    for (const b of db.prepare("SELECT id FROM bots WHERE engine='primary' AND deleted_at IS NULL").all() as any[]) {
+      const uid = primaryOsUser()?.uid;
+      if (uid) {
+        const url = new URL(env.hermesUrl);
+        const port = Number(url.port || 80);
+        blocked.add(port);
+        allow(uid, port);
+      }
+    }
+    syncBotFirewall([...allowed.entries()].map(([uid, ports]) => ({ uid, ports: [...ports] })), [...blocked]);
+  } catch (e: any) { console.warn('[computer] could not sync screen isolation:', e?.message ?? e); }
+}
+
+async function dropLease(userId: string, botId: string, screenId: string, why: string): Promise<void> {
+  console.warn(`[computer] ${botId}: leaving screen ${screenId} (${why})`);
+  await runScreenChangeHooks(botId);
+  db.prepare('DELETE FROM screens WHERE bot_id=?').run(botId);
+  dressing.delete(botId);
+  verified.delete(botId);
+  if (screenId !== 'default' || !isPrimaryEngine(botId)) {
+    const alive = await screens.get(screenId).then(() => true).catch(() => false);
+    if (alive) {
+      try { await undressScreen(botId, screenId); } catch (e: any) { console.warn(`[computer] undress failed for ${botId}: ${e?.message ?? e}`); }
     }
   }
+  hub.emit(userId, { type: 'computer', state: computerState(userId) });
+  syncScreenIsolation();
+}
 
-  // A screen is a display of the machine: whoever holds it, it is not free. (Accounts on different
-  // blocks never meet, but an install that predates the blocks may still have two accounts on :99.)
-  const taken = () => new Set((db.prepare('SELECT screen_id FROM screens WHERE bot_id<>?').all(botId) as any[]).map((r) => r.screen_id as string));
+async function lease(userId: string, botId: string): Promise<BotScreen> {
+  const owner = db.prepare('SELECT user_id, deleted_at FROM bots WHERE id=?').get(botId) as any;
+  if (!owner || owner.user_id !== userId || owner.deleted_at) throw new ScreenAccessError('That Bot is not active.');
+  const id = await ensureComputer(userId);
+  const mine = db.prepare('SELECT user_id, screen_id, width, height FROM screens WHERE bot_id=?').get(botId) as any;
+  if (mine && mine.user_id !== userId) throw new ScreenAccessError('That screen belongs to another account.');
+  if (mine) {
+    const inside = inComputerBlock(userId, mine.screen_id);
+    if (inside) {
+      const fresh = Date.now() - (verified.get(botId) ?? 0) < 120_000;
+      if (fresh || mine.screen_id === 'default') {
+        db.prepare('UPDATE screens SET last_used_at=? WHERE bot_id=?').run(now(), botId);
+        return { computerId: id, screenId: mine.screen_id, width: mine.width ?? undefined, height: mine.height ?? undefined };
+      }
+      try {
+        const s = await screens.get(mine.screen_id);
+        if (s.id !== mine.screen_id) throw new Error('the display answered with another number');
+        verified.set(botId, Date.now());
+        saveSize(botId, s);
+        db.prepare('UPDATE screens SET last_used_at=? WHERE bot_id=?').run(now(), botId);
+        return { computerId: id, screenId: mine.screen_id, width: s?.width ?? mine.width ?? undefined, height: s?.height ?? mine.height ?? undefined };
+      } catch (e: any) {
+        console.warn(`[computer] screen ${mine.screen_id} of ${botId} is gone: ${e?.message ?? e}`);
+      }
+    }
+    await dropLease(userId, botId, mine.screen_id, inside ? 'display gone' : 'outside the account block');
+  }
+
   const base = computerBase(userId);
   const count = screensFor(userId);
-  const block = await screens.listBlock(base, count);
-  const numberOf = (s: Screen) => Number(s.display.slice(1));
   // The computer's first screen belongs to the bot whose engine runs on the computer itself. An
   // account whose bots all have an engine of their own has no such bot: the first screen is then an
   // ordinary one, and reserving it would waste a screen.
   const hasPrimary = !!db.prepare("SELECT 1 FROM bots WHERE user_id=? AND engine='primary' LIMIT 1").get(userId);
-  let screen: Screen | undefined;
-  if (isPrimaryEngine(botId)) {
-    screen = block.find((s) => numberOf(s) === base) ?? (await screens.start(base));
-  } else {
-    // A screen another bot of this computer holds is not a candidate; a refused write (a lease raced
-    // us) means trying again rather than sharing.
-    const busy = taken();
-    screen = block.find((s) => (!hasPrimary || numberOf(s) !== base) && !busy.has(s.id));
-    if (!screen) {
-      const running = new Set(block.map(numberOf));
-      const next = blockOf(base, count).find((n) => (!hasPrimary || n !== base) && !running.has(n));
-      if (next === undefined) throw new Error(`Every screen of this computer is in use (${count} at most). Remove a bot to free one.`);
-      screen = await screens.start(next);
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    // A screen is a display of the machine: whoever holds it, it is not free. (Accounts on different
+    // blocks never meet, but an install that predates the blocks may still have two accounts on :99.)
+    const taken = () => new Set((db.prepare('SELECT screen_id FROM screens WHERE bot_id<>?').all(botId) as any[]).map((r) => r.screen_id as string));
+    const block = await screens.listBlock(base, count);
+    const numberOf = (s: Screen) => Number(s.display.slice(1));
+    let screen: Screen | undefined;
+    if (isPrimaryEngine(botId)) {
+      screen = block.find((s) => numberOf(s) === base) ?? (await screens.start(base));
+    } else {
+      const busy = taken();
+      screen = block.find((s) => (!hasPrimary || numberOf(s) !== base) && !busy.has(s.id));
+      if (!screen) {
+        const running = new Set(block.map(numberOf));
+        const next = blockOf(base, count).find((n) => (!hasPrimary || n !== base) && !running.has(n));
+        if (next === undefined) throw new Error(`Every screen of this computer is in use (${count} at most). Remove a bot to free one.`);
+        screen = await screens.start(next);
+      }
     }
+    // `INSERT OR REPLACE` replaces on the primary key only: it happily wrote a second bot onto a screen
+    // another one already held. The write must fail when the screen is taken, and the next screen is
+    // then tried instead.
+    try {
+      db.prepare('INSERT INTO screens(bot_id,user_id,screen_id,last_used_at,width,height) VALUES (?,?,?,?,?,?) ON CONFLICT(bot_id) DO UPDATE SET user_id=excluded.user_id, screen_id=excluded.screen_id, last_used_at=excluded.last_used_at, width=excluded.width, height=excluded.height').run(botId, userId, screen.id, now(), screen.width || null, screen.height || null);
+    } catch (e: any) {
+      if (/UNIQUE constraint failed|SQLITE_CONSTRAINT/i.test(String(e?.message ?? e))) {
+        console.warn(`[computer] screen ${screen.id} was just taken; trying another for ${botId}`);
+        continue;
+      }
+      throw e;
+    }
+    verified.set(botId, Date.now());
+    hub.emit(userId, { type: 'computer', state: computerState(userId) });
+    syncScreenIsolation();
+    return { computerId: id, screenId: screen.id, width: screen.width || undefined, height: screen.height || undefined };
   }
-  // `INSERT OR REPLACE` replaces on the primary key only: it happily wrote a second bot onto a screen
-  // another one already held. The write must fail when the screen is taken, and the next screen is
-  // then tried instead.
-  db.prepare('INSERT INTO screens(bot_id,user_id,screen_id,last_used_at,width,height) VALUES (?,?,?,?,?,?) ON CONFLICT(bot_id) DO UPDATE SET user_id=excluded.user_id, screen_id=excluded.screen_id, last_used_at=excluded.last_used_at, width=excluded.width, height=excluded.height').run(botId, userId, screen.id, now(), screen.width || null, screen.height || null);
-  verified.set(botId, Date.now());
-  hub.emit(userId, { type: 'computer', state: computerState(userId) });
-  return { computerId: id, screenId: screen.id, width: screen.width || undefined, height: screen.height || undefined };
+  throw new Error('Could not lease a screen for this Bot: every screen was taken at the same time.');
 }
 
 /**
@@ -284,6 +426,9 @@ export async function readyScreen(userId: string, botId: string, opts: { redress
  * first look at a screen shows the bot's desktop and not an empty display.
  */
 export function warmScreens(): void {
+  // Rows left behind by soft-deleted or removed Bots still hold a screen id; release them before
+  // warming, or they would reserve a screen nobody can use.
+  db.prepare('DELETE FROM screens WHERE bot_id NOT IN (SELECT id FROM bots WHERE deleted_at IS NULL)').run();
   const rows = db.prepare('SELECT bot_id, user_id FROM screens').all() as any[];
   void (async () => {
     for (const r of rows) {
@@ -291,6 +436,7 @@ export function warmScreens(): void {
     }
     if (rows.length) console.log(`[computer] ${rows.length} screen(s) ready`);
   })();
+  syncScreenIsolation();
 }
 
 /** DevTools address of the Chrome on this bot's screen (for Hermes' browser tools). */
@@ -325,6 +471,7 @@ export async function resetBotScreen(userId: string, botId: string): Promise<voi
 export async function releaseScreen(botId: string): Promise<void> {
   const mine = db.prepare('SELECT screen_id, user_id FROM screens WHERE bot_id=?').get(botId) as any;
   if (!mine) return;
+  await runScreenChangeHooks(botId);
   db.prepare('DELETE FROM screens WHERE bot_id=?').run(botId);
   dressing.delete(botId);
   verified.delete(botId);
@@ -332,6 +479,7 @@ export async function releaseScreen(botId: string): Promise<void> {
     try { await undressScreen(botId, mine.screen_id); } catch (e: any) { console.warn(`[computer] undress failed: ${e?.message ?? e}`); }
   }
   hub.emit(mine.user_id, { type: 'computer', state: computerState(mine.user_id) });
+  syncScreenIsolation();
 }
 
 /** A deleted bot leaves nothing behind on the computer: its browser profile and its Library folder go. */
@@ -347,6 +495,9 @@ export async function forgetBotFiles(botId: string): Promise<void> {
 export async function stopComputer(userId: string): Promise<void> {
   const row = db.prepare('SELECT base FROM computers WHERE user_id=?').get(userId) as any;
   if (!row) return;
+  for (const r of db.prepare('SELECT bot_id FROM screens WHERE user_id=?').all(userId) as any[]) {
+    await runScreenChangeHooks(r.bot_id);
+  }
   const base = Number(row.base) || FIRST_BASE;
   const held = new Set((db.prepare('SELECT screen_id FROM screens WHERE user_id<>?').all(userId) as any[]).map((r) => String(r.screen_id)));
   const running = await screens.listBlock(base, 99);
@@ -357,6 +508,7 @@ export async function stopComputer(userId: string): Promise<void> {
   db.prepare('DELETE FROM screens WHERE user_id=?').run(userId);
   db.prepare('DELETE FROM computers WHERE user_id=?').run(userId);
   checkedAt.delete(userId);
+  syncScreenIsolation();
 }
 
 /** The computer is this machine: the app never puts it to sleep. */

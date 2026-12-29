@@ -5,7 +5,7 @@ import { db } from './db.js';
 import { canUse } from './access.js';
 import { userFromCookieHeader } from './lib/auth.js';
 import { userFromClientViewToken } from './client-view.js';
-import { readyScreen, screenFor } from './computer.js';
+import { assertScreenOwned, readyScreen, screenFor } from './computer.js';
 import { screens } from './screens.js';
 import { viewerClosed, viewerOpened } from './idle.js';
 import { env } from './env.js';
@@ -32,9 +32,9 @@ interface Upstream {
 interface UpstreamEvents { data(b: Buffer): void; closed(why: string): void; failed(e: Error): void }
 
 /** A display's VNC server, over TCP. Resolves once connected. */
-function connectTcp(host: string, port: number, on: UpstreamEvents): Promise<Upstream> {
+function connectSocket(options: { host?: string; port?: number; path?: string }, on: UpstreamEvents): Promise<Upstream> {
   return new Promise((resolve, reject) => {
-    const sock = net.connect({ host, port });
+    const sock = net.connect(options as any);
     sock.setNoDelay(true);     // input events are tiny; waiting to batch them is what makes a remote pointer feel heavy
     let up = false;
     sock.on('data', (d) => on.data(d));
@@ -373,10 +373,11 @@ async function relay(client: WebSocket, userId: string, botId: string, mode: 'wa
 
   try {
     const { screenId } = await screenFor(userId, botId);
+    assertScreenOwned(userId, botId, screenId);
     // A screen nobody has used yet is bare; set it up while the person is already watching.
     readyScreen(userId, botId).catch(() => {});
-    const at = screens.vncAddress(screenId);
-    upstream = await connectTcp(at.host, at.port, events);
+    const at = screens.vncSocket(screenId);
+    upstream = await connectSocket({ path: at }, events);
     const up = upstream;
 
     const serverInit = await upstreamHandshake(fromUp, (b) => up.send(b));

@@ -82,6 +82,8 @@ export interface MessageBody {
   quote?: { seq: number; text: string; name?: string };
   /** Set when the message was deleted: it leaves the conversation and shows nothing. */
   deleted?: boolean;
+  /** How fast the turn that produced this answer ran, set once that turn is done. */
+  turnUsage?: { outputTokens: number; durationMs: number; tokensPerSecond: number };
 }
 
 /** One emoji on a message, how many people put it there, and whether the reader did. */
@@ -232,11 +234,16 @@ export interface ComputerState {
   maxScreens?: number;
 }
 
+/** What kind of models a provider serves: general, mixed with uncensored ones, uncensored only, or local. */
+export type ProviderCategory = 'standard' | 'mixed' | 'uncensored' | 'local';
+
 /** A model provider Hermes can use (subscription sign-in or API key). */
 export interface EngineProvider {
   id: string;
   name: string;
   kind: 'subscription' | 'api_key';
+  /** Catalogue type, when it is worth telling apart (uncensored models, local servers). */
+  category?: ProviderCategory;
   connected: boolean;
   /** Every model id this provider offers, the recommended ones first. Empty until it is connected. */
   models: string[];
@@ -279,6 +286,7 @@ export type ServerEvent =
   | { type: 'hello'; serverTime: number }
   | { type: 'rows'; botId: string; generation: number; rows: Row[] }
   | { type: 'cleared'; botId: string; generation: number }
+  | { type: 'usage'; botId: string; generation: number; usage: ConversationUsage }
   | { type: 'live'; state: LiveState }
   | { type: 'roster' }
   | { type: 'bot'; bot: Bot }
@@ -292,6 +300,60 @@ export type ServerEvent =
   | { type: 'row-meta'; botId: string; generation: number; seq: number; reactions: RowReaction[]; pinned: boolean }
   | { type: 'observer'; botId: string; text: string; at: number; error?: boolean }
   | { type: 'ping' };
+
+/** Token usage of one model on one side of a conversation. */
+export interface ConversationUsageModel {
+  provider: string | null;
+  gateway: string;
+  model: string;
+  steps: number;
+  turns: number;
+  input: number;
+  output: number;
+  reasoning: number;
+  cacheRead: number;
+  cacheWrite: number;
+  total: number;
+  hitRate: number;
+  durationMs: number;
+  tokensPerSecond: number;
+}
+
+/** One provider group (a gateway) in the usage details of a conversation. */
+export interface ConversationUsageGroup {
+  provider: string | null;
+  gateway: string;
+  steps: number;
+  turns: number;
+  input: number;
+  output: number;
+  reasoning: number;
+  cacheRead: number;
+  cacheWrite: number;
+  total: number;
+  hitRate: number;
+  durationMs: number;
+  tokensPerSecond: number;
+  models: ConversationUsageModel[];
+}
+
+/** What the current conversation cost, grouped by provider and model. */
+export interface ConversationUsage {
+  botId: string;
+  conversation: number;
+  steps: number;
+  turns: number;
+  input: number;
+  output: number;
+  reasoning: number;
+  cacheRead: number;
+  cacheWrite: number;
+  total: number;
+  hitRate: number;
+  durationMs: number;
+  tokensPerSecond: number;
+  groups: ConversationUsageGroup[];
+}
 
 // ---------- marketplace: ready-made agents ----------
 

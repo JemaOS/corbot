@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import WebSocket from 'ws';
 import { engineHome } from '../engine.js';
+import { assertScreenOwned } from '../computer.js';
+import { xauthFileForDisplay } from '../sandbox.js';
 import { screens } from '../screens.js';
 
 /**
@@ -53,6 +55,8 @@ interface WireCommand { cmd_id: string; line: string }
 
 export interface LiveClientOptions {
   port: number;
+  userId: string;
+  botId: string;
   screenId: string;
   display: number;
   width: number;
@@ -248,6 +252,7 @@ export class LiveClient {
       if (this.stopped || this.capturing || this.ws?.readyState !== WebSocket.OPEN) return;
       this.capturing = true;
       try {
+        assertScreenOwned(this.opts.userId, this.opts.botId, this.opts.screenId);
         const shot = await screens.screenshot(this.opts.screenId);
         if (this.stopped || this.ws?.readyState !== WebSocket.OPEN) return;
         this.seq = (this.seq + 1) >>> 0;
@@ -285,8 +290,9 @@ export class LiveClient {
   }
 
   private xdo(args: string[]): Promise<void> {
+    assertScreenOwned(this.opts.userId, this.opts.botId, this.opts.screenId);
     return new Promise((resolve, reject) => {
-      execFile('xdotool', args, { env: { ...process.env, DISPLAY: `:${this.opts.display}` }, timeout: 8000 }, (err) => {
+      execFile('xdotool', args, { env: { ...process.env, DISPLAY: `:${this.opts.display}`, XAUTHORITY: xauthFileForDisplay(this.opts.display) }, timeout: 8000 }, (err) => {
         if (err) reject(new Error(String((err as any).message || err).slice(0, 160)));
         else resolve();
       });
@@ -402,6 +408,8 @@ export class LiveClient {
   }
 
   private releaseHeld(): void {
+    if (!this.heldKeys.size && !this.heldButtons.size) return;
+    try { assertScreenOwned(this.opts.userId, this.opts.botId, this.opts.screenId); } catch { return; }
     const keys = [...this.heldKeys];
     this.heldKeys.clear();
     const buttons = [...this.heldButtons];
@@ -410,7 +418,7 @@ export class LiveClient {
     const args: string[] = [];
     for (const b of buttons) args.push('mouseup', b);
     for (const k of keys) args.push('keyup', k);
-    execFile('xdotool', args, { env: { ...process.env, DISPLAY: `:${this.opts.display}` }, timeout: 4000 }, () => {});
+    execFile('xdotool', args, { env: { ...process.env, DISPLAY: `:${this.opts.display}`, XAUTHORITY: xauthFileForDisplay(this.opts.display) }, timeout: 4000 }, () => {});
   }
 }
 

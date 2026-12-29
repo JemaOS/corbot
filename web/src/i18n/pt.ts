@@ -1674,6 +1674,17 @@ const dict: Record<string, string> = {
   "Last activity": "Última atividade",
   "Actions": "Ações",
   "Load older messages": "Carregar mensagens anteriores",
+  "Standard": "Padrão",
+  "Mixed": "Misto",
+  "Uncensored": "Sem censura",
+  "Local": "Local",
+  "Token usage": "Uso de tokens",
+  "In": "Entrada",
+  "Out": "Saída",
+  "Reason": "Raciocínio",
+  "Cache R": "Cache lido",
+  "Cache W": "Cache escrito",
+  "Hit Rate": "Taxa de cache",
 };
 
 export default dict;

@@ -5,7 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { db } from '../db.js';
 import { engineHome, engineInfo, localServer } from '../engine.js';
+import { addBotScreenChangeHook, assertScreenOwned, botScreenRow } from '../computer.js';
 import { displayNumberOf, screens } from '../screens.js';
+import { xauthFileForDisplay } from '../sandbox.js';
 import { LiveClient, liveSetup } from './live.js';
 import { appendRow, getBotRow, setLive } from '../store.js';
 import { env as serverEnv } from '../env.js';
@@ -338,6 +340,9 @@ export function stopPilot(botId: string): void {
  * Run one task with the pilot on the Bot's screen: the client posts the commands (XTest on the
  * Bot's display).
  */
+// A pilot drives its screen directly; stop it when the Bot loses or changes that screen.
+addBotScreenChangeHook((botId) => { stopPilot(botId); });
+
 export async function runPilotTask(botId: string, text: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!pilotAvailable()) return { ok: false, error: 'Freefall is not installed on this computer yet.' };
   const bot = getBotRow(botId) as any;
@@ -357,8 +362,9 @@ export async function runPilotTask(botId: string, text: string): Promise<{ ok: t
   starting.set(botId, epoch);
   let handed = false;
   try {
-    const screen = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(botId) as { screen_id: string } | undefined;
+    const screen = botScreenRow(bot.user_id, botId);
     if (!screen) return { ok: false, error: 'This Bot has no screen yet.' };
+    assertScreenOwned(bot.user_id, botId, screen.screen_id);
     const display = displayNumberOf(screen.screen_id);
     // Live mode: freefall's realtime session (a Live model watching the streamed screen) instead
     // of the turn-by-turn planner. Same brain, and this app is its client (LiveClient).
@@ -393,7 +399,7 @@ export async function runPilotTask(botId: string, text: string): Promise<{ ok: t
       if (cancelled()) { stopProcess(brain); removeDir(dir); return { ok: true }; }
       const scr = await screens.get(screen.screen_id).catch(() => null);
       const liveClient = new LiveClient({
-        port, screenId: screen.screen_id, display, width: scr?.width ?? 1440, height: scr?.height ?? 900, task: text, provider: live.spec,
+        port, userId: bot.user_id, botId, screenId: screen.screen_id, display, width: scr?.width ?? 1440, height: scr?.height ?? 900, task: text, provider: live.spec,
       });
       const session: Session = { brain, client: null, port, dir, timer: setTimeout(() => {}, 0), stopWatch: () => liveClient.stop('stopped'), seen: new Set(), finished: false, settled: true, live: true };
       clearTimeout(session.timer);
@@ -486,7 +492,7 @@ export async function runPilotTask(botId: string, text: string): Promise<{ ok: t
     const client = spawn(CLIENT, ['--brain', `ws://127.0.0.1:${port}/v1/session`, '--mode', 'drive', '--text', text, '--seconds', String(MAX_SECONDS)], {
       // The person turned the pilot on, so it approves what the brain asks to confirm (submitting a
       // search, sending, deleting, signing in) instead of stopping on the first one.
-      env: { ...env, DISPLAY: `:${display}`, FREEFALL_CONFIRM: 'approve' }, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...env, DISPLAY: `:${display}`, XAUTHORITY: xauthFileForDisplay(display), FREEFALL_CONFIRM: 'approve' }, stdio: ['ignore', 'pipe', 'pipe'],
     });
     let clientLog = '';
     client.stdout?.on('data', (d) => { clientLog += String(d); });

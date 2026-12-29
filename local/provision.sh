@@ -19,7 +19,7 @@ echo "== packages"
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
   ca-certificates curl git xz-utils openssl python3 python3-yaml \
-  tigervnc-standalone-server tigervnc-common openbox dbus dbus-x11 \
+  tigervnc-standalone-server tigervnc-common openbox dbus dbus-x11 xauth \
   xfce4-terminal thunar \
   python3-gi python3-gi-cairo gir1.2-gtk-3.0 librsvg2-common \
   wmctrl xdotool x11-utils x11-xserver-utils imagemagick \
@@ -50,13 +50,32 @@ if ! /opt/corbot/node/bin/node -v 2>/dev/null | grep -q '^v22\.'; then
 fi
 
 echo "== screens"
-# One screen: Xvnc on display :N, VNC on 127.0.0.1:(5900+N), and a window manager on it.
+# One screen: Xvnc on display :N, a private Unix socket for the app's VNC relay, a per-screen X
+# authority cookie (no Bot's account can open another display), and a window manager on it.
+id corbot-primary >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /root/.hermes --shell /bin/bash corbot-primary
+mkdir -p /run/corbot/screens /run/corbot/rfb
 cat > /opt/corbot/bin/corbot-display <<'EOF'
 #!/bin/bash
+set -euo pipefail
 n="$1"; size="${CORBOT_SCREEN_SIZE:-1440x900}"
+mkdir -p /run/corbot/screens /run/corbot/rfb
+chmod 711 /run/corbot /run/corbot/screens /run/corbot/rfb
+auth="/run/corbot/screens/X$n.auth"
+if [ ! -s "$auth" ]; then
+  touch "$auth"; chmod 600 "$auth"
+  xauth -f "$auth" add ":$n" . "$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')" >/dev/null 2>&1 || true
+fi
+if [ "$n" = "99" ] && id corbot-primary >/dev/null 2>&1; then
+  chown root:corbot-primary "$auth"; chmod 640 "$auth"
+else
+  chown root:root "$auth"; chmod 600 "$auth"
+fi
 rm -f "/tmp/.X$n-lock" "/tmp/.X11-unix/X$n"
-# No password: the VNC port only listens on this machine, and the app's relay is what people reach.
-Xtigervnc ":$n" -geometry "$size" -depth 24 -dpi 96 -rfbport "$((5900 + n))" -localhost=1 \
+sock="/run/corbot/rfb/X$n.sock"
+rm -f "$sock"
+export XAUTHORITY="$auth"
+Xtigervnc ":$n" -geometry "$size" -depth 24 -dpi 96 \
+  -auth "$auth" -rfbunixpath "$sock" -rfbunixmode 0600 -rfbport -1 \
   -SecurityTypes None -AlwaysShared=1 -AcceptSetDesktopSize=0 -FrameRate=60 -nolisten tcp \
   -desktop "corbot :$n" &
 x=$!

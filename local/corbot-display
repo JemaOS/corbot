@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+n="$1"; size="${CORBOT_SCREEN_SIZE:-1440x900}"
+mkdir -p /run/corbot/screens /run/corbot/rfb
+chmod 711 /run/corbot /run/corbot/screens /run/corbot/rfb
+auth="/run/corbot/screens/X$n.auth"
+if [ ! -s "$auth" ]; then
+  touch "$auth"; chmod 600 "$auth"
+  xauth -f "$auth" add ":$n" . "$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')" >/dev/null 2>&1 || true
+fi
+if [ "$n" = "99" ] && id corbot-primary >/dev/null 2>&1; then
+  chown root:corbot-primary "$auth"; chmod 640 "$auth"
+else
+  chown root:root "$auth"; chmod 600 "$auth"
+fi
+rm -f "/tmp/.X$n-lock" "/tmp/.X11-unix/X$n"
+sock="/run/corbot/rfb/X$n.sock"
+rm -f "$sock"
+export XAUTHORITY="$auth"
+Xtigervnc ":$n" -geometry "$size" -depth 24 -dpi 96 \
+  -auth "$auth" -rfbunixpath "$sock" -rfbunixmode 0600 -rfbport -1 \
+  -SecurityTypes None -AlwaysShared=1 -AcceptSetDesktopSize=0 -FrameRate=60 -nolisten tcp \
+  -desktop "corbot :$n" &
+x=$!
+for _ in $(seq 1 100); do [ -S "/tmp/.X11-unix/X$n" ] && break; sleep 0.1; done
+DISPLAY=":$n" openbox --config-file /opt/corbot/openbox.xml &
+wait -n "$x"

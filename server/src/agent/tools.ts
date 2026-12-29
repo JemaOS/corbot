@@ -11,7 +11,7 @@ import { createEventRoutine, deleteEventTrigger, describeEvent, listTriggerTypes
 import { setCheckins } from '../proactive.js';
 import { createRoom, postToRoom } from './rooms.js';
 import { createBot } from '../bots.js';
-import { focusScreen } from '../computer.js';
+import { assertScreenOwned, botScreenRow, focusScreen } from '../computer.js';
 import { addTask, createProject, handoff, listProjects, projectOf, rosterFor, updateTask } from '../projects.js';
 import { audit } from '../access.js';
 import { syncPersona } from '../engine.js';
@@ -389,8 +389,9 @@ const ALL_TOOLS: ToolDef[] = [
       const row = db.prepare('SELECT * FROM vault_items WHERE user_id=? AND lower(name)=lower(?)').get(ctx.userId, String(a.item).trim()) as any;
       if (!row) return { output: `Nothing is saved under "${a.item}". Use list_secrets to see the names.` };
       if (!vaultItemFor(row, ctx.botId)) return { output: `"${row.name}" is not shared with you.` };
-      const scr = db.prepare('SELECT screen_id FROM screens WHERE bot_id=?').get(ctx.botId) as any;
+      const scr = botScreenRow(ctx.userId, ctx.botId);
       if (!scr) return { output: 'Your screen is not open, so nothing could be typed.' };
+      assertScreenOwned(ctx.userId, ctx.botId, scr.screen_id);
       const value = String(a.field).toLowerCase() === 'username' ? String(row.username ?? '') : openVault(row.secret);
       if (!value) return { output: 'That item has no value for this field.' };
       await screens.input(scr.screen_id, { type: 'text', text: value });

@@ -10,6 +10,7 @@ import { accountAi, configProvider, engineFor, forgetInterruptedThread, kindOf, 
 import { enforceMemoryCap } from '../engine-memory.js';
 import { accountMemory } from '../memory-settings.js';
 import { recordTurnUsage } from '../usage-cache.js';
+import { conversationUsage } from '../conversation-usage.js';
 import { canUse } from '../access.js';
 import { env } from '../env.js';
 import { instructionsFor } from './prompt.js';
@@ -485,6 +486,7 @@ async function runTurn(botId: string, trigger: Trigger) {
 
   // The assistant message being written right now.
   let msgSeq: number | null = null;
+  let lastAnswerSeq: number | null = null;
   let text = '';
   let lastFlush = 0;
   let wroteText = false;
@@ -500,6 +502,7 @@ async function runTurn(botId: string, trigger: Trigger) {
     if (msgSeq === null) return;
     if (text.trim()) {
       lastAnswer = text.trim();
+      lastAnswerSeq = msgSeq;
       void emit({ type: 'MESSAGE', payload: { botId, text: lastAnswer.slice(0, 400) }, timestamp: Date.now() });
       flush(false);
       db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
@@ -513,7 +516,7 @@ async function runTurn(botId: string, trigger: Trigger) {
     closeMessage();
     lastAnswer = t.trim();
     void emit({ type: 'MESSAGE', payload: { botId, text: lastAnswer.slice(0, 400) }, timestamp: Date.now() });
-    appendRow(botId, 'message', { type: 'message', role: 'assistant', text: t.trim(), streaming: false, ...replyFiles() });
+    lastAnswerSeq = appendRow(botId, 'message', { type: 'message', role: 'assistant', text: t.trim(), streaming: false, ...replyFiles() }).seq;
     turn.replyAttachments = [];
     db.prepare('UPDATE bots SET unread = unread + 1 WHERE id=?').run(botId);
     wroteText = true;
@@ -534,9 +537,20 @@ async function runTurn(botId: string, trigger: Trigger) {
   let failure: string | null = null;
   const startedAt = Date.now();
   const conversation = `corbot-${botId}-g${bot.generation}`;
+  const conversationGen = bot.generation;
   let hermesSession = '';
   /** What the engine says this turn cost. Hermes reports it with the last event of a run, so most turns have one. */
-  let usage: { input: number; output: number; total: number; model: string | null } | null = null;
+  let usage: { input: number; output: number; total: number; model: string | null; reasoning: number } | null = null;
+  // Time actually spent generating tokens (stream windows), not the longer wall time a turn spends
+  // running tools and waiting between steps. A 2000 t/s model must not be judged by a 30 s tool turn.
+  let generationMs = 0;
+  let generationStart: number | null = null;
+  const beginGeneration = () => { if (generationStart === null) generationStart = Date.now(); };
+  const endGeneration = () => {
+    if (generationStart === null) return;
+    generationMs += Math.max(0, Date.now() - generationStart);
+    generationStart = null;
+  };
 
   try {
     // The screen first: the engine's browser and computer tools point at it.
@@ -586,7 +600,11 @@ async function runTurn(botId: string, trigger: Trigger) {
       // Remember what the engine calls this run, so a stop can ask it to drop the run.
       if (running && typeof d?.response?.id === 'string') running.responseId = d.response.id;
       switch (ev.type) {
+        case 'response.created':
+          beginGeneration();
+          break;
         case 'response.output_text.delta': {
+          beginGeneration();
           if (turn.silent || typeof d.delta !== 'string') break;
           // Models often open with blank lines; a message never starts with them.
           const piece = text ? d.delta : d.delta.trimStart();
@@ -600,6 +618,7 @@ async function runTurn(botId: string, trigger: Trigger) {
 
         case 'response.reasoning_summary_text.delta':
         case 'response.reasoning_text.delta': {
+          beginGeneration();
           if (typeof d.delta === 'string') {
             reasoning = (reasoning + d.delta).slice(-4000);
             caption(captionFrom(reasoning));
@@ -621,6 +640,8 @@ async function runTurn(botId: string, trigger: Trigger) {
 
         case 'response.output_item.added': {
           const item = d.item;
+          if (item?.type === 'function_call') endGeneration();
+          else if (item?.type === 'reasoning' || item?.type === 'message') beginGeneration();
           if (item?.type === 'reasoning') {
             reasoning = '';
             if (getLive(botId).activity?.kind !== 'thinking') setLive(botId, { activity: { kind: 'thinking', since: now() } });
@@ -663,6 +684,7 @@ async function runTurn(botId: string, trigger: Trigger) {
 
         case 'response.output_item.done': {
           const item = d.item;
+          if (item?.type === 'message' || item?.type === 'reasoning') endGeneration();
           if (item?.type === 'message') {
             const full = (item.content ?? []).map((c: any) => c?.text ?? '').join('');
             if (item.phase === 'commentary') say(full);
@@ -674,8 +696,12 @@ async function runTurn(botId: string, trigger: Trigger) {
 
         case 'response.completed':
         case 'response.done': {
+          endGeneration();
           const u = d?.response?.usage ?? d?.usage;
-          if (u) usage = { input: Number(u.input_tokens) || 0, output: Number(u.output_tokens) || 0, total: Number(u.total_tokens) || 0, model: typeof d?.response?.model === 'string' ? d.response.model : null };
+          if (u) {
+            const reasoning = Number(u.output_tokens_details?.reasoning_tokens ?? u.completion_tokens_details?.reasoning_tokens ?? u.reasoning_tokens ?? 0) || 0;
+            usage = { input: Number(u.input_tokens) || 0, output: Number(u.output_tokens) || 0, total: Number(u.total_tokens) || 0, model: typeof d?.response?.model === 'string' ? d.response.model : null, reasoning };
+          }
           break;
         }
 
@@ -695,6 +721,8 @@ async function runTurn(botId: string, trigger: Trigger) {
           const guess = readOutcome(item);
           patchToolRow(botId, ref.seq, told?.status && told.status !== 'running' ? told : { status: guess.status, summary: told?.summary ?? guess.summary });
           if (!getLive(botId).awaiting) setLive(botId, { activity: { kind: 'thinking', since: now() } });
+          // The next model call starts after the tool's result comes back.
+          beginGeneration();
           // What the Bot just did on its computer has to be in front of the person watching: a call
           // that acted on a tab nobody sees looks like a Bot that does nothing.
           if (ON_SCREEN.has(ref.name) || ref.name.startsWith('browser_')) void focusScreen(userId, botId).catch(() => {});
@@ -717,6 +745,7 @@ async function runTurn(botId: string, trigger: Trigger) {
     if (!stopped) console.error('[agent]', botId, e);
   } finally {
     closeMessage();
+    endGeneration();
     for (const ref of turn.tools) {
       if (ref.done) continue;
       const row = getRow(botId, ref.seq);
@@ -737,10 +766,22 @@ async function runTurn(botId: string, trigger: Trigger) {
         const chosenModel = bot.model ?? accountAi(userId).model ?? usage.model;
         const rec = recordTurnUsage({
           botId, conversation, sessionId: hermesSession, startedAt,
-          eventInput: usage.input, eventOutput: usage.output, eventTotal: usage.total, eventModel: chosenModel,
+          eventInput: usage.input, eventOutput: usage.output, eventTotal: usage.total, eventReasoning: usage.reasoning, eventModel: chosenModel,
         });
-        db.prepare('INSERT INTO turn_usage(id,bot_id,user_id,by_user,model,provider,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,total_tokens,duration_ms,created_at,cache_source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(newId('usg'), botId, userId, trigger.type === 'user' ? trigger.by ?? userId : userId, rec.model ?? chosenModel, bot.provider ?? accountAi(userId).provider ?? configProvider(botId) ?? null, rec.input, rec.output, rec.cacheRead, rec.cacheWrite, rec.total, Date.now() - startedAt, now(), rec.source);
+        const wallMs = Math.max(0, Date.now() - startedAt);
+        const genMs = Math.max(1, Math.round(generationMs > 0 ? generationMs : wallMs));
+        db.prepare('INSERT INTO turn_usage(id,bot_id,user_id,by_user,model,provider,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,steps,total_tokens,duration_ms,generation_ms,created_at,cache_source,conversation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          .run(newId('usg'), botId, userId, trigger.type === 'user' ? trigger.by ?? userId : userId, rec.model ?? chosenModel, bot.provider ?? accountAi(userId).provider ?? configProvider(botId) ?? null, rec.input, rec.output, rec.cacheRead, rec.cacheWrite, rec.reasoning, rec.steps, rec.total, wallMs, genMs, now(), rec.source, conversationGen);
+        if (lastAnswerSeq !== null && rec.output > 0 && genMs > 0) {
+          const answer = getRow(botId, lastAnswerSeq);
+          if (answer?.body.type === 'message') {
+            updateRow(botId, lastAnswerSeq, {
+              ...answer.body, streaming: false,
+              turnUsage: { outputTokens: rec.output, durationMs: genMs, tokensPerSecond: rec.output / (genMs / 1000) },
+            });
+          }
+        }
+        hub.emit(userId, { type: 'usage', botId, generation: conversationGen, usage: conversationUsage(botId, conversationGen) });
       } catch (e: any) {
         console.warn('[usage] could not record this turn', e?.message ?? e);
       }

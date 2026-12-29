@@ -34,9 +34,18 @@ import { syncAllVaultFiles } from './vault.js';
 import { warmSttWorker } from './voice-local.js';
 import { backfillUsageCache } from './usage-cache.js';
 
+// Files the server writes into a Bot's folders stay readable and writable by that Bot's Linux
+// account (setgid folders); the server itself runs as root and keeps full access.
+process.umask(0o002);
 // One computer per account: give each its own screens, and move inherited leases into their block.
+// This must finish before any gateway starts, so no Bot is first started with a screen that is about
+// to move to another account.
 maskConsole();
-void settleComputers().catch((e) => console.warn('[computer] settling failed', e));
+void (async () => {
+  try { await settleComputers(); } catch (e) { console.warn('[computer] settling failed', e); }
+  initEngines();
+  warmScreens();
+})();
 
 initSubagents();
 initRooms();
@@ -103,8 +112,6 @@ if (process.env.CORBOT_NO_SCHEDULER !== '1') {
 initProactive(enqueue);
 } else console.log('[corbot] scheduler disabled (CORBOT_NO_SCHEDULER=1)');
 startIdleWatcher();
-initEngines();
-warmScreens();
 // Load the local speech recognizer once so the first dictation after a stop is fast.
 warmSttWorker();
 // Price past usage with cached input tokens, using the cache share recorded by the agent engine.
