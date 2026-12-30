@@ -201,6 +201,7 @@ body { overscroll-behavior: none; }
   .composer-area { padding-left: 8px; padding-right: 8px; padding-bottom: max(8px, var(--safe-b)); }
   .vcall { width: 100%; }
   .bubble__time { display: none; } /* shown on hover only; there is no room beside a full-width bubble */
+  .token-pill { display: none; } /* the header has to fit the Bot's name and its action buttons */
   .empty-chat { padding: 24px 16px; }
 
   .tasks-view__header { padding-left: 8px; padding-right: 12px; gap: 8px; }

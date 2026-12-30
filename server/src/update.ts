@@ -151,11 +151,6 @@ updateApi.get('/version', requireUser, async (c) => {
 
 updateApi.post('/update', requireUser, async (c) => {
   await checkLatest();
-  // Only the owner may replace the app, when the install names one.
-  const user = c.get('user');
-  if (env.ownerEmail && user.email.toLowerCase() !== env.ownerEmail.toLowerCase()) {
-    return c.json({ error: 'only the owner of this install can update it' }, 403);
-  }
   const result = startUpdate();
   return c.json(result, result.ok ? 202 : 409);
 });

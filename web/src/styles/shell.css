@@ -76,6 +76,19 @@
 .update-banner__text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .update-banner__error { color: var(--color-danger-text); font-size: var(--text-xs); }
 .update-banner__actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+@media (max-width: 639.98px) {
+  .update-banner {
+    left: 8px; right: 8px; top: calc(8px + var(--safe-t)); transform: none; max-width: none;
+    flex-wrap: wrap; border-radius: 16px; padding: 9px 10px; gap: 6px 8px;
+  }
+  .update-banner__text { flex: 1 1 0; min-width: 0; }
+  .update-banner__error { flex: 1 1 100%; order: 3; white-space: normal; overflow-wrap: anywhere; font-size: 12px; line-height: 16px; }
+  .update-banner__actions { order: 2; margin-left: auto; }
+}
+@media (max-width: 399.98px) {
+  .update-banner__actions .link-btn { display: none; }
+  .update-banner__text { white-space: normal; }
+}
 
 /* ---------- Sidebar: groups, per-Bot menu, hidden Bots ---------- */
 .bot-row { position: relative; display: flex; align-items: center; }

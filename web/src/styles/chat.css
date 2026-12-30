@@ -83,13 +83,6 @@
 }
 .bubble-wrap.is-right .bubble__time { transform: translateX(4px); }
 .bubble-wrap:hover .bubble__time { opacity: 1; transform: none; }
-.bubble__perf {
-  flex-shrink: 0; display: inline-flex; align-items: baseline; gap: 6px; padding-bottom: 9px;
-  font-size: 12px; line-height: 16px; color: var(--color-text-tertiary); white-space: nowrap; user-select: none;
-  font-variant-numeric: tabular-nums;
-}
-.bubble__speed { color: var(--color-text-secondary); font-weight: 500; }
-.bubble__perf-time { color: var(--color-text-tertiary); }
 
 .bubble {
   max-width: 560px; min-width: 0; padding: 7px 12px; border-radius: var(--radius-bubble);
