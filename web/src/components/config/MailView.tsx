@@ -47,16 +47,34 @@ export function MailView() {
   const frame = useRef<HTMLIFrameElement | null>(null);
   /** What was already opened stays at hand: coming back to a message does not wait for the provider. */
   const opened = useRef(new Map<string, MailMessage>());
+  const pending = useRef(new Map<string, Promise<MailMessage>>());
+
+  /** One in-flight request per message: hovering, prefetching and clicking share it. */
+  const fetchMessage = useCallback((id: string): Promise<MailMessage> => {
+    const known = opened.current.get(id);
+    if (known) return Promise.resolve(known);
+    const inFlight = pending.current.get(id);
+    if (inFlight) return inFlight;
+    const p = api.mailMessage(id).then((r) => { opened.current.set(id, r.message); return r.message; }).finally(() => pending.current.delete(id));
+    pending.current.set(id, p);
+    return p;
+  }, []);
 
   const loadList = useCallback((fresh = false) => {
     setError(null);
     const key = keyOf(folder, query);
     if (!fresh) setList(seenLists.get(key) ?? null);
-    api.mailMessages(folder, query, fresh).then((r) => { seenLists.set(key, r.messages); setList(r.messages); setNeedsConnect(false); }).catch((e) => {
+    api.mailMessages(folder, query, fresh).then((r) => {
+      seenLists.set(key, r.messages);
+      setList(r.messages);
+      setNeedsConnect(false);
+      // Opening the newest messages is what people do first: warm them while they read the list.
+      r.messages.slice(0, 3).forEach((m) => { if (!opened.current.has(m.id)) void fetchMessage(m.id).catch(() => {}); });
+    }).catch((e) => {
       const msg = (e as Error).message;
       if (/No mail account/.test(msg)) { setNeedsConnect(true); setList([]); } else { setError(msg); setList((cur) => cur ?? []); }
     });
-  }, [folder, query]);
+  }, [folder, query, fetchMessage]);
 
   useEffect(() => { api.mailFolders().then((r) => setFolders(r.folders)).catch(() => setNeedsConnect(true)); }, []);
   useEffect(() => { loadList(); }, [loadList]);
@@ -70,10 +88,21 @@ export function MailView() {
   }, []);
   useEffect(() => {
     if (!open?.html) return;
+    setFrameHeight(320);
     fitFrame();
-    const timers = [250, 900, 2500].map((ms) => setTimeout(fitFrame, ms));
+    const timers = [100, 300, 900, 2500].map((ms) => setTimeout(fitFrame, ms));
+    let observer: ResizeObserver | null = null;
+    const attach = () => {
+      const doc = frame.current?.contentDocument;
+      if (!doc || typeof ResizeObserver === 'undefined') return;
+      observer?.disconnect();
+      observer = new ResizeObserver(() => fitFrame());
+      if (doc.documentElement) observer.observe(doc.documentElement);
+      if (doc.body) observer.observe(doc.body);
+    };
+    attach();
     addEventListener('resize', fitFrame);
-    return () => { timers.forEach(clearTimeout); removeEventListener('resize', fitFrame); };
+    return () => { timers.forEach(clearTimeout); removeEventListener('resize', fitFrame); observer?.disconnect(); };
   }, [open?.id, open?.html, fitFrame]);
 
   const markRead = (m: MailSummary) => {
@@ -89,7 +118,7 @@ export function MailView() {
     if (known) { setOpening(false); setOpen(known); return; }
     setOpening(true);
     setOpen(null);
-    api.mailMessage(m.id).then((r) => { opened.current.set(m.id, r.message); setOpen(r.message); }).catch((e) => setError((e as Error).message)).finally(() => setOpening(false));
+    fetchMessage(m.id).then((message) => setOpen(message)).catch((e) => setError((e as Error).message)).finally(() => setOpening(false));
   };
   const send = async () => {
     if (!open || !reply.trim()) return;
@@ -149,7 +178,7 @@ export function MailView() {
           {list === null && <div className="cfg-empty cfg-empty--flat">{t('Loading…')}</div>}
           {list && list.length === 0 && !error && <div className="cfg-empty cfg-empty--flat">{t('Nothing here.')}</div>}
           {list?.map((m) => (
-            <button key={m.id} type="button" className={`ml-item${m.unread ? ' is-unread' : ''}${open?.id === m.id ? ' is-open' : ''}`} onClick={() => openMessage(m)}>
+            <button key={m.id} type="button" className={`ml-item${m.unread ? ' is-unread' : ''}${open?.id === m.id ? ' is-open' : ''}`} onClick={() => openMessage(m)} onMouseEnter={() => { if (!opened.current.has(m.id)) void fetchMessage(m.id).catch(() => {}); }}>
               <span className="ml-item__avatar" style={{ background: `hsl(${hue(m.from)} 45% 42%)` }} aria-hidden>{initials(m.from)}</span>
               <span className="ml-item__body">
                 <span className="ml-item__top">
@@ -191,7 +220,7 @@ export function MailView() {
               </div>
               <div className="ml-reader__body">
                 {open.html
-                  ? <iframe ref={frame} className="ml-reader__html" title={open.subject} sandbox="allow-same-origin" referrerPolicy="no-referrer" srcDoc={open.html} style={{ height: frameHeight }} onLoad={fitFrame} />
+                  ? <iframe ref={frame} className="ml-reader__html" title={open.subject} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={open.html} style={{ height: frameHeight }} onLoad={fitFrame} />
                   : <pre className="ml-reader__text">{open.body || open.snippet}</pre>}
                 {open.attachments?.length > 0 && (
                   <div className="ml-attachments">
