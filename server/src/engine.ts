@@ -944,27 +944,32 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((m): m is
 function toProviders(data: any, home: string | null): EngineProvider[] {
   const list: any[] = Array.isArray(data?.providers) ? data.providers : [];
   const keys = home ? readDotenv(path.join(home, '.env')) : {};
+  const cfg = home && fs.existsSync(path.join(home, 'config.yaml')) ? readYaml(path.join(home, 'config.yaml')) : {};
   const out = list
     .filter((p) => p?.slug && !HIDDEN.has(p.slug))
     .map((p): EngineProvider => {
       const id = String(p.slug);
       const extra = EXTRA_PROVIDERS.find((x) => x.id === id);
       const all = [...new Set([...strings(p.featured_models), ...strings(p.models)])];
+      const cfgUrl = typeof cfg.providers?.[id]?.api === 'string' && cfg.providers[id].api ? String(cfg.providers[id].api) : '';
+      const isLocal = !!extra?.local || !!URL_ENV[id];
       return {
         id,
         name: DISPLAY_NAME[id] ?? String(p.name ?? id),
         // Hermes lists Anthropic as an API-key provider, yet it can also sign in to a Claude subscription. Offer that until a key is in place.
         kind: String(p.auth_type ?? '').includes('oauth') || (id === 'anthropic' && !p.authenticated) ? 'subscription' : 'api_key',
         ...((extra?.category ?? HERMES_CATEGORY[id] ?? (URL_ENV[id] ? 'local' : undefined)) ? { category: extra?.category ?? HERMES_CATEGORY[id] ?? 'local' } : {}),
-        // A provider added from EXTRA_PROVIDERS is listed by Hermes as soon as it is in the config; it is connected once its key is there.
-        connected: extra ? !!keys[extra.keyEnv] : !!p.authenticated,
+        // A local model server takes any key (often none); it is usable as soon as the engine lists
+        // its models or its configured address is known. Keyed providers still need their key.
+        connected: extra
+          ? extra.local ? (!!keys[extra.keyEnv] || !!p.authenticated || all.length > 0 || !!cfgUrl) : !!keys[extra.keyEnv]
+          : URL_ENV[id] ? (!!keys[URL_ENV[id].env] || !!p.authenticated || all.length > 0 || !!cfgUrl) : !!p.authenticated,
         models: all.length ? all : extra?.models ?? [],
         keyEnv: extra?.keyEnv ?? (typeof p.key_env === 'string' && p.key_env ? p.key_env : KEY_ENV[id] ?? null),
-        ...(URL_ENV[id] && (localAddress(URL_ENV[id].url) || keys[URL_ENV[id].env]) ? { url: keys[URL_ENV[id].env] || URL_ENV[id].url } : {}),
-        ...(URL_ENV[id] ? { local: true } : {}),
+        ...(URL_ENV[id] && (localAddress(URL_ENV[id].url) || keys[URL_ENV[id].env] || cfgUrl) ? { url: keys[URL_ENV[id].env] || cfgUrl || URL_ENV[id].url } : {}),
+        ...(isLocal ? { local: true } : {}),
       };
     });
-  const cfg = home && fs.existsSync(path.join(home, 'config.yaml')) ? readYaml(path.join(home, 'config.yaml')) : {};
   for (const x of EXTRA_PROVIDERS) {
     const set = out.find((p) => p.id === x.id);
     const setUrl = typeof cfg.providers?.[x.id]?.api === 'string' && cfg.providers[x.id].api ? cfg.providers[x.id].api : '';
@@ -1061,12 +1066,10 @@ export async function setProviderUrl(botId: string, providerId: string, url: str
     const file = path.join(h, 'config.yaml');
     if (!fs.existsSync(file)) continue;
     const cfg = readYaml(file);
-    const entry = cfg.providers?.[extra!.id];
-    // The entry only exists once a key is saved; without one, the address is remembered for later.
-    if (entry) {
-      cfg.providers[extra!.id] = { ...entry, api: value };
-      writePrivate(file, YAML.stringify(cfg));
-    }
+    const entry = cfg.providers?.[extra!.id] ?? { name: extra!.name, key_env: extra!.keyEnv, transport: 'chat_completions', discover_models: true };
+    // A local server needs no key: remember its address even before a key/connect action exists.
+    cfg.providers = { ...(cfg.providers ?? {}), [extra!.id]: { ...entry, api: value } };
+    writePrivate(file, YAML.stringify(cfg));
   }
 }
 
@@ -1164,6 +1167,7 @@ export async function engineInfo(botId: string): Promise<EngineInfo> {
   await Promise.all(providers.filter((p) => p.url && !p.models.length).map(async (p) => {
     const key = (p.keyEnv && keys[p.keyEnv]) || undefined;
     p.models = await modelsAt(p.url!, key);
+    if (p.models.length && p.local) p.connected = true;
     // The address in force does not answer from here: the same server may answer on this machine's own address.
     const alt = host ? p.url!.replace(/^https?:\/\/(127\.0\.0\.1|localhost)/i, `http://${host}`) : '';
     if (!p.models.length && alt && alt !== p.url && (await modelsAt(alt, key)).length) p.suggestion = alt;

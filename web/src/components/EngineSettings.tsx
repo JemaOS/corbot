@@ -199,7 +199,7 @@ export function EngineSettings({ bot }: { bot: Bot }) {
           <i aria-hidden />
           <span>{selected.connected ? t('Connected') : t('Not connected')} · {t(KIND[selected.kind])}</span>
           {category && <span className={`ai-prov__badge ai-prov__cat is-${category}`}>{t(CATEGORY[category])}</span>}
-          {keyProvider?.connected && !editKey && <button type="button" className="link-btn link-btn--small engine__conn-btn" onClick={() => { setEditKey(true); setNote(null); }}>{t('Change key')}</button>}
+          {keyProvider?.connected && !editKey && !keyProvider.local && <button type="button" className="link-btn link-btn--small engine__conn-btn" onClick={() => { setEditKey(true); setNote(null); }}>{t('Change key')}</button>}
         </div>
       )}
       {/* Some providers have no subscription at all: say so, instead of leaving the question open. */}
